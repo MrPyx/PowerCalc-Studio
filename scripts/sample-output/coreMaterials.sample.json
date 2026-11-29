@@ -1,0 +1,70 @@
+{
+ "source": "baici-mag.com 材料特性页 BP系列1/2 (2023-04-19)，牌号对照见目录xlsx材质对照表",
+ "steinmetz": {
+  "convention": "Pv[kW/m3] = k * f[kHz]^alpha * B[mT]^beta；k 由厂家 Pcv 单点(100kHz/200mT正弦)按温度反推锚定",
+  "exponents_note": "alpha/beta 为等效材料类别公开典型指数，非佰磁拟合值，可后续调整",
+  "anchor": { "f_kHz": 100, "B_mT": 200 }
+ },
+ "materials": [
+  {
+   "id": "BP44",
+   "class": "power",
+   "equivalents": { "TDK": "PC44", "EPCOS": "N87/N97", "FERROXCUBE": "3C94", "DMEGC": "DMR44" },
+   "mu_i": 2400,
+   "bs_mT": { "25": 510, "100": 390 },
+   "br_mT": { "25": 120, "100": 85 },
+   "hc_A_per_m": { "25": 13, "100": 6.5 },
+   "pcv_kW_per_m3": { "25": 600, "60": 400, "80": 350, "100": 300, "120": 380 },
+   "tc_min_C": 215,
+   "rho_ohm_m": 4,
+   "density_g_per_cm3": 4.9,
+   "steinmetz_alpha": 1.4,
+   "steinmetz_beta": 2.6
+  },
+  {
+   "id": "BP95",
+   "class": "power",
+   "equivalents": { "TDK": "PC95", "EPCOS": "N95", "FERROXCUBE": "3C95", "DMEGC": "DMR95" },
+   "mu_i": 3300,
+   "bs_mT": { "25": 520, "100": 410 },
+   "br_mT": { "25": 90, "100": 65 },
+   "hc_A_per_m": { "25": 10, "100": 6 },
+   "pcv_kW_per_m3": { "25": 350, "60": 300, "80": 320, "100": 300, "120": 350 },
+   "tc_min_C": 215,
+   "rho_ohm_m": 6,
+   "density_g_per_cm3": 4.8,
+   "steinmetz_alpha": 1.4,
+   "steinmetz_beta": 2.6
+  },
+  {
+   "id": "BP96",
+   "class": "power",
+   "equivalents": { "TDK": null, "EPCOS": null, "FERROXCUBE": "3C97", "DMEGC": "DMR96" },
+   "mu_i": 3300,
+   "bs_mT": { "25": 530, "100": 410 },
+   "br_mT": { "25": 80, "100": 50 },
+   "hc_A_per_m": { "25": 9, "100": 6 },
+   "pcv_kW_per_m3": { "25": 330, "60": 290, "80": 260, "100": 290, "120": 350, "140": 400 },
+   "tc_min_C": 215,
+   "rho_ohm_m": 6,
+   "density_g_per_cm3": 4.9,
+   "steinmetz_alpha": 1.4,
+   "steinmetz_beta": 2.6
+  },
+  {
+   "id": "BP50",
+   "class": "power_highfreq",
+   "equivalents": { "TDK": "PC50", "EPCOS": "N49", "FERROXCUBE": "3F35", "DMEGC": "DMR50" },
+   "mu_i": 1400,
+   "bs_mT": { "25": 470, "100": 370 },
+   "br_mT": { "25": 150, "100": 100 },
+   "hc_A_per_m": { "25": 36, "100": 27 },
+   "pcv_kW_per_m3": { "25": 130, "100": 80 },
+   "tc_min_C": 250,
+   "rho_ohm_m": 6,
+   "density_g_per_cm3": 4.8,
+   "steinmetz_alpha": 1.5,
+   "steinmetz_beta": 2.8
+  }
+ ]
+}

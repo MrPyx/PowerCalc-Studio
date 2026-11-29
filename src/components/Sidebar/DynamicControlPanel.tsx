@@ -1,0 +1,63 @@
+import type { InputFieldSchema, TopologyPlugin } from '../../types/topology';
+import type { SliderRange } from '../../utils/sliderRanges';
+import { SchemaFieldRenderer } from './SchemaFieldRenderer';
+
+interface DynamicControlPanelProps {
+  plugin: TopologyPlugin;
+  params: Record<string, number | string>;
+  onChangeParam: (key: string, value: number | string) => void;
+  ranges: Record<string, SliderRange>;
+  onRangeChange: (field: InputFieldSchema, min: number, max: number) => void;
+}
+
+export function DynamicControlPanel({
+  plugin,
+  params,
+  onChangeParam,
+  ranges,
+  onRangeChange,
+}: DynamicControlPanelProps) {
+  return (
+    <div className="space-y-3">
+      {plugin.groups.map((group) => {
+        const fields = plugin.inputSchema.filter((f) => f.group === group.id);
+        if (fields.length === 0) return null;
+
+        return (
+          <section
+            key={group.id}
+            className="rounded-xl border border-slate-200 bg-white p-3.5 shadow-sm dark:border-slate-800 dark:bg-[#0e1726]"
+          >
+            <div className="mb-3 border-b border-slate-100 pb-2 dark:border-slate-800/80">
+              <h2 className="text-xs font-bold uppercase tracking-wider text-slate-800 dark:text-slate-100">
+                {group.title}
+              </h2>
+              {group.description ? (
+                <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+                  {group.description}
+                </p>
+              ) : null}
+            </div>
+
+            <div className="space-y-3">
+              {fields.map((field) => (
+                <SchemaFieldRenderer
+                  key={field.key}
+                  field={field}
+                  value={params[field.key] ?? plugin.defaultParams[field.key]}
+                  onChange={onChangeParam}
+                  range={ranges[field.key]}
+                  onRangeChange={
+                    field.type === 'number'
+                      ? (lo, hi) => onRangeChange(field, lo, hi)
+                      : undefined
+                  }
+                />
+              ))}
+            </div>
+          </section>
+        );
+      })}
+    </div>
+  );
+}

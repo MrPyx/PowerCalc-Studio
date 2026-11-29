@@ -1,0 +1,375 @@
+import { useEffect, useMemo, useState } from 'react';
+import { AlertBanner } from './components/Dashboard/AlertBanner';
+import { DetailedLossBreakdown } from './components/Dashboard/DetailedLossBreakdown';
+import { EfficiencySweepChart } from './components/Dashboard/EfficiencySweepChart';
+import { EfficiencyOptimizer } from './components/Dashboard/EfficiencyOptimizer';
+import { KpiCards } from './components/Dashboard/KpiCards';
+import { LossBreakdownChart } from './components/Dashboard/LossBreakdownChart';
+import { StressSummaryTable } from './components/Dashboard/StressSummaryTable';
+import { ThermalComparisonChart } from './components/Dashboard/ThermalComparisonChart';
+import { WaveformChart } from './components/Dashboard/WaveformChart';
+import { HeaderBar } from './components/HeaderBar';
+import { DeviceConfigPanel } from './components/Sidebar/DeviceConfigPanel';
+import { DynamicControlPanel } from './components/Sidebar/DynamicControlPanel';
+import { runSimulation } from './engine/simulator';
+import {
+  createDefaultComponents,
+  type ScenarioPreset,
+} from './presets/devicePresets';
+import {
+  cloneScenarioPreset,
+  loadScenarioPresetLibrary,
+  saveScenarioPresetLibrary,
+} from './presets/scenarioPresetLibrary';
+import { getTopology, listTopologies } from './topologies/registry';
+import type { InterleavedHalfBridgeParams } from './topologies/interleaved-bidir-half-bridge';
+import type { ComponentConfig } from './types/components';
+import type { InputFieldSchema } from './types/topology';
+import { exportDesignJson, parseDesignJson } from './utils/configIO';
+import {
+  loadSliderRanges,
+  saveSliderRanges,
+  type SliderRange,
+} from './utils/sliderRanges';
+
+interface ToastMessage {
+  kind: 'success' | 'error';
+  text: string;
+}
+
+export function App() {
+  const topologies = useMemo(() => listTopologies(), []);
+  const defaultTopology = topologies[0];
+
+  const [topologyId, setTopologyId] = useState<string>(defaultTopology.id);
+  const [paramsByTopology, setParamsByTopology] = useState<
+    Record<string, Record<string, number | string>>
+  >(() => {
+    const initial: Record<string, Record<string, number | string>> = {};
+    for (const topo of topologies) {
+      initial[topo.id] = { ...topo.defaultParams };
+    }
+    return initial;
+  });
+  const [components, setComponents] = useState<ComponentConfig>(() =>
+    createDefaultComponents(),
+  );
+  const [sliderRanges, setSliderRanges] = useState<Record<string, SliderRange>>(
+    () => loadSliderRanges(defaultTopology.id),
+  );
+  const [activeScenarioId, setActiveScenarioId] = useState<string>(
+    'buck-48-24-1kw-2ph',
+  );
+  const [scenarioPresets, setScenarioPresets] = useState<ScenarioPreset[]>(() =>
+    loadScenarioPresetLibrary(),
+  );
+  const [isDark, setIsDark] = useState<boolean>(() => {
+    if (typeof document !== 'undefined') {
+      return document.documentElement.classList.contains('dark');
+    }
+    return true;
+  });
+  const [toast, setToast] = useState<ToastMessage | null>(null);
+
+  const activePlugin = useMemo(
+    () => getTopology(topologyId) ?? defaultTopology,
+    [topologyId, defaultTopology],
+  );
+
+  const topologyParams = useMemo(
+    () => paramsByTopology[activePlugin.id] ?? { ...activePlugin.defaultParams },
+    [paramsByTopology, activePlugin],
+  );
+
+  const setTopologyParams = (
+    updater:
+      | Record<string, number | string>
+      | ((prev: Record<string, number | string>) => Record<string, number | string>),
+  ) => {
+    setParamsByTopology((prevMap) => {
+      const current = prevMap[activePlugin.id] ?? { ...activePlugin.defaultParams };
+      const next = typeof updater === 'function' ? updater(current) : updater;
+      return { ...prevMap, [activePlugin.id]: next };
+    });
+  };
+
+  useEffect(() => {
+    if (isDark) {
+      document.documentElement.classList.add('dark');
+    } else {
+      document.documentElement.classList.remove('dark');
+    }
+    try {
+      localStorage.setItem('powercalc-theme', isDark ? 'dark' : 'light');
+    } catch {
+      // ignore storage failure
+    }
+  }, [isDark]);
+
+  useEffect(() => {
+    setSliderRanges(loadSliderRanges(topologyId));
+  }, [topologyId]);
+
+  useEffect(() => {
+    saveScenarioPresetLibrary(scenarioPresets);
+  }, [scenarioPresets]);
+
+  useEffect(() => {
+    if (!toast) return;
+    const timer = window.setTimeout(() => setToast(null), 3500);
+    return () => window.clearTimeout(timer);
+  }, [toast]);
+
+  const usesCustomView = Boolean(activePlugin.ResultView);
+  const usesSharedDevicePanel = activePlugin.usesSharedDevicePanel !== false;
+
+  const simulation = useMemo(
+    () =>
+      usesCustomView
+        ? null
+        : runSimulation(activePlugin, topologyParams, components),
+    [usesCustomView, activePlugin, topologyParams, components],
+  );
+
+  const handleSelectTopology = (id: string) => {
+    const next = getTopology(id);
+    if (!next) return;
+    setTopologyId(next.id);
+    setParamsByTopology((prev) =>
+      prev[next.id] ? prev : { ...prev, [next.id]: { ...next.defaultParams } },
+    );
+    setActiveScenarioId('');
+  };
+
+  const handleChangeParam = (key: string, value: number | string) => {
+    setTopologyParams((prev) => ({
+      ...prev,
+      [key]: value,
+    }));
+    setActiveScenarioId('');
+  };
+
+  const handleRangeChange = (
+    field: InputFieldSchema,
+    min: number,
+    max: number,
+  ) => {
+    const defaultMin = field.min ?? 0;
+    const defaultMax = field.max ?? 1000;
+    setSliderRanges((prev) => {
+      const next = { ...prev };
+      if (min === defaultMin && max === defaultMax) {
+        delete next[field.key];
+      } else {
+        next[field.key] = { min, max };
+      }
+      saveSliderRanges(topologyId, next);
+      return next;
+    });
+    const current = Number(topologyParams[field.key]);
+    if (Number.isFinite(current)) {
+      const clamped = Math.min(max, Math.max(min, current));
+      if (clamped !== current) handleChangeParam(field.key, clamped);
+    }
+  };
+
+  const handleChangeComponents = (next: ComponentConfig) => {
+    setComponents(next);
+    setActiveScenarioId('');
+  };
+
+  const handleApplyParams = (values: Record<string, number | string>) => {
+    setTopologyParams((prev) => ({ ...prev, ...values }));
+    setActiveScenarioId('');
+    setToast({ kind: 'success', text: '已应用寻优参数组合到当前设计' });
+  };
+
+  const handleApplyScenario = (scenarioId: string) => {
+    const found = scenarioPresets.find((s) => s.id === scenarioId);
+    if (!found) return;
+    const cloned = cloneScenarioPreset(found);
+    setTopologyId(cloned.topologyId);
+    setParamsByTopology((prev) => ({
+      ...prev,
+      [cloned.topologyId]: { ...cloned.topologyParams },
+    }));
+    setComponents(cloned.components);
+    setActiveScenarioId(cloned.id);
+    setToast({ kind: 'success', text: `已加载典型工况：${cloned.label}` });
+  };
+
+  const handleScenarioLibraryChange = (next: ScenarioPreset[]) => {
+    setScenarioPresets(next);
+    if (activeScenarioId && !next.some((p) => p.id === activeScenarioId)) {
+      setActiveScenarioId('');
+    }
+  };
+
+  const handleReset = () => {
+    setTopologyParams({ ...activePlugin.defaultParams });
+    setComponents(createDefaultComponents());
+    setActiveScenarioId(
+      activePlugin.id === 'interleaved-bidir-half-bridge' &&
+        scenarioPresets.some((p) => p.id === 'buck-48-24-1kw-2ph')
+        ? 'buck-48-24-1kw-2ph'
+        : '',
+    );
+    setToast({ kind: 'success', text: '已重置为默认工程参数' });
+  };
+
+  const handleExportJson = () => {
+    exportDesignJson(activePlugin.id, topologyParams, components);
+    setToast({ kind: 'success', text: '已导出 JSON 设计方案文件' });
+  };
+
+  const handleImportJsonFile = (file: File) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const content = typeof reader.result === 'string' ? reader.result : '';
+      const result = parseDesignJson(content);
+      if (!result.ok) {
+        setToast({ kind: 'error', text: result.error });
+        return;
+      }
+      setTopologyId(result.data.topologyId);
+      setParamsByTopology((prev) => ({
+        ...prev,
+        [result.data.topologyId]: result.data.topologyParams,
+      }));
+      setComponents(result.data.components);
+      setActiveScenarioId('');
+      setToast({
+        kind: 'success',
+        text: `已成功导入配置：${file.name}`,
+      });
+    };
+    reader.onerror = () => {
+      setToast({ kind: 'error', text: '读取本地文件失败，请重试。' });
+    };
+    reader.readAsText(file, 'utf-8');
+  };
+
+  return (
+    <div className="flex min-h-screen flex-col bg-slate-50 text-slate-900 dark:bg-[#080d16] dark:text-slate-100">
+      <HeaderBar
+        topologies={topologies}
+        activeTopologyId={activePlugin.id}
+        onSelectTopology={handleSelectTopology}
+        scenarios={scenarioPresets}
+        activeScenarioId={activeScenarioId}
+        onApplyScenario={handleApplyScenario}
+        onScenarioLibraryChange={handleScenarioLibraryChange}
+        seedScenarioParams={topologyParams as InterleavedHalfBridgeParams}
+        seedComponents={components}
+        onReset={handleReset}
+        onExportJson={handleExportJson}
+        onImportJsonFile={handleImportJsonFile}
+        isDark={isDark}
+        onToggleTheme={() => setIsDark((d) => !d)}
+      />
+
+      {toast ? (
+        <div className="fixed bottom-5 right-5 z-50">
+          <div
+            className={`rounded-xl border px-4 py-2.5 text-xs font-semibold shadow-lg backdrop-blur ${
+              toast.kind === 'success'
+                ? 'border-emerald-500/40 bg-emerald-950/90 text-emerald-200'
+                : 'border-rose-500/40 bg-rose-950/90 text-rose-200'
+            }`}
+          >
+            {toast.text}
+          </div>
+        </div>
+      ) : null}
+
+      <div className="mx-auto flex w-full max-w-[1920px] flex-1 flex-col gap-4 p-4 lg:flex-row">
+        {/* Left Schema-Driven & Device Sidebar */}
+        <aside className="lab-scroll w-full shrink-0 space-y-3 lg:sticky lg:top-[68px] lg:max-h-[calc(100vh-84px)] lg:w-[375px] lg:overflow-y-auto lg:pr-1 xl:w-[395px]">
+          <div className="rounded-xl border border-cyan-500/20 bg-cyan-500/5 px-3.5 py-2.5 dark:border-cyan-500/20 dark:bg-cyan-950/20">
+            <div className="text-xs font-bold text-cyan-800 dark:text-cyan-300">
+              {activePlugin.name}
+            </div>
+            <p className="mt-0.5 text-[11px] leading-relaxed text-slate-600 dark:text-slate-400">
+              {activePlugin.description}
+            </p>
+          </div>
+
+          <DynamicControlPanel
+            plugin={activePlugin}
+            params={topologyParams}
+            onChangeParam={handleChangeParam}
+            ranges={sliderRanges}
+            onRangeChange={handleRangeChange}
+          />
+
+          {activePlugin.SidebarDevicePanel ? (
+            <activePlugin.SidebarDevicePanel
+              params={topologyParams}
+              onChangeParams={(patch) => {
+                setTopologyParams((prev) => {
+                  const next = { ...prev };
+                  for (const [k, v] of Object.entries(patch)) {
+                    if (v !== undefined) next[k] = v;
+                  }
+                  return next;
+                });
+                setActiveScenarioId('');
+              }}
+            />
+          ) : null}
+
+          {usesSharedDevicePanel && simulation ? (
+            <DeviceConfigPanel
+              components={components}
+              inductorLoss={simulation.inductor}
+              onChange={handleChangeComponents}
+            />
+          ) : null}
+        </aside>
+
+        {/* Right Interactive Telemetry & Simulation Dashboard */}
+        <main className="min-w-0 flex-1 space-y-4">
+          {activePlugin.ResultView ? (
+            <activePlugin.ResultView params={topologyParams} isDark={isDark} />
+          ) : simulation ? (
+            <>
+              <AlertBanner result={simulation} />
+
+              <KpiCards result={simulation} />
+
+              <WaveformChart stress={simulation.stress} isDark={isDark} />
+
+              <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-2">
+                <LossBreakdownChart result={simulation} isDark={isDark} />
+                <ThermalComparisonChart result={simulation} isDark={isDark} />
+              </div>
+
+              <EfficiencySweepChart
+                plugin={activePlugin}
+                params={topologyParams}
+                components={components}
+                ranges={sliderRanges}
+                isDark={isDark}
+              />
+
+              <StressSummaryTable result={simulation} />
+
+              <DetailedLossBreakdown result={simulation} components={components} />
+
+              <EfficiencyOptimizer
+                plugin={activePlugin}
+                params={topologyParams}
+                components={components}
+                ranges={sliderRanges}
+                isDark={isDark}
+                onApply={handleApplyParams}
+              />
+            </>
+          ) : null}
+        </main>
+      </div>
+    </div>
+  );
+}
+
+export default App;

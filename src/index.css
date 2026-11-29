@@ -1,0 +1,126 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+
+  input[type='number']::-webkit-inner-spin-button,
+  input[type='number']::-webkit-outer-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+  }
+
+  input[type='number'] {
+    -moz-appearance: textfield;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Lab instrument range slider */
+input[type='range'].lab-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 5px;
+  border-radius: 9999px;
+  outline: none;
+  cursor: pointer;
+}
+
+input[type='range'].lab-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 9999px;
+  background: #06b6d4;
+  border: 2px solid #f8fafc;
+  box-shadow: 0 0 0 2px rgba(6, 182, 212, 0.25);
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+}
+
+.dark input[type='range'].lab-slider::-webkit-slider-thumb {
+  background: #22d3ee;
+  border: 2px solid #0f172a;
+  box-shadow: 0 0 0 2px rgba(34, 211, 238, 0.35);
+}
+
+input[type='range'].lab-slider::-webkit-slider-thumb:hover {
+  transform: scale(1.12);
+  box-shadow: 0 0 0 4px rgba(34, 211, 238, 0.35);
+}
+
+input[type='range'].lab-slider::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border-radius: 9999px;
+  background: #06b6d4;
+  border: 2px solid #f8fafc;
+  cursor: pointer;
+}
+
+.dark input[type='range'].lab-slider::-moz-range-thumb {
+  background: #22d3ee;
+  border: 2px solid #0f172a;
+}
+
+/* Inline editor reveal */
+@keyframes lab-rise {
+  from {
+    opacity: 0;
+    transform: translateY(-3px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.lab-rise {
+  animation: lab-rise 0.16s ease-out;
+}
+
+/* 2s hover-to-arm progress for loss detail reveal */
+@keyframes lab-hover-fill {
+  from {
+    width: 0%;
+  }
+  to {
+    width: 100%;
+  }
+}
+
+.lab-hover-fill {
+  animation: lab-hover-fill 2s linear forwards;
+}
+
+/* Custom slim scrollbars */
+.lab-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.lab-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.lab-scroll::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.35);
+  border-radius: 9999px;
+}
+
+.dark .lab-scroll::-webkit-scrollbar-thumb {
+  background: rgba(71, 85, 105, 0.55);
+}
+
+.lab-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(100, 116, 139, 0.65);
+}

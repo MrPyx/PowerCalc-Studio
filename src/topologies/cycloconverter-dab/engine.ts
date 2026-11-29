@@ -1,0 +1,798 @@
+/**
+ * Pure TypeScript Physics Engine for Resonant Cycloconverter-DAB
+ * (Single-Stage Isolated Bidirectional DC-AC Converter)
+ *
+ * Method: Quasi-Steady-State Decoupling (N = 180 half-line-cycle slices)
+ *         + Multi-Harmonic (1st, 3rd, 5th odd harmonics) Analytical Superposition
+ *
+ * Completely decoupled from UI/React.
+ */
+
+export interface CycloconverterDabParams extends Record<string, number | string> {
+  // System parameters
+  vDc_V: number;          // Primary DC bus voltage V_dc [V]
+  vGridRms_V: number;     // Grid RMS voltage V_{g,rms} [V]
+  fGrid_Hz: number;       // Grid frequency f_g [Hz] (50 / 60)
+  pRated_W: number;       // Rated power P_rated [W] (+ inverter DC->AC, - rectifier AC->DC)
+
+  // High-frequency & resonant tank parameters
+  fSw_kHz: number;        // Switching frequency f_s [kHz]
+  turnsRatio_n: number;   // Transformer turns ratio n = N_s / N_p
+  lr_uH: number;          // Series resonant inductance L_r [µH]
+  cr_nF: number;          // Series resonant capacitance C_r [nF]
+
+  // MOSFET preset selection metadata
+  syncSameMosfet: number;    // 1 = primary & secondary share same MOSFET model, 0 = independent
+  priMosfetPresetId: string; // Selected MOSFET preset id for primary full bridge (or 'custom')
+  secMosfetPresetId: string; // Selected MOSFET preset id for secondary back-to-back bridge (or 'custom')
+
+  // Primary MOSFET parameters (Q1 ~ Q4)
+  rdsOnPri_mOhm: number;  // Primary R_ds(on),p [mΩ]
+  cossPri_pF: number;     // Primary C_oss,p [pF]
+  tSwPri_ns: number;      // Primary switching time t_sw,p [ns]
+
+  // Secondary back-to-back MOSFET parameters (S11a/b ~ S14a/b, 8 FETs)
+  rdsOnSec_mOhm: number;  // Secondary single-FET R_ds(on),s [mΩ] (2x per bidirectional arm)
+  vfSec_V: number;        // Secondary body diode forward voltage V_f [V]
+  tDead_ns: number;       // Dead time t_d [ns]
+  tSwSec_ns: number;      // Secondary switching time t_sw,s [ns]
+
+  // Resonant tank & magnetics loss parameters
+  tankEsr_mOhm: number;   // Equivalent series resistance of L_r + C_r + transformer windings [mΩ]
+  magCoreLoss_W: number;  // Estimated magnetics core loss (transformer + L_r) [W]
+}
+
+export const DEFAULT_CYCLOCONVERTER_PARAMS: CycloconverterDabParams = {
+  vDc_V: 400,
+  vGridRms_V: 220,
+  fGrid_Hz: 50,
+  pRated_W: 3000,
+
+  fSw_kHz: 80,
+  turnsRatio_n: 1.0,
+  lr_uH: 45,
+  cr_nF: 150,
+
+  // Default to Infineon IMZA65R027M1H (650V / 27mΩ CoolSiC) from shared preset library
+  syncSameMosfet: 1,
+  priMosfetPresetId: 'imza65r027m1h',
+  secMosfetPresetId: 'imza65r027m1h',
+
+  rdsOnPri_mOhm: 27,
+  cossPri_pF: 185,
+  tSwPri_ns: 24,
+
+  rdsOnSec_mOhm: 27,
+  vfSec_V: 3.8,
+  tDead_ns: 100,
+  tSwSec_ns: 24,
+
+  tankEsr_mOhm: 80,
+  magCoreLoss_W: 12,
+};
+
+export interface PhaseInterval {
+  startDeg: number;
+  endDeg: number;
+}
+
+export interface HarmonicComponent {
+  k: number;
+  iSin: number; // Coefficient of sin(k * tau)
+  iCos: number; // Coefficient of cos(k * tau)
+  vCrSin: number;
+  vCrCos: number;
+}
+
+export interface LineCycleSlice {
+  index: number;
+  thetaDeg: number;       // Phase angle in [0, 180] deg
+  thetaRad: number;       // Phase angle in [0, pi] rad
+  vGrid_V: number;        // Instantaneous grid voltage v_g(theta) [V]
+  iGrid_A: number;        // Target instantaneous grid current i_g(theta) [A]
+  pInst_W: number;        // Instantaneous grid power v_g * i_g [W]
+  pHarmonic_W: number;    // Fundamental+harmonic power delivered across tank [W]
+  sinPhiRaw: number;      // Unclamped sin(phi) from SPS law
+  phiDeg: number;         // Clamped phase shift angle phi [deg]
+  phiRad: number;         // Clamped phase shift angle phi [rad]
+  powerLimited: boolean;  // True when |sinPhiRaw| > 1
+  iLrRms_A: number;       // HF RMS resonant current at this theta [A]
+  iLrPeak_A: number;      // HF peak resonant current envelope at this theta [A]
+  vCrRms_V: number;       // HF RMS resonant capacitor voltage [V]
+  vCrPeak_V: number;      // HF peak resonant capacitor voltage [V]
+  iPriTurnOn_A: number;   // Primary-referred current at primary turn-on (tau = 0) [A]
+  iSecTurnOn_A: number;   // Secondary resonant current at secondary turn-on (tau = phi) [A]
+  priZvs: boolean;        // Primary bridge ZVS achieved at this theta
+  secZvs: boolean;        // Secondary bridge ZVS achieved at this theta
+  anyHardSwitching: boolean;
+}
+
+export interface CycloconverterStressSummary {
+  iLrRmsTotal_A: number;
+  iLrPeakMax_A: number;
+  iPriRmsTotal_A: number;
+  iPriPeakMax_A: number;
+  iCrRmsTotal_A: number;
+  vCrPeakMax_V: number;
+  iDcAvg_A: number;
+  iCin2fRms_A: number;
+  iGridRms_A: number;
+  iGridPeak_A: number;
+  vGridPeak_V: number;
+  maxPhiDeg: number;
+  maxPowerCapability_W: number;
+}
+
+export interface CycloconverterLossBreakdown {
+  priConduction_W: number;
+  priSwitching_W: number;
+  priTotal_W: number;
+  secConduction_W: number;
+  secDeadTime_W: number;
+  secSwitching_W: number;
+  secTotal_W: number;
+  tankEsr_W: number;
+  magCore_W: number;
+  magTankTotal_W: number;
+  totalLoss_W: number;
+  efficiency_pct: number;
+}
+
+export interface CycloconverterResult {
+  valid: boolean;
+  validationError?: string;
+  warnings: string[];
+  isInductiveRegion: boolean;   // f_s > f_r
+  hasPowerLimitViolation: boolean;
+  operatingMode: 'inverter' | 'rectifier' | 'idle';
+  operatingModeLabel: string;
+  fRes_kHz: number;             // Resonant frequency f_r [kHz]
+  freqRatio: number;            // f_s / f_r
+  xr_Ohm: number;               // Fundamental resonant reactance X_r [Ω]
+  zChar_Ohm: number;            // Characteristic impedance sqrt(L_r / C_r) [Ω]
+  pAvgDelivered_W: number;      // Average power reconstructed from slices [W]
+  priZvsCoverage_pct: number;   // Primary ZVS coverage over half line cycle [%]
+  secZvsCoverage_pct: number;   // Secondary ZVS coverage over half line cycle [%]
+  fullZvsCoverage_pct: number;  // Both bridges ZVS simultaneously [%]
+  priHardIntervals: PhaseInterval[];
+  secHardIntervals: PhaseInterval[];
+  anyHardIntervals: PhaseInterval[];
+  distortionIntervals: PhaseInterval[];
+  slices: LineCycleSlice[];
+  stress: CycloconverterStressSummary;
+  losses: CycloconverterLossBreakdown;
+}
+
+export interface HighFreqWaveformResult {
+  thetaDeg: number;
+  vGrid_V: number;
+  iGrid_A: number;
+  phiDeg: number;
+  period_us: number;
+  priZvs: boolean;
+  secZvs: boolean;
+  powerLimited: boolean;
+  iLrRms_A: number;
+  iLrPeak_A: number;
+  vCrPeak_V: number;
+  iPriTurnOn_A: number;
+  iSecTurnOn_A: number;
+  time_us: number[];
+  vpRef_V: number[];   // Primary bridge square wave referred to secondary (n * v_p) [V]
+  vs_V: number[];      // Secondary bridge square wave v_s [V]
+  iLr_A: number[];     // Resonant inductor current i_Lr(t) [A]
+  vCr_V: number[];     // Resonant capacitor voltage v_Cr(t) [V]
+}
+
+const LINE_CYCLE_SLICES = 180;
+const ODD_HARMONICS = [1, 3, 5] as const;
+const HF_PEAK_SAMPLES = 64; // Half switching cycle samples for peak detection
+
+/**
+ * Compute odd-harmonic (k = 1, 3, 5) Fourier coefficients for i_Lr(tau) and v_Cr(tau)
+ * at a given line-cycle operating point (vGrid_V, phiRad).
+ */
+function solveHarmonicsAtSlice(
+  vPriRef_V: number,
+  vSec_V: number,
+  phiRad: number,
+  omegaS: number,
+  lr_H: number,
+  cr_F: number,
+  rTank_Ohm: number,
+): HarmonicComponent[] {
+  const components: HarmonicComponent[] = [];
+
+  for (const k of ODD_HARMONICS) {
+    const vpk = (4 * vPriRef_V) / (k * Math.PI);
+    const vsk = (4 * vSec_V) / (k * Math.PI);
+
+    // v_tank,k(tau) = A_k sin(k*tau) + B_k cos(k*tau)
+    const ak = vpk - vsk * Math.cos(k * phiRad);
+    const bk = vsk * Math.sin(k * phiRad);
+
+    const xk = k * omegaS * lr_H - 1 / (k * omegaS * cr_F);
+    // Avoid exact zero denominator right at resonance
+    const denom = Math.max(rTank_Ohm * rTank_Ohm + xk * xk, 1e-6);
+
+    const iSin = (rTank_Ohm * ak + xk * bk) / denom;
+    const iCos = (-xk * ak + rTank_Ohm * bk) / denom;
+
+    // v_Cr,k(tau) = (1 / (k * omega_s * C_r)) * (iCos * sin(k*tau) - iSin * cos(k*tau))
+    const xcScale = 1 / (k * omegaS * cr_F);
+    const vCrSin = iCos * xcScale;
+    const vCrCos = -iSin * xcScale;
+
+    components.push({ k, iSin, iCos, vCrSin, vCrCos });
+  }
+
+  return components;
+}
+
+function evalCurrent(harmonics: HarmonicComponent[], tau: number): number {
+  let sum = 0;
+  for (let i = 0; i < harmonics.length; i++) {
+    const h = harmonics[i];
+    const angle = h.k * tau;
+    sum += h.iSin * Math.sin(angle) + h.iCos * Math.cos(angle);
+  }
+  return sum;
+}
+
+function evalVCr(harmonics: HarmonicComponent[], tau: number): number {
+  let sum = 0;
+  for (let i = 0; i < harmonics.length; i++) {
+    const h = harmonics[i];
+    const angle = h.k * tau;
+    sum += h.vCrSin * Math.sin(angle) + h.vCrCos * Math.cos(angle);
+  }
+  return sum;
+}
+
+function extractContiguousIntervals(
+  slices: LineCycleSlice[],
+  predicate: (s: LineCycleSlice) => boolean,
+): PhaseInterval[] {
+  const intervals: PhaseInterval[] = [];
+  let startDeg: number | null = null;
+  let lastDeg = 0;
+
+  for (const s of slices) {
+    if (predicate(s)) {
+      if (startDeg === null) {
+        startDeg = Math.max(0, s.thetaDeg - 0.5);
+      }
+      lastDeg = Math.min(180, s.thetaDeg + 0.5);
+    } else if (startDeg !== null) {
+      intervals.push({ startDeg, endDeg: lastDeg });
+      startDeg = null;
+    }
+  }
+  if (startDeg !== null) {
+    intervals.push({ startDeg, endDeg: lastDeg });
+  }
+  return intervals;
+}
+
+/**
+ * Evaluate a single line-cycle phase point thetaDeg in [0, 180].
+ */
+function evaluateSingleSlice(
+  params: CycloconverterDabParams,
+  thetaDeg: number,
+  index: number,
+  omegaS: number,
+  lr_H: number,
+  cr_F: number,
+  rTank_Ohm: number,
+  xr_Ohm: number,
+  vGridPeak_V: number,
+  iGridPeak_A: number,
+): { slice: LineCycleSlice; harmonics: HarmonicComponent[] } {
+  const thetaRad = (thetaDeg * Math.PI) / 180;
+  const sinTheta = Math.sin(thetaRad);
+  const vGrid_V = vGridPeak_V * sinTheta;
+  const iGrid_A = iGridPeak_A * sinTheta;
+  const pInst_W = vGrid_V * iGrid_A;
+
+  const vPriRef_V = params.turnsRatio_n * params.vDc_V;
+
+  // SPS modulation law: sin(phi(theta)) = (pi^2 * X_r * I_{g,pk}) / (8 * n * V_dc) * sin(theta)
+  const sinPhiRaw =
+    vPriRef_V > 0
+      ? ((Math.PI * Math.PI * xr_Ohm * iGridPeak_A) / (8 * vPriRef_V)) * sinTheta
+      : 0;
+
+  const powerLimited = Math.abs(sinPhiRaw) > 1.0;
+  const sinPhiClamped = Math.max(-1, Math.min(1, sinPhiRaw));
+  const phiRad = Math.asin(sinPhiClamped);
+  const phiDeg = (phiRad * 180) / Math.PI;
+
+  const harmonics = solveHarmonicsAtSlice(
+    vPriRef_V,
+    vGrid_V,
+    phiRad,
+    omegaS,
+    lr_H,
+    cr_F,
+    rTank_Ohm,
+  );
+
+  // Parseval RMS across 1st, 3rd, 5th harmonics
+  let iSqHalfSum = 0;
+  let vCrSqHalfSum = 0;
+  let pHarmonic_W = 0;
+  for (const h of harmonics) {
+    iSqHalfSum += 0.5 * (h.iSin * h.iSin + h.iCos * h.iCos);
+    vCrSqHalfSum += 0.5 * (h.vCrSin * h.vCrSin + h.vCrCos * h.vCrCos);
+    // Power from primary source: 0.5 * V_pk * I_{sin,k}
+    const vpk = (4 * vPriRef_V) / (h.k * Math.PI);
+    pHarmonic_W += 0.5 * vpk * h.iSin;
+  }
+  const iLrRms_A = Math.sqrt(iSqHalfSum);
+  const vCrRms_V = Math.sqrt(vCrSqHalfSum);
+
+  // Sample half switching cycle [0, pi) for exact peak values (odd-harmonic half-wave symmetry)
+  let iLrPeak_A = 0;
+  let vCrPeak_V = 0;
+  for (let m = 0; m < HF_PEAK_SAMPLES; m++) {
+    const tau = (m * Math.PI) / HF_PEAK_SAMPLES;
+    const iVal = Math.abs(evalCurrent(harmonics, tau));
+    const vVal = Math.abs(evalVCr(harmonics, tau));
+    if (iVal > iLrPeak_A) iLrPeak_A = iVal;
+    if (vVal > vCrPeak_V) vCrPeak_V = vVal;
+  }
+
+  // Switching-instant currents for ZVS criteria:
+  // Primary turns ON Q1/Q4 at tau = 0 -> requires i_p(0) = n * i_Lr(0) < -I_zvs,p
+  // Secondary turns ON at tau = phi -> requires i_Lr(phi) > +I_zvs,s
+  const iLrAtZero = evalCurrent(harmonics, 0);
+  const iPriTurnOn_A = params.turnsRatio_n * iLrAtZero;
+  const iSecTurnOn_A = evalCurrent(harmonics, phiRad);
+
+  const tDead_s = Math.max(params.tDead_ns * 1e-9, 1e-12);
+  const cossPri_F = Math.max(0, params.cossPri_pF * 1e-12);
+  // Minimum charge current to swing primary leg C_oss during dead time
+  const iZvsPriMin_A = (2 * cossPri_F * params.vDc_V) / tDead_s;
+  // Polarity + minimum charge threshold for primary; polarity threshold for secondary
+  const priZvs = iPriTurnOn_A <= -Math.max(0.05, iZvsPriMin_A);
+  const secZvs = iSecTurnOn_A >= 0.05;
+
+  const slice: LineCycleSlice = {
+    index,
+    thetaDeg,
+    thetaRad,
+    vGrid_V,
+    iGrid_A,
+    pInst_W,
+    pHarmonic_W,
+    sinPhiRaw,
+    phiDeg,
+    phiRad,
+    powerLimited,
+    iLrRms_A,
+    iLrPeak_A,
+    vCrRms_V,
+    vCrPeak_V,
+    iPriTurnOn_A,
+    iSecTurnOn_A,
+    priZvs,
+    secZvs,
+    anyHardSwitching: !priZvs || !secZvs,
+  };
+
+  return { slice, harmonics };
+}
+
+function normalizeParams(
+  rawParams: Partial<CycloconverterDabParams>,
+): CycloconverterDabParams {
+  const num = (k: keyof CycloconverterDabParams): number => {
+    const v = Number(rawParams[k]);
+    return Number.isFinite(v) ? v : Number(DEFAULT_CYCLOCONVERTER_PARAMS[k]);
+  };
+  const str = (k: 'priMosfetPresetId' | 'secMosfetPresetId'): string => {
+    const v = rawParams[k];
+    return typeof v === 'string' && v.length > 0
+      ? v
+      : DEFAULT_CYCLOCONVERTER_PARAMS[k];
+  };
+  return {
+    vDc_V: num('vDc_V'),
+    vGridRms_V: num('vGridRms_V'),
+    fGrid_Hz: num('fGrid_Hz'),
+    pRated_W: num('pRated_W'),
+    fSw_kHz: num('fSw_kHz'),
+    turnsRatio_n: num('turnsRatio_n'),
+    lr_uH: num('lr_uH'),
+    cr_nF: num('cr_nF'),
+    syncSameMosfet: num('syncSameMosfet') ? 1 : 0,
+    priMosfetPresetId: str('priMosfetPresetId'),
+    secMosfetPresetId: str('secMosfetPresetId'),
+    rdsOnPri_mOhm: num('rdsOnPri_mOhm'),
+    cossPri_pF: num('cossPri_pF'),
+    tSwPri_ns: num('tSwPri_ns'),
+    rdsOnSec_mOhm: num('rdsOnSec_mOhm'),
+    vfSec_V: num('vfSec_V'),
+    tDead_ns: num('tDead_ns'),
+    tSwSec_ns: num('tSwSec_ns'),
+    tankEsr_mOhm: num('tankEsr_mOhm'),
+    magCoreLoss_W: num('magCoreLoss_W'),
+  };
+}
+
+/**
+ * Main pure calculation entry point for Cycloconverter-DAB.
+ */
+export function calculateCycloconverterDab(
+  rawParams: Partial<CycloconverterDabParams>,
+): CycloconverterResult {
+  const params = normalizeParams(rawParams);
+
+  const warnings: string[] = [];
+
+  // Input validation
+  if (params.vDc_V <= 0 || params.vGridRms_V <= 0) {
+    return createInvalidResult('直流侧电压 V_dc 与电网电压有效值 V_g,rms 必须大于 0。');
+  }
+  if (params.fSw_kHz <= 0 || params.lr_uH <= 0 || params.cr_nF <= 0 || params.turnsRatio_n <= 0) {
+    return createInvalidResult('开关频率 f_s、变压器变比 n、谐振电感 L_r 与谐振电容 C_r 必须大于 0。');
+  }
+
+  const fSw_Hz = params.fSw_kHz * 1e3;
+  const omegaS = 2 * Math.PI * fSw_Hz;
+  const lr_H = params.lr_uH * 1e-6;
+  const cr_F = params.cr_nF * 1e-9;
+  const rTank_Ohm = Math.max(0, params.tankEsr_mOhm * 1e-3);
+
+  const fRes_Hz = 1 / (2 * Math.PI * Math.sqrt(lr_H * cr_F));
+  const fRes_kHz = fRes_Hz / 1e3;
+  const freqRatio = params.fSw_kHz / fRes_kHz;
+  const xr_Ohm = omegaS * lr_H - 1 / (omegaS * cr_F);
+  const zChar_Ohm = Math.sqrt(lr_H / cr_F);
+  const isInductiveRegion = params.fSw_kHz > fRes_kHz;
+
+  if (!isInductiveRegion) {
+    warnings.push(
+      `非感性区告警：开关频率 f_s (${params.fSw_kHz.toFixed(1)} kHz) ≤ 谐振频率 f_r (${fRes_kHz.toFixed(1)} kHz)，谐振腔呈容性/阻性，将导致 ZVS 失效与严重换流冲击！请提高 f_s 或增大 L_r / C_r。`,
+    );
+  } else if (freqRatio < 1.05) {
+    warnings.push(
+      `近谐振点提示：f_s / f_r = ${freqRatio.toFixed(3)} 过于接近 1.0，谐振电流对参数公差高度敏感。`,
+    );
+  }
+
+  const vGridPeak_V = Math.SQRT2 * params.vGridRms_V;
+  const iGridPeak_A = (2 * params.pRated_W) / vGridPeak_V; // Signed (+ inverter, - rectifier)
+  const iGridRms_A = Math.abs(params.pRated_W) / params.vGridRms_V;
+
+  // Max power capability at |sin(phi)| = 1 (using |X_r| > 0)
+  const absXr = Math.max(Math.abs(xr_Ohm), 1e-6);
+  const maxIGridPeak_A = (8 * params.turnsRatio_n * params.vDc_V) / (Math.PI * Math.PI * absXr);
+  const maxPowerCapability_W = 0.5 * vGridPeak_V * maxIGridPeak_A;
+
+  const slices: LineCycleSlice[] = [];
+  let sumILrRmsSq = 0;
+  let maxILrPeak = 0;
+  let maxVCrPeak = 0;
+  let maxPhiDeg = 0;
+  let sumPInst = 0;
+  let priZvsCount = 0;
+  let secZvsCount = 0;
+  let fullZvsCount = 0;
+
+  // Loss accumulators across N slices
+  const rdsPri_Ohm = Math.max(0, params.rdsOnPri_mOhm * 1e-3);
+  const rdsSec_Ohm = Math.max(0, params.rdsOnSec_mOhm * 1e-3);
+  const cossPri_F = Math.max(0, params.cossPri_pF * 1e-12);
+  const tSwPri_s = Math.max(0, params.tSwPri_ns * 1e-9);
+  const tSwSec_s = Math.max(0, params.tSwSec_ns * 1e-9);
+  const tDead_s = Math.max(0, params.tDead_ns * 1e-9);
+  const vfSec_V = Math.max(0, params.vfSec_V);
+
+  let sumPriSwLoss_W = 0;
+  let sumSecDtLoss_W = 0;
+  let sumSecSwLoss_W = 0;
+
+  for (let i = 0; i < LINE_CYCLE_SLICES; i++) {
+    const thetaDeg = ((i + 0.5) * 180) / LINE_CYCLE_SLICES;
+    const { slice } = evaluateSingleSlice(
+      params,
+      thetaDeg,
+      i,
+      omegaS,
+      lr_H,
+      cr_F,
+      rTank_Ohm,
+      xr_Ohm,
+      vGridPeak_V,
+      iGridPeak_A,
+    );
+
+    slices.push(slice);
+    sumILrRmsSq += slice.iLrRms_A * slice.iLrRms_A;
+    if (slice.iLrPeak_A > maxILrPeak) maxILrPeak = slice.iLrPeak_A;
+    if (slice.vCrPeak_V > maxVCrPeak) maxVCrPeak = slice.vCrPeak_V;
+    if (Math.abs(slice.phiDeg) > maxPhiDeg) maxPhiDeg = Math.abs(slice.phiDeg);
+    sumPInst += slice.pInst_W;
+
+    if (slice.priZvs) priZvsCount++;
+    if (slice.secZvs) secZvsCount++;
+    if (slice.priZvs && slice.secZvs) fullZvsCount++;
+
+    // Primary switching loss at this slice (4 switches, 4 turn-off events + hard turn-on if ZVS lost)
+    const absIPriSw = Math.abs(slice.iPriTurnOn_A);
+    const pPriTurnOff = 4 * (1 / 6) * params.vDc_V * absIPriSw * tSwPri_s * fSw_Hz;
+    const pPriHardOn = slice.priZvs
+      ? 0
+      : 4 *
+        (0.5 * params.vDc_V * absIPriSw * tSwPri_s +
+          0.5 * cossPri_F * params.vDc_V * params.vDc_V) *
+        fSw_Hz;
+    sumPriSwLoss_W += pPriTurnOff + pPriHardOn;
+
+    // Secondary dead-time / commutation body-diode loss & switching loss
+    const absISecSw = Math.abs(slice.iSecTurnOn_A);
+    // 2 commutation events per switching cycle * 2 arms in series = 4 diode drops * V_f * |i| * t_d * f_s
+    const pSecDt = 4 * vfSec_V * absISecSw * tDead_s * fSw_Hz;
+    const pSecTurnOff = 4 * (1 / 6) * slice.vGrid_V * absISecSw * tSwSec_s * fSw_Hz;
+    const pSecHardOn = slice.secZvs
+      ? 0
+      : 4 * 0.5 * slice.vGrid_V * absISecSw * tSwSec_s * fSw_Hz;
+    sumSecDtLoss_W += pSecDt;
+    sumSecSwLoss_W += pSecTurnOff + pSecHardOn;
+  }
+
+  const iLrRmsTotal_A = Math.sqrt(sumILrRmsSq / LINE_CYCLE_SLICES);
+  const iPriRmsTotal_A = params.turnsRatio_n * iLrRmsTotal_A;
+  const iPriPeakMax_A = params.turnsRatio_n * maxILrPeak;
+  const iDcAvg_A = Math.abs(params.pRated_W) / params.vDc_V;
+  const iCin2fRms_A = iDcAvg_A / Math.SQRT2;
+  const pAvgDelivered_W = sumPInst / LINE_CYCLE_SLICES;
+
+  // Conduction losses:
+  // Primary: 4 FETs, 2 in series at any instant -> 2 * I_p,rms^2 * R_ds(on),p
+  const priConduction_W = 2 * iPriRmsTotal_A * iPriRmsTotal_A * rdsPri_Ohm;
+  const priSwitching_W = sumPriSwLoss_W / LINE_CYCLE_SLICES;
+  const priTotal_W = priConduction_W + priSwitching_W;
+
+  // Secondary back-to-back bidirectional full bridge (8 FETs):
+  // Each arm has 2 common-source FETs in series (2 * R_ds(on),s);
+  // 2 arms conduct in series at any instant -> 2 * (2 * R_ds(on),s) * I_Lr,rms^2 = 4 * I_Lr,rms^2 * R_ds(on),s
+  const secConduction_W = 2 * iLrRmsTotal_A * iLrRmsTotal_A * (2 * rdsSec_Ohm);
+  const secDeadTime_W = sumSecDtLoss_W / LINE_CYCLE_SLICES;
+  const secSwitching_W = sumSecSwLoss_W / LINE_CYCLE_SLICES;
+  const secTotal_W = secConduction_W + secDeadTime_W + secSwitching_W;
+
+  // Tank & magnetics losses
+  const tankEsr_W = iLrRmsTotal_A * iLrRmsTotal_A * rTank_Ohm;
+  const magCore_W = Math.max(0, params.magCoreLoss_W);
+  const magTankTotal_W = tankEsr_W + magCore_W;
+
+  const totalLoss_W = priTotal_W + secTotal_W + magTankTotal_W;
+  const absP = Math.abs(params.pRated_W);
+  const efficiency_pct = absP > 1e-3 ? (absP / (absP + totalLoss_W)) * 100 : 0;
+
+  const priHardIntervals = extractContiguousIntervals(slices, (s) => !s.priZvs);
+  const secHardIntervals = extractContiguousIntervals(slices, (s) => !s.secZvs);
+  const anyHardIntervals = extractContiguousIntervals(slices, (s) => s.anyHardSwitching);
+  const distortionIntervals = extractContiguousIntervals(slices, (s) => s.powerLimited);
+  const hasPowerLimitViolation = distortionIntervals.length > 0;
+
+  if (hasPowerLimitViolation) {
+    const spans = distortionIntervals
+      .map((iv) => `${iv.startDeg.toFixed(0)}°~${iv.endDeg.toFixed(0)}°`)
+      .join('、');
+    warnings.push(
+      `功率超限告警：在相位区间 ${spans} 出现 |sin φ(θ)| > 1，超出当前谐振腔最大传输能力（约 ${maxPowerCapability_W.toFixed(0)} W），并网电流将发生平顶失真！请减小 L_r、提高变比 n 或降低功率。`,
+    );
+  }
+
+  const priZvsCoverage_pct = (priZvsCount / LINE_CYCLE_SLICES) * 100;
+  const secZvsCoverage_pct = (secZvsCount / LINE_CYCLE_SLICES) * 100;
+  const fullZvsCoverage_pct = (fullZvsCount / LINE_CYCLE_SLICES) * 100;
+
+  const operatingMode =
+    params.pRated_W > 1e-3
+      ? 'inverter'
+      : params.pRated_W < -1e-3
+        ? 'rectifier'
+        : 'idle';
+  const operatingModeLabel =
+    operatingMode === 'inverter'
+      ? '逆变并网 (DC → AC)'
+      : operatingMode === 'rectifier'
+        ? '整流充电 (AC → DC)'
+        : '空载待机 (0 W)';
+
+  return {
+    valid: true,
+    warnings,
+    isInductiveRegion,
+    hasPowerLimitViolation,
+    operatingMode,
+    operatingModeLabel,
+    fRes_kHz,
+    freqRatio,
+    xr_Ohm,
+    zChar_Ohm,
+    pAvgDelivered_W,
+    priZvsCoverage_pct,
+    secZvsCoverage_pct,
+    fullZvsCoverage_pct,
+    priHardIntervals,
+    secHardIntervals,
+    anyHardIntervals,
+    distortionIntervals,
+    slices,
+    stress: {
+      iLrRmsTotal_A,
+      iLrPeakMax_A: maxILrPeak,
+      iPriRmsTotal_A,
+      iPriPeakMax_A,
+      iCrRmsTotal_A: iLrRmsTotal_A,
+      vCrPeakMax_V: maxVCrPeak,
+      iDcAvg_A,
+      iCin2fRms_A,
+      iGridRms_A,
+      iGridPeak_A: Math.abs(iGridPeak_A),
+      vGridPeak_V,
+      maxPhiDeg,
+      maxPowerCapability_W,
+    },
+    losses: {
+      priConduction_W,
+      priSwitching_W,
+      priTotal_W,
+      secConduction_W,
+      secDeadTime_W,
+      secSwitching_W,
+      secTotal_W,
+      tankEsr_W,
+      magCore_W,
+      magTankTotal_W,
+      totalLoss_W,
+      efficiency_pct,
+    },
+  };
+}
+
+/**
+ * Synthesize 2 exact high-frequency switching cycles of v_p'(t), v_s(t), i_Lr(t), v_Cr(t)
+ * at any selected line-cycle phase angle thetaDeg in [1, 179].
+ */
+export function synthesizeHighFreqWaveforms(
+  rawParams: Partial<CycloconverterDabParams>,
+  thetaDeg: number,
+  samplesPerCycle = 120,
+): HighFreqWaveformResult {
+  const params = normalizeParams(rawParams);
+  const clampedTheta = Math.max(0.5, Math.min(179.5, thetaDeg));
+
+  const fSw_Hz = Math.max(1e-3, params.fSw_kHz) * 1e3;
+  const period_us = 1e6 / fSw_Hz;
+  const omegaS = 2 * Math.PI * fSw_Hz;
+  const lr_H = Math.max(1e-9, params.lr_uH * 1e-6);
+  const cr_F = Math.max(1e-12, params.cr_nF * 1e-9);
+  const rTank_Ohm = Math.max(0, params.tankEsr_mOhm * 1e-3);
+  const xr_Ohm = omegaS * lr_H - 1 / (omegaS * cr_F);
+
+  const vGridPeak_V = Math.SQRT2 * params.vGridRms_V;
+  const iGridPeak_A = (2 * params.pRated_W) / Math.max(1e-3, vGridPeak_V);
+  const vPriRef_V = params.turnsRatio_n * params.vDc_V;
+
+  const { slice, harmonics } = evaluateSingleSlice(
+    params,
+    clampedTheta,
+    0,
+    omegaS,
+    lr_H,
+    cr_F,
+    rTank_Ohm,
+    xr_Ohm,
+    vGridPeak_V,
+    iGridPeak_A,
+  );
+
+  const cycles = 2;
+  const totalSamples = samplesPerCycle * cycles;
+  const time_us: number[] = [];
+  const vpRef_V: number[] = [];
+  const vs_V: number[] = [];
+  const iLr_A: number[] = [];
+  const vCr_V: number[] = [];
+
+  for (let i = 0; i <= totalSamples; i++) {
+    const frac = i / samplesPerCycle; // 0 .. 2
+    const tau = frac * 2 * Math.PI;
+    const t_us = frac * period_us;
+
+    // Exact ideal square waves for v_p'(t) and v_s(t)
+    const tauMod = ((tau % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
+    const vp = tauMod < Math.PI ? vPriRef_V : -vPriRef_V;
+
+    const tauSecMod = (((tau - slice.phiRad) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
+    const vs = tauSecMod < Math.PI ? slice.vGrid_V : -slice.vGrid_V;
+
+    time_us.push(Number(t_us.toFixed(3)));
+    vpRef_V.push(Number(vp.toFixed(2)));
+    vs_V.push(Number(vs.toFixed(2)));
+    iLr_A.push(Number(evalCurrent(harmonics, tau).toFixed(3)));
+    vCr_V.push(Number(evalVCr(harmonics, tau).toFixed(2)));
+  }
+
+  return {
+    thetaDeg: clampedTheta,
+    vGrid_V: slice.vGrid_V,
+    iGrid_A: slice.iGrid_A,
+    phiDeg: slice.phiDeg,
+    period_us,
+    priZvs: slice.priZvs,
+    secZvs: slice.secZvs,
+    powerLimited: slice.powerLimited,
+    iLrRms_A: slice.iLrRms_A,
+    iLrPeak_A: slice.iLrPeak_A,
+    vCrPeak_V: slice.vCrPeak_V,
+    iPriTurnOn_A: slice.iPriTurnOn_A,
+    iSecTurnOn_A: slice.iSecTurnOn_A,
+    time_us,
+    vpRef_V,
+    vs_V,
+    iLr_A,
+    vCr_V,
+  };
+}
+
+function createInvalidResult(validationError: string): CycloconverterResult {
+  return {
+    valid: false,
+    validationError,
+    warnings: [],
+    isInductiveRegion: false,
+    hasPowerLimitViolation: false,
+    operatingMode: 'idle',
+    operatingModeLabel: '参数无效',
+    fRes_kHz: 0,
+    freqRatio: 0,
+    xr_Ohm: 0,
+    zChar_Ohm: 0,
+    pAvgDelivered_W: 0,
+    priZvsCoverage_pct: 0,
+    secZvsCoverage_pct: 0,
+    fullZvsCoverage_pct: 0,
+    priHardIntervals: [],
+    secHardIntervals: [],
+    anyHardIntervals: [],
+    distortionIntervals: [],
+    slices: [],
+    stress: {
+      iLrRmsTotal_A: 0,
+      iLrPeakMax_A: 0,
+      iPriRmsTotal_A: 0,
+      iPriPeakMax_A: 0,
+      iCrRmsTotal_A: 0,
+      vCrPeakMax_V: 0,
+      iDcAvg_A: 0,
+      iCin2fRms_A: 0,
+      iGridRms_A: 0,
+      iGridPeak_A: 0,
+      vGridPeak_V: 0,
+      maxPhiDeg: 0,
+      maxPowerCapability_W: 0,
+    },
+    losses: {
+      priConduction_W: 0,
+      priSwitching_W: 0,
+      priTotal_W: 0,
+      secConduction_W: 0,
+      secDeadTime_W: 0,
+      secSwitching_W: 0,
+      secTotal_W: 0,
+      tankEsr_W: 0,
+      magCore_W: 0,
+      magTankTotal_W: 0,
+      totalLoss_W: 0,
+      efficiency_pct: 0,
+    },
+  };
+}

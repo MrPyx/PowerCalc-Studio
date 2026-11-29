@@ -1,0 +1,97 @@
+import {
+  INDUCTOR_PRESETS,
+  cloneInductorParams,
+  type InductorPreset,
+} from './inductorPresets';
+
+const STORAGE_KEY = 'powercalc-inductor-preset-library';
+
+export function factoryInductorPresets(): InductorPreset[] {
+  return INDUCTOR_PRESETS.map((p) => ({
+    ...p,
+    params: cloneInductorParams(p.params),
+  }));
+}
+
+function isNum(x: unknown): boolean {
+  return typeof x === 'number' && Number.isFinite(x);
+}
+
+function isValidPreset(x: unknown): x is InductorPreset {
+  if (!x || typeof x !== 'object') return false;
+  const p = x as Record<string, unknown>;
+  if (
+    typeof p.id !== 'string' ||
+    typeof p.label !== 'string' ||
+    typeof p.subtitle !== 'string'
+  ) {
+    return false;
+  }
+  const params = p.params as Record<string, unknown> | undefined;
+  if (!params || typeof params !== 'object') return false;
+  if (
+    !isNum(params.dcr25_mOhm) ||
+    !isNum(params.coreLossManual_W) ||
+    !isNum(params.rth_CPerW)
+  ) {
+    return false;
+  }
+  if (!['manual', 'steinmetz', 'material'].includes(params.coreLossMode as string)) {
+    return false;
+  }
+  const st = params.steinmetz as Record<string, unknown> | undefined;
+  if (
+    !st ||
+    !['k', 'alpha', 'beta', 've_cm3', 'ae_mm2', 'turns'].every((k) => isNum(st[k]))
+  ) {
+    return false;
+  }
+  if (params.winding !== undefined) {
+    const w = params.winding as Record<string, unknown>;
+    if (
+      !w ||
+      !['flat', 'litz'].includes(w.type as string) ||
+      !['copper', 'cca', 'aluminum'].includes(w.material as string) ||
+      !['length_m', 'parallel', 'flatWidth_mm', 'flatThickness_mm', 'layers', 'litzStrandDiameter_mm', 'litzStrandCount', 'ccaCopperWeightPct'].every((k) => isNum(w[k]))
+    ) {
+      return false;
+    }
+  }
+  if (params.core !== undefined) {
+    const c = params.core as Record<string, unknown>;
+    if (
+      !c ||
+      typeof c.materialId !== 'string' ||
+      !['ae_mm2', 'le_mm', 've_mm3', 'turns'].every((k) => isNum(c[k]))
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
+
+export function loadInductorPresetLibrary(): InductorPreset[] {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return factoryInductorPresets();
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return factoryInductorPresets();
+    const seen = new Set<string>();
+    return parsed.filter(
+      (p): p is InductorPreset =>
+        isValidPreset(p) && !seen.has(p.id) && (seen.add(p.id), true),
+    );
+  } catch {
+    return factoryInductorPresets();
+  }
+}
+
+export function saveInductorPresetLibrary(presets: InductorPreset[]): void {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(presets));
+  } catch {
+    // ignore storage failure
+  }
+}
+
+export type { InductorPreset };
