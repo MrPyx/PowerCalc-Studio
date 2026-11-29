@@ -1,7 +1,13 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { calcInductorLossAtTemp } from '../src/engine/lossModel.ts';
-import { computeGrid, evaluatePoint, optimize } from '../src/engine/optimizer.ts';
+import {
+  computeGrid,
+  evaluatePoint,
+  generateLhsUnitSamples,
+  optimize,
+  sampleParallel,
+} from '../src/engine/optimizer.ts';
 import { runSimulation } from '../src/engine/simulator.ts';
 import { solveElectroThermal } from '../src/engine/thermalSolver.ts';
 import {
@@ -660,5 +666,168 @@ describe('Multi-Dimensional Optimizer (Layer 3)', () => {
       'rated',
     );
     assertClose(re.eff, result.eff, 1e-9);
+  });
+
+  it('sampleParallel uses deterministic stratified LHS with uniform marginal coverage', () => {
+    const unitA = generateLhsUnitSamples(3, 60, 42);
+    const unitB = generateLhsUnitSamples(3, 60, 42);
+    assert.deepEqual(unitA, unitB);
+    assert.equal(unitA.length, 60);
+
+    // Every dimension must have exactly 1 sample in each of the 60 equal strata
+    for (let d = 0; d < 3; d++) {
+      const counts = new Array<number>(60).fill(0);
+      for (const row of unitA) {
+        assert.ok(row[d] >= 0 && row[d] < 1);
+        const bin = Math.floor(row[d] * 60);
+        counts[bin] += 1;
+      }
+      assert.ok(
+        counts.every((c) => c === 1),
+        `dimension ${d} did not satisfy exact LHS stratification`,
+      );
+    }
+
+    const components = createDefaultComponents();
+    const params = { ...interleavedBidirHalfBridgePlugin.defaultParams };
+    const req = {
+      axes: [
+        { key: 'fsw_kHz', min: 50, max: 200 },
+        { key: 'inductance_uH', min: 4, max: 40 },
+      ],
+      objective: 'rated' as const,
+      tjLimit: 150,
+      samples: 80,
+    };
+    const p1 = sampleParallel(interleavedBidirHalfBridgePlugin, params, components, req);
+    const p2 = sampleParallel(interleavedBidirHalfBridgePlugin, params, components, req);
+    assert.deepEqual(p1, p2);
+    assert.equal(p1.rows.length, 80);
+
+    // Check 10-bin marginal uniformity on both axes and constraint satisfaction
+    const xBins = new Array<number>(10).fill(0);
+    const yBins = new Array<number>(10).fill(0);
+    for (const [x, y, eff] of p1.rows) {
+      assert.ok(x >= 50 && x <= 200);
+      assert.ok(y >= 4 && y <= 40);
+      assert.ok(eff >= p1.effMin - 1e-3 && eff <= p1.effMax + 1e-3);
+      xBins[Math.min(9, Math.floor(((x - 50) / 150) * 10))] += 1;
+      yBins[Math.min(9, Math.floor(((y - 4) / 36) * 10))] += 1;
+    }
+    assert.ok(xBins.every((c) => c === 8), `expected 8 per x-bin, got ${xBins}`);
+    assert.ok(yBins.every((c) => c === 8), `expected 8 per y-bin, got ${yBins}`);
+  });
+
+  it('sampleParallel filters out points exceeding tjLimit or invalid domain', () => {
+    const components = createDefaultComponents();
+    const params = { ...interleavedBidirHalfBridgePlugin.defaultParams, pOut_W: 2000 };
+    const tjLimit = 100;
+    const res = sampleParallel(interleavedBidirHalfBridgePlugin, params, components, {
+      axes: [
+        { key: 'fsw_kHz', min: 50, max: 250 },
+        { key: 'inductance_uH', min: 4, max: 40 },
+      ],
+      objective: 'rated',
+      tjLimit,
+      samples: 60,
+    });
+    for (const [fsw, ind] of res.rows) {
+      const ev = evaluatePoint(
+        interleavedBidirHalfBridgePlugin,
+        { ...params, fsw_kHz: fsw, inductance_uH: ind },
+        components,
+        'rated',
+      );
+      assert.equal(ev.valid, true);
+      assert.ok(ev.tj <= tjLimit + 1e-9);
+    }
+  });
+
+  it('optimize with Nelder-Mead local refinement matches or beats grid optimum and respects tight tjLimit', () => {
+    const components = createDefaultComponents();
+    const params = { ...interleavedBidirHalfBridgePlugin.defaultParams, pOut_W: 1500 };
+    const axes = [
+      { key: 'fsw_kHz', min: 50, max: 250 },
+      { key: 'inductance_uH', min: 4, max: 40 },
+    ];
+    const tjLimit = 125;
+
+    const grid = computeGrid(interleavedBidirHalfBridgePlugin, params, components, {
+      x: axes[0],
+      y: axes[1],
+      objective: 'rated',
+      tjLimit,
+      resolution: 12,
+    });
+    assert.ok(grid.best);
+
+    const opt = optimize(interleavedBidirHalfBridgePlugin, params, components, {
+      axes,
+      objective: 'rated',
+      tjLimit,
+      start: { fsw_kHz: grid.best.x, inductance_uH: grid.best.y },
+    });
+    assert.ok(opt);
+    assert.ok(opt.eff >= grid.best.eff - 1e-9);
+    assert.ok(opt.tj <= tjLimit + 1e-9);
+    assert.ok(opt.values.fsw_kHz >= 50 && opt.values.fsw_kHz <= 250);
+    assert.ok(opt.values.inductance_uH >= 4 && opt.values.inductance_uH <= 40);
+
+    const re = evaluatePoint(
+      interleavedBidirHalfBridgePlugin,
+      { ...params, ...opt.values },
+      components,
+      'rated',
+    );
+    assert.equal(re.valid, true);
+    assertClose(re.eff, opt.eff, 1e-9);
+    assert.ok(re.tj <= tjLimit + 1e-9);
+  });
+
+  it('optimize navigates coupled diagonal ridges via Nelder-Mead refinement', () => {
+    // Synthetic topology where inductance & frequency couple along a diagonal ridge (x - y = 0)
+    // with optimum at (x*, y*) = (0.73, 0.73) — deliberately off the 13-point coarse grid
+    const components = createDefaultComponents();
+    const target = 0.73;
+    const ridgePlugin = {
+      ...interleavedBidirHalfBridgePlugin,
+      id: 'synthetic-ridge',
+      calculateStress: (p: Record<string, number | string>) => {
+        const x = Number(p.x ?? 0);
+        const y = Number(p.y ?? 0);
+        const base = interleavedBidirHalfBridgePlugin.calculateStress(
+          interleavedBidirHalfBridgePlugin.defaultParams,
+          { includeWaveforms: false },
+        );
+        // Strongly coupled ridge: small penalty along (x+y), huge penalty off diagonal (x-y)
+        const offDiag = x - y;
+        const along = (x + y) / 2 - target;
+        const lossScale = 1 + 40 * offDiag * offDiag + 2 * along * along;
+        return {
+          ...base,
+          switches: base.switches.map((sw) => ({
+            ...sw,
+            iRms_A: sw.iRms_A * Math.sqrt(lossScale),
+          })),
+        };
+      },
+    };
+
+    const opt = optimize(
+      ridgePlugin,
+      { x: 0.2, y: 0.2 },
+      components,
+      {
+        axes: [
+          { key: 'x', min: 0, max: 1 },
+          { key: 'y', min: 0, max: 1 },
+        ],
+        objective: 'rated',
+        tjLimit: 150,
+      },
+    );
+    assert.ok(opt);
+    assertClose(opt.values.x, target, 0.02);
+    assertClose(opt.values.y, target, 0.02);
   });
 });

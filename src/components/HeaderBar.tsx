@@ -10,7 +10,6 @@ import {
   Upload,
 } from 'lucide-react';
 import type { ScenarioPreset } from '../presets/devicePresets';
-import type { InterleavedHalfBridgeParams } from '../topologies/interleaved-bidir-half-bridge';
 import { PLANNED_TOPOLOGIES } from '../topologies/registry';
 import type { ComponentConfig } from '../types/components';
 import type { TopologyPlugin } from '../types/topology';
@@ -24,7 +23,7 @@ interface HeaderBarProps {
   activeScenarioId: string;
   onApplyScenario: (scenarioId: string) => void;
   onScenarioLibraryChange: (next: ScenarioPreset[]) => void;
-  seedScenarioParams: InterleavedHalfBridgeParams;
+  seedScenarioParams: Record<string, number | string>;
   seedComponents: ComponentConfig;
   onReset: () => void;
   onExportJson: () => void;
@@ -110,50 +109,48 @@ export function HeaderBar({
             </select>
           </label>
 
-          {/* Scenario Quick Preset (only shown when topology has matching presets) */}
-          {scenarios.some((sc) => sc.topologyId === activeTopologyId) ? (
-            <div className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs dark:border-slate-700/80 dark:bg-slate-900/90">
-              <Sparkles className="h-3.5 w-3.5 text-amber-500 dark:text-amber-400" />
-              <span className="hidden font-medium text-slate-500 dark:text-slate-400 md:inline">
-                典型工况:
-              </span>
-              <select
-                aria-label="典型工况预设"
-                value={activeScenarioId}
-                onChange={(e) => {
-                  if (e.target.value) onApplyScenario(e.target.value);
-                }}
-                className="bg-transparent font-medium text-slate-800 outline-none dark:text-slate-100"
+          {/* Unified Scenario Quick Preset (shared across all topologies) */}
+          <div className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs dark:border-slate-700/80 dark:bg-slate-900/90">
+            <Sparkles className="h-3.5 w-3.5 text-amber-500 dark:text-amber-400" />
+            <span className="hidden font-medium text-slate-500 dark:text-slate-400 md:inline">
+              典型工况:
+            </span>
+            <select
+              aria-label="典型工况预设"
+              value={activeScenarioId}
+              onChange={(e) => {
+                if (e.target.value) onApplyScenario(e.target.value);
+              }}
+              className="bg-transparent font-medium text-slate-800 outline-none dark:text-slate-100"
+            >
+              <option
+                value=""
+                className="bg-white text-slate-500 dark:bg-slate-900 dark:text-slate-400"
               >
-                <option
-                  value=""
-                  className="bg-white text-slate-500 dark:bg-slate-900 dark:text-slate-400"
-                >
-                  自定义工况
-                </option>
-                {scenarios
-                  .filter((sc) => sc.topologyId === activeTopologyId)
-                  .map((sc) => (
-                    <option
-                      key={sc.id}
-                      value={sc.id}
-                      className="bg-white text-slate-900 dark:bg-slate-900 dark:text-slate-100"
-                    >
-                      {sc.label}
-                    </option>
-                  ))}
-              </select>
-              <button
-                type="button"
-                onClick={() => setScenarioManagerOpen(true)}
-                aria-label="管理典型工况预设"
-                title="管理典型工况预设库"
-                className="rounded-md border border-slate-200 p-1 text-slate-500 transition hover:border-amber-500/60 hover:text-amber-600 dark:border-slate-700 dark:text-slate-400 dark:hover:border-amber-400/60 dark:hover:text-amber-300"
-              >
-                <Settings2 className="h-3 w-3" />
-              </button>
-            </div>
-          ) : null}
+                自定义工况
+              </option>
+              {scenarios
+                .filter((sc) => sc.topologyId === activeTopologyId)
+                .map((sc) => (
+                  <option
+                    key={sc.id}
+                    value={sc.id}
+                    className="bg-white text-slate-900 dark:bg-slate-900 dark:text-slate-100"
+                  >
+                    {sc.label}
+                  </option>
+                ))}
+            </select>
+            <button
+              type="button"
+              onClick={() => setScenarioManagerOpen(true)}
+              aria-label="管理典型工况预设"
+              title="管理典型工况预设库"
+              className="rounded-md border border-slate-200 p-1 text-slate-500 transition hover:border-amber-500/60 hover:text-amber-600 dark:border-slate-700 dark:text-slate-400 dark:hover:border-amber-400/60 dark:hover:text-amber-300"
+            >
+              <Settings2 className="h-3 w-3" />
+            </button>
+          </div>
 
           <div className="mx-0.5 hidden h-5 w-px bg-slate-200 dark:bg-slate-800 sm:block" />
 
@@ -215,6 +212,7 @@ export function HeaderBar({
       {scenarioManagerOpen ? (
         <ScenarioPresetModal
           presets={scenarios}
+          activeTopologyId={activeTopologyId}
           currentScenarioId={activeScenarioId}
           seedParams={seedScenarioParams}
           seedComponents={seedComponents}

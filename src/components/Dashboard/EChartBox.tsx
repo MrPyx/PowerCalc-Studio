@@ -4,7 +4,7 @@ import * as echarts from 'echarts';
 interface EChartBoxProps {
   option: echarts.EChartsCoreOption;
   className?: string;
-  onClick?: (params: unknown) => void;
+  onClick?: (params: echarts.ECElementEvent) => void;
 }
 
 export function EChartBox({ option, className = 'h-72 w-full', onClick }: EChartBoxProps) {

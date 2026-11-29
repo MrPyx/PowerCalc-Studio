@@ -57,7 +57,7 @@ export function EfficiencySweepChart({
     );
   }, [plugin, params, components, field, range.min, range.max]);
 
-  const option = useMemo<echarts.EChartsCoreOption>(() => {
+  const option = useMemo<echarts.EChartsOption>(() => {
     const textColor = isDark ? '#94a3b8' : '#475569';
     const gridColor = isDark ? 'rgba(51, 65, 85, 0.45)' : 'rgba(203, 213, 225, 0.7)';
     const tooltipBg = isDark ? 'rgba(15, 23, 42, 0.96)' : 'rgba(255, 255, 255, 0.96)';
@@ -99,9 +99,14 @@ export function EfficiencySweepChart({
           fontSize: 12,
           fontFamily: 'JetBrains Mono, monospace',
         },
-        formatter: (params: unknown) => {
-          const arr = params as Array<{ dataIndex: number }>;
-          const pt = sweep[arr[0].dataIndex];
+        formatter: (
+          tooltipParams: echarts.TooltipComponentFormatterCallbackParams,
+        ) => {
+          const first = Array.isArray(tooltipParams)
+            ? tooltipParams[0]
+            : tooltipParams;
+          if (!first) return '';
+          const pt = sweep[first.dataIndex];
           if (!pt) return '';
           return [
             `<b>${field.shortLabel ?? field.label} = ${pt.xValue.toFixed(field.precision ?? 2)} ${unit}</b> · ${pt.conductionMode}`,
@@ -186,8 +191,8 @@ export function EfficiencySweepChart({
             label: {
               fontSize: 10,
               fontFamily: 'JetBrains Mono, monospace',
-              formatter: (p: unknown) =>
-                `${Number((p as { value: number }).value).toFixed(1)}%`,
+              formatter: (p: echarts.DefaultLabelFormatterCallbackParams) =>
+                `${Number(p.value).toFixed(1)}%`,
             },
           },
           markLine: showCurrentMark

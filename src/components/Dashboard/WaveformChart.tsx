@@ -57,7 +57,7 @@ function computeStats(values: number[]): WaveStats {
 export function WaveformChart({ stress, isDark }: WaveformChartProps) {
   const [viewMode, setViewMode] = useState<'inductor' | 'capacitor'>('inductor');
 
-  const option = useMemo<echarts.EChartsCoreOption>(() => {
+  const option = useMemo<echarts.EChartsOption>(() => {
     const wf = stress.waveforms;
     const textColor = isDark ? '#94a3b8' : '#475569';
     const gridColor = isDark ? 'rgba(51, 65, 85, 0.45)' : 'rgba(203, 213, 225, 0.7)';
@@ -93,7 +93,7 @@ export function WaveformChart({ stress, isDark }: WaveformChartProps) {
     };
 
     const dualAxis = viewMode === 'inductor';
-    let yAxes: echarts.EChartsCoreOption[];
+    let yAxes: echarts.YAXisComponentOption[];
 
     if (viewMode === 'inductor') {
       wf.phaseCurrents.forEach((ph, idx) => {
@@ -218,7 +218,7 @@ export function WaveformChart({ stress, isDark }: WaveformChartProps) {
           type: 'cross',
           lineStyle: { color: isDark ? '#38bdf8' : '#0284c7', width: 1 },
         },
-        valueFormatter: (val: unknown) => `${Number(val).toFixed(2)} A`,
+        valueFormatter: (val) => `${Number(val).toFixed(2)} A`,
       },
       legend: {
         top: 0,
@@ -262,7 +262,7 @@ export function WaveformChart({ stress, isDark }: WaveformChartProps) {
         data: xData,
         boundaryGap: false,
         name: 't (µs)',
-        nameLocation: dualAxis ? 'center' : 'end',
+        nameLocation: dualAxis ? 'middle' : 'end',
         nameGap: dualAxis ? 28 : 16,
         nameTextStyle: { color: textColor, fontSize: 11 },
         axisLine: { lineStyle: { color: gridColor } },

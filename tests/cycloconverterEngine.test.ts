@@ -3,6 +3,7 @@ import { describe, it } from 'node:test';
 import {
   calculateCycloconverterDab,
   DEFAULT_CYCLOCONVERTER_PARAMS,
+  sweepLoadPower,
   synthesizeHighFreqWaveforms,
 } from '../src/topologies/cycloconverter-dab/engine.ts';
 
@@ -42,18 +43,22 @@ describe('Cycloconverter-DAB Physics Engine', () => {
     assert.ok(Math.abs(res.stress.iDcAvg_A - expectedIdc) < 1e-6);
     assert.ok(Math.abs(res.stress.iCin2fRms_A - expectedIcin2f) < 1e-6);
 
-    // Efficiency and loss sum consistency
+    // Efficiency and loss sum consistency (including gate drive losses)
     const sumLoss =
       res.losses.priConduction_W +
       res.losses.priSwitching_W +
+      res.losses.priGate_W +
       res.losses.secConduction_W +
       res.losses.secDeadTime_W +
       res.losses.secSwitching_W +
+      res.losses.secGate_W +
       res.losses.tankEsr_W +
       res.losses.magCore_W;
     assert.ok(Math.abs(sumLoss - res.losses.totalLoss_W) < 1e-9);
+    assert.ok(res.losses.gateDriveTotal_W > 0);
+    assert.equal(res.stress.gridCurrentThd_pct, 0);
 
-    const expectedEff = (3000 / (3000 + res.losses.totalLoss_W)) * 100;
+    const expectedEff = (Math.abs(res.pAvgDelivered_W) / (Math.abs(res.pAvgDelivered_W) + res.losses.totalLoss_W)) * 100;
     assert.ok(Math.abs(res.losses.efficiency_pct - expectedEff) < 1e-9);
     assert.ok(res.losses.efficiency_pct > 90 && res.losses.efficiency_pct < 99.5);
   });
@@ -81,7 +86,7 @@ describe('Cycloconverter-DAB Physics Engine', () => {
     assert.ok(res.warnings.some((w) => w.includes('非感性区告警')));
   });
 
-  it('detects power limit violation (|sin(phi)| > 1) and flags distortion intervals', () => {
+  it('detects power limit violation (|sin(phi)| > 1), clamps actual power, and computes grid THD > 0', () => {
     const res = calculateCycloconverterDab({
       ...DEFAULT_CYCLOCONVERTER_PARAMS,
       pRated_W: 7000, // Exceeds ~5.39 kW max capability at default X_r
@@ -90,6 +95,30 @@ describe('Cycloconverter-DAB Physics Engine', () => {
     assert.equal(res.hasPowerLimitViolation, true);
     assert.ok(res.distortionIntervals.length > 0);
     assert.ok(res.warnings.some((w) => w.includes('功率超限告警')));
+    // Actual delivered power must be strictly less than the unattainable 7000W target
+    assert.ok(res.pAvgDelivered_W < 7000 && res.pAvgDelivered_W > 5000);
+    // Flat-topping introduces real grid current THD > 0
+    assert.ok(res.stress.gridCurrentThd_pct > 1.0);
+  });
+
+  it('warns when selected MOSFET V_ds,max is insufficient for V_dc or V_g,pk', () => {
+    const res = calculateCycloconverterDab({
+      ...DEFAULT_CYCLOCONVERTER_PARAMS,
+      vdsMaxPri_V: 100, // 400V bus > 100V FET!
+      vdsMaxSec_V: 100, // 311V grid peak > 100V FET!
+    });
+    assert.equal(res.valid, true);
+    assert.ok(res.warnings.some((w) => w.includes('原边耐压超限告警')));
+    assert.ok(res.warnings.some((w) => w.includes('副边耐压超限告警')));
+  });
+
+  it('sweeps efficiency and ZVS coverage from 10% to 100% load', () => {
+    const sweep = sweepLoadPower(DEFAULT_CYCLOCONVERTER_PARAMS, 10);
+    assert.equal(sweep.length, 10);
+    assert.equal(sweep[0].loadPct, 10);
+    assert.equal(sweep[sweep.length - 1].loadPct, 100);
+    // Full-load efficiency should be higher than 10% light-load efficiency (core + gate losses dominate at light load)
+    assert.ok(sweep[sweep.length - 1].efficiency_pct > sweep[0].efficiency_pct);
   });
 
   it('accounts for 2x R_ds(on),s per bidirectional arm in secondary conduction loss', () => {

@@ -20,7 +20,7 @@ export function ThermalComparisonChart({
   result,
   isDark,
 }: ThermalComparisonChartProps) {
-  const option = useMemo<echarts.EChartsCoreOption>(() => {
+  const option = useMemo<echarts.EChartsOption>(() => {
     const { switches, inductor, stress } = result;
     const textColor = isDark ? '#94a3b8' : '#475569';
     const gridColor = isDark ? 'rgba(51, 65, 85, 0.45)' : 'rgba(203, 213, 225, 0.7)';
@@ -65,7 +65,7 @@ export function ThermalComparisonChart({
     const maxDataTemp = Math.max(...rows.map((r) => r.temp), 160);
     const yAxisMax = Math.ceil(Math.max(170, maxDataTemp + 15) / 10) * 10;
 
-    const markLines: Record<string, unknown>[] = [
+    const markLines: NonNullable<echarts.MarkLineComponentOption['data']> = [
       {
         yAxis: 125,
         name: '125°C 警戒线',
@@ -119,9 +119,13 @@ export function ThermalComparisonChart({
           fontSize: 12,
           fontFamily: 'JetBrains Mono, monospace',
         },
-        formatter: (params: unknown) => {
-          const arr = params as Array<{ dataIndex: number }>;
-          const row = rows[arr[0].dataIndex];
+        formatter: (
+          params: echarts.TooltipComponentFormatterCallbackParams,
+        ) => {
+          const first = Array.isArray(params) ? params[0] : params;
+          if (!first) return '';
+          const row = rows[first.dataIndex];
+          if (!row) return '';
           return `<b>${row.name}</b>: ${row.temp.toFixed(1)} °C<br/><span style="color:#94a3b8">${row.detail}</span>`;
         },
       },

@@ -28,9 +28,12 @@ function presetToPriPatch(preset: MosfetPreset): Partial<CycloconverterDabParams
   const p = preset.params;
   return {
     priMosfetPresetId: preset.id,
+    vdsMaxPri_V: p.vdsMax_V ?? 650,
     rdsOnPri_mOhm: p.rdsOn25_mOhm,
     cossPri_pF: p.coss_pF,
     tSwPri_ns: Math.max(1, Math.round(p.tr_ns + p.tf_ns)),
+    qgPri_nC: p.qg_nC,
+    vgsPri_V: p.vgs_V,
   };
 }
 
@@ -38,9 +41,13 @@ function presetToSecPatch(preset: MosfetPreset): Partial<CycloconverterDabParams
   const p = preset.params;
   return {
     secMosfetPresetId: preset.id,
+    vdsMaxSec_V: p.vdsMax_V ?? 650,
     rdsOnSec_mOhm: p.rdsOn25_mOhm,
+    cossSec_pF: p.coss_pF,
     vfSec_V: p.vsd_V,
     tSwSec_ns: Math.max(1, Math.round(p.tr_ns + p.tf_ns)),
+    qgSec_nC: p.qg_nC,
+    vgsSec_V: p.vgs_V,
   };
 }
 
@@ -300,6 +307,7 @@ export function CycloconverterDevicePanel({
                   onChange={(v) =>
                     onChangeParams({
                       cossPri_pF: v,
+                      cossSec_pF: v,
                       priMosfetPresetId: 'custom',
                       secMosfetPresetId: 'custom',
                     })
@@ -404,6 +412,19 @@ export function CycloconverterDevicePanel({
                   onChange={(v) =>
                     onChangeParams({
                       rdsOnSec_mOhm: v,
+                      secMosfetPresetId: 'custom',
+                    })
+                  }
+                />
+                <CompactNumericInput
+                  label="副边 C_oss,s"
+                  value={params.cossSec_pF}
+                  unit="pF"
+                  step={10}
+                  min={10}
+                  onChange={(v) =>
+                    onChangeParams({
+                      cossSec_pF: v,
                       secMosfetPresetId: 'custom',
                     })
                   }

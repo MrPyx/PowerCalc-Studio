@@ -25,7 +25,7 @@ const LOSS_COLORS = [
 export function LossBreakdownChart({ result, isDark }: LossBreakdownChartProps) {
   const [chartType, setChartType] = useState<'pie' | 'bar'>('pie');
 
-  const option = useMemo<echarts.EChartsCoreOption>(() => {
+  const option = useMemo<echarts.EChartsOption>(() => {
     const { breakdown, totalLoss_W, inductor, capacitors, stress } = result;
     const textColor = isDark ? '#94a3b8' : '#475569';
     const gridColor = isDark ? 'rgba(51, 65, 85, 0.45)' : 'rgba(203, 213, 225, 0.7)';
@@ -77,9 +77,14 @@ export function LossBreakdownChart({ result, isDark }: LossBreakdownChartProps) 
             fontSize: 12,
             fontFamily: 'JetBrains Mono, monospace',
           },
-          formatter: (params: unknown) => {
-            const p = params as { name: string; value: number; percent: number };
-            return `${p.name}<br/><b>${p.value.toFixed(2)} W</b> (${p.percent.toFixed(1)}%)${formatTooltipExtra(p.name)}`;
+          formatter: (
+            params: echarts.TooltipComponentFormatterCallbackParams,
+          ) => {
+            const p = Array.isArray(params) ? params[0] : params;
+            if (!p) return '';
+            const val = Number(p.value);
+            const pct = p.percent ?? 0;
+            return `${p.name}<br/><b>${val.toFixed(2)} W</b> (${pct.toFixed(1)}%)${formatTooltipExtra(p.name)}`;
           },
         },
         legend: {
@@ -158,11 +163,14 @@ export function LossBreakdownChart({ result, isDark }: LossBreakdownChartProps) 
           fontSize: 12,
           fontFamily: 'JetBrains Mono, monospace',
         },
-        formatter: (params: unknown) => {
-          const arr = params as Array<{ name: string; value: number }>;
-          const p = arr[0];
-          const pct = totalLoss_W > 0 ? (p.value / totalLoss_W) * 100 : 0;
-          return `${p.name}<br/><b>${p.value.toFixed(2)} W</b> (${pct.toFixed(1)}%)${formatTooltipExtra(p.name)}`;
+        formatter: (
+          params: echarts.TooltipComponentFormatterCallbackParams,
+        ) => {
+          const p = Array.isArray(params) ? params[0] : params;
+          if (!p) return '';
+          const val = Number(p.value);
+          const pct = totalLoss_W > 0 ? (val / totalLoss_W) * 100 : 0;
+          return `${p.name}<br/><b>${val.toFixed(2)} W</b> (${pct.toFixed(1)}%)${formatTooltipExtra(p.name)}`;
         },
       },
       grid: {
@@ -206,8 +214,8 @@ export function LossBreakdownChart({ result, isDark }: LossBreakdownChartProps) 
             color: textColor,
             fontSize: 10,
             fontFamily: 'JetBrains Mono, monospace',
-            formatter: (p: unknown) =>
-              `${Number((p as { value: number }).value).toFixed(2)}W`,
+            formatter: (p: echarts.DefaultLabelFormatterCallbackParams) =>
+              `${Number(p.value).toFixed(2)}W`,
           },
         },
       ],

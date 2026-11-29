@@ -134,7 +134,11 @@ export interface TopologyPlugin<
     onChangeParams: (patch: Partial<TParams>) => void;
   }>;
   /** Optional dedicated dashboard view for topologies with an independent physics engine. */
-  ResultView?: ComponentType<{ params: TParams; isDark: boolean }>;
+  ResultView?: ComponentType<{
+    params: TParams;
+    isDark: boolean;
+    onChangeParams?: (patch: Partial<TParams>) => void;
+  }>;
   calculateStress: (
     params: TParams,
     options?: { includeWaveforms?: boolean; lossFeedback_W?: number },

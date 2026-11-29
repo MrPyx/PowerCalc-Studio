@@ -27,15 +27,22 @@ export interface CycloconverterDabParams extends Record<string, number | string>
   secMosfetPresetId: string; // Selected MOSFET preset id for secondary back-to-back bridge (or 'custom')
 
   // Primary MOSFET parameters (Q1 ~ Q4)
+  vdsMaxPri_V: number;    // Primary MOSFET rated V_ds,max [V] (for voltage margin check)
   rdsOnPri_mOhm: number;  // Primary R_ds(on),p [mΩ]
   cossPri_pF: number;     // Primary C_oss,p [pF]
   tSwPri_ns: number;      // Primary switching time t_sw,p [ns]
+  qgPri_nC: number;       // Primary gate charge Q_g,p [nC]
+  vgsPri_V: number;       // Primary gate drive voltage V_gs,p [V]
 
   // Secondary back-to-back MOSFET parameters (S11a/b ~ S14a/b, 8 FETs)
+  vdsMaxSec_V: number;    // Secondary MOSFET rated V_ds,max [V] (for voltage margin check)
   rdsOnSec_mOhm: number;  // Secondary single-FET R_ds(on),s [mΩ] (2x per bidirectional arm)
+  cossSec_pF: number;     // Secondary C_oss,s [pF] (used for ZVS charge & hard-sw Coss loss)
   vfSec_V: number;        // Secondary body diode forward voltage V_f [V]
   tDead_ns: number;       // Dead time t_d [ns]
   tSwSec_ns: number;      // Secondary switching time t_sw,s [ns]
+  qgSec_nC: number;       // Secondary gate charge Q_g,s [nC]
+  vgsSec_V: number;       // Secondary gate drive voltage V_gs,s [V]
 
   // Resonant tank & magnetics loss parameters
   tankEsr_mOhm: number;   // Equivalent series resistance of L_r + C_r + transformer windings [mΩ]
@@ -58,14 +65,21 @@ export const DEFAULT_CYCLOCONVERTER_PARAMS: CycloconverterDabParams = {
   priMosfetPresetId: 'imza65r027m1h',
   secMosfetPresetId: 'imza65r027m1h',
 
+  vdsMaxPri_V: 650,
   rdsOnPri_mOhm: 27,
   cossPri_pF: 185,
   tSwPri_ns: 24,
+  qgPri_nC: 55,
+  vgsPri_V: 18,
 
+  vdsMaxSec_V: 650,
   rdsOnSec_mOhm: 27,
+  cossSec_pF: 185,
   vfSec_V: 3.8,
   tDead_ns: 100,
   tSwSec_ns: 24,
+  qgSec_nC: 55,
+  vgsSec_V: 18,
 
   tankEsr_mOhm: 80,
   magCoreLoss_W: 12,
@@ -89,8 +103,10 @@ export interface LineCycleSlice {
   thetaDeg: number;       // Phase angle in [0, 180] deg
   thetaRad: number;       // Phase angle in [0, pi] rad
   vGrid_V: number;        // Instantaneous grid voltage v_g(theta) [V]
-  iGrid_A: number;        // Target instantaneous grid current i_g(theta) [A]
-  pInst_W: number;        // Instantaneous grid power v_g * i_g [W]
+  iGrid_A: number;        // Target sinusoidal instantaneous grid current i_g(theta) [A]
+  iGridActual_A: number;  // Actual grid current after SPS sin(phi) saturation [A]
+  pInst_W: number;        // Target instantaneous grid power v_g * i_g [W]
+  pActual_W: number;      // Actual instantaneous power delivered v_g * i_g,actual [W]
   pHarmonic_W: number;    // Fundamental+harmonic power delivered across tank [W]
   sinPhiRaw: number;      // Unclamped sin(phi) from SPS law
   phiDeg: number;         // Clamped phase shift angle phi [deg]
@@ -121,16 +137,22 @@ export interface CycloconverterStressSummary {
   vGridPeak_V: number;
   maxPhiDeg: number;
   maxPowerCapability_W: number;
+  gridCurrentThd_pct: number;  // Grid current THD caused by power-limit flat-topping [%]
+  priVoltageMargin_pct: number; // (1 - V_dc / V_ds,max,p) * 100
+  secVoltageMargin_pct: number; // (1 - V_g,pk / V_ds,max,s) * 100
 }
 
 export interface CycloconverterLossBreakdown {
   priConduction_W: number;
   priSwitching_W: number;
+  priGate_W: number;
   priTotal_W: number;
   secConduction_W: number;
   secDeadTime_W: number;
   secSwitching_W: number;
+  secGate_W: number;
   secTotal_W: number;
+  gateDriveTotal_W: number;
   tankEsr_W: number;
   magCore_W: number;
   magTankTotal_W: number;
@@ -163,12 +185,20 @@ export interface CycloconverterResult {
   losses: CycloconverterLossBreakdown;
 }
 
+export interface HarmonicAmplitudeStat {
+  k: number;
+  amp_A: number;
+  share_pct: number;
+}
+
 export interface HighFreqWaveformResult {
   thetaDeg: number;
   vGrid_V: number;
   iGrid_A: number;
   phiDeg: number;
   period_us: number;
+  tPriTurnOn_us: number;
+  tSecTurnOn_us: number;
   priZvs: boolean;
   secZvs: boolean;
   powerLimited: boolean;
@@ -177,11 +207,24 @@ export interface HighFreqWaveformResult {
   vCrPeak_V: number;
   iPriTurnOn_A: number;
   iSecTurnOn_A: number;
+  harmonicStats: HarmonicAmplitudeStat[];
   time_us: number[];
   vpRef_V: number[];   // Primary bridge square wave referred to secondary (n * v_p) [V]
   vs_V: number[];      // Secondary bridge square wave v_s [V]
   iLr_A: number[];     // Resonant inductor current i_Lr(t) [A]
   vCr_V: number[];     // Resonant capacitor voltage v_Cr(t) [V]
+}
+
+export interface LoadSweepPoint {
+  loadPct: number;
+  pRated_W: number;
+  pActual_W: number;
+  efficiency_pct: number;
+  totalLoss_W: number;
+  priZvsCoverage_pct: number;
+  secZvsCoverage_pct: number;
+  fullZvsCoverage_pct: number;
+  powerLimited: boolean;
 }
 
 const LINE_CYCLE_SLICES = 180;
@@ -308,6 +351,13 @@ function evaluateSingleSlice(
   const phiRad = Math.asin(sinPhiClamped);
   const phiDeg = (phiRad * 180) / Math.PI;
 
+  // Actual fundamental grid current delivered after sin(phi) saturation
+  const iGridActual_A =
+    Math.abs(xr_Ohm) > 1e-6
+      ? (8 * vPriRef_V * sinPhiClamped) / (Math.PI * Math.PI * xr_Ohm)
+      : iGrid_A;
+  const pActual_W = vGrid_V * iGridActual_A;
+
   const harmonics = solveHarmonicsAtSlice(
     vPriRef_V,
     vGrid_V,
@@ -352,11 +402,13 @@ function evaluateSingleSlice(
 
   const tDead_s = Math.max(params.tDead_ns * 1e-9, 1e-12);
   const cossPri_F = Math.max(0, params.cossPri_pF * 1e-12);
-  // Minimum charge current to swing primary leg C_oss during dead time
+  const cossSec_F = Math.max(0, params.cossSec_pF * 1e-12);
+  // Minimum charge current to swing leg C_oss during dead time
   const iZvsPriMin_A = (2 * cossPri_F * params.vDc_V) / tDead_s;
-  // Polarity + minimum charge threshold for primary; polarity threshold for secondary
+  const iZvsSecMin_A = (2 * cossSec_F * vGrid_V) / tDead_s;
+  // Polarity + minimum charge threshold for both primary and secondary bridges
   const priZvs = iPriTurnOn_A <= -Math.max(0.05, iZvsPriMin_A);
-  const secZvs = iSecTurnOn_A >= 0.05;
+  const secZvs = iSecTurnOn_A >= Math.max(0.05, iZvsSecMin_A);
 
   const slice: LineCycleSlice = {
     index,
@@ -364,7 +416,9 @@ function evaluateSingleSlice(
     thetaRad,
     vGrid_V,
     iGrid_A,
+    iGridActual_A,
     pInst_W,
+    pActual_W,
     pHarmonic_W,
     sinPhiRaw,
     phiDeg,
@@ -409,13 +463,20 @@ function normalizeParams(
     syncSameMosfet: num('syncSameMosfet') ? 1 : 0,
     priMosfetPresetId: str('priMosfetPresetId'),
     secMosfetPresetId: str('secMosfetPresetId'),
+    vdsMaxPri_V: num('vdsMaxPri_V'),
     rdsOnPri_mOhm: num('rdsOnPri_mOhm'),
     cossPri_pF: num('cossPri_pF'),
     tSwPri_ns: num('tSwPri_ns'),
+    qgPri_nC: num('qgPri_nC'),
+    vgsPri_V: num('vgsPri_V'),
+    vdsMaxSec_V: num('vdsMaxSec_V'),
     rdsOnSec_mOhm: num('rdsOnSec_mOhm'),
+    cossSec_pF: num('cossSec_pF'),
     vfSec_V: num('vfSec_V'),
     tDead_ns: num('tDead_ns'),
     tSwSec_ns: num('tSwSec_ns'),
+    qgSec_nC: num('qgSec_nC'),
+    vgsSec_V: num('vgsSec_V'),
     tankEsr_mOhm: num('tankEsr_mOhm'),
     magCoreLoss_W: num('magCoreLoss_W'),
   };
@@ -476,7 +537,9 @@ export function calculateCycloconverterDab(
   let maxILrPeak = 0;
   let maxVCrPeak = 0;
   let maxPhiDeg = 0;
-  let sumPInst = 0;
+  let sumPActual = 0;
+  let sumIGridActualSq = 0;
+  let sumIGridFundSin = 0;
   let priZvsCount = 0;
   let secZvsCount = 0;
   let fullZvsCount = 0;
@@ -485,6 +548,7 @@ export function calculateCycloconverterDab(
   const rdsPri_Ohm = Math.max(0, params.rdsOnPri_mOhm * 1e-3);
   const rdsSec_Ohm = Math.max(0, params.rdsOnSec_mOhm * 1e-3);
   const cossPri_F = Math.max(0, params.cossPri_pF * 1e-12);
+  const cossSec_F = Math.max(0, params.cossSec_pF * 1e-12);
   const tSwPri_s = Math.max(0, params.tSwPri_ns * 1e-9);
   const tSwSec_s = Math.max(0, params.tSwSec_ns * 1e-9);
   const tDead_s = Math.max(0, params.tDead_ns * 1e-9);
@@ -514,7 +578,9 @@ export function calculateCycloconverterDab(
     if (slice.iLrPeak_A > maxILrPeak) maxILrPeak = slice.iLrPeak_A;
     if (slice.vCrPeak_V > maxVCrPeak) maxVCrPeak = slice.vCrPeak_V;
     if (Math.abs(slice.phiDeg) > maxPhiDeg) maxPhiDeg = Math.abs(slice.phiDeg);
-    sumPInst += slice.pInst_W;
+    sumPActual += slice.pActual_W;
+    sumIGridActualSq += slice.iGridActual_A * slice.iGridActual_A;
+    sumIGridFundSin += slice.iGridActual_A * Math.sin(slice.thetaRad);
 
     if (slice.priZvs) priZvsCount++;
     if (slice.secZvs) secZvsCount++;
@@ -531,14 +597,17 @@ export function calculateCycloconverterDab(
         fSw_Hz;
     sumPriSwLoss_W += pPriTurnOff + pPriHardOn;
 
-    // Secondary dead-time / commutation body-diode loss & switching loss
+    // Secondary dead-time / commutation body-diode loss & switching loss (with C_oss hard-sw loss)
     const absISecSw = Math.abs(slice.iSecTurnOn_A);
     // 2 commutation events per switching cycle * 2 arms in series = 4 diode drops * V_f * |i| * t_d * f_s
     const pSecDt = 4 * vfSec_V * absISecSw * tDead_s * fSw_Hz;
     const pSecTurnOff = 4 * (1 / 6) * slice.vGrid_V * absISecSw * tSwSec_s * fSw_Hz;
     const pSecHardOn = slice.secZvs
       ? 0
-      : 4 * 0.5 * slice.vGrid_V * absISecSw * tSwSec_s * fSw_Hz;
+      : 4 *
+        (0.5 * slice.vGrid_V * absISecSw * tSwSec_s +
+          0.5 * cossSec_F * slice.vGrid_V * slice.vGrid_V) *
+        fSw_Hz;
     sumSecDtLoss_W += pSecDt;
     sumSecSwLoss_W += pSecTurnOff + pSecHardOn;
   }
@@ -546,15 +615,61 @@ export function calculateCycloconverterDab(
   const iLrRmsTotal_A = Math.sqrt(sumILrRmsSq / LINE_CYCLE_SLICES);
   const iPriRmsTotal_A = params.turnsRatio_n * iLrRmsTotal_A;
   const iPriPeakMax_A = params.turnsRatio_n * maxILrPeak;
-  const iDcAvg_A = Math.abs(params.pRated_W) / params.vDc_V;
+  const pAvgDelivered_W = sumPActual / LINE_CYCLE_SLICES;
+  const iDcAvg_A = Math.abs(pAvgDelivered_W) / params.vDc_V;
   const iCin2fRms_A = iDcAvg_A / Math.SQRT2;
-  const pAvgDelivered_W = sumPInst / LINE_CYCLE_SLICES;
+
+  // Grid current THD from actual (potentially flat-topped) half-cycle waveform
+  const iGridActualRms_A = Math.sqrt(sumIGridActualSq / LINE_CYCLE_SLICES);
+  const iGridFundAmp_A = Math.abs((2 * sumIGridFundSin) / LINE_CYCLE_SLICES);
+  const iGridFundRms_A = iGridFundAmp_A / Math.SQRT2;
+  const gridCurrentThd_pct =
+    iGridFundRms_A > 1e-4
+      ? (Math.sqrt(Math.max(0, iGridActualRms_A * iGridActualRms_A - iGridFundRms_A * iGridFundRms_A)) /
+          iGridFundRms_A) *
+        100
+      : 0;
+
+  // MOSFET V_ds,max voltage stress margins
+  const priVoltageMargin_pct =
+    params.vdsMaxPri_V > 0
+      ? ((params.vdsMaxPri_V - params.vDc_V) / params.vdsMaxPri_V) * 100
+      : 0;
+  const secVoltageMargin_pct =
+    params.vdsMaxSec_V > 0
+      ? ((params.vdsMaxSec_V - vGridPeak_V) / params.vdsMaxSec_V) * 100
+      : 0;
+
+  if (params.vdsMaxPri_V > 0 && params.vDc_V > params.vdsMaxPri_V) {
+    warnings.push(
+      `原边耐压超限告警：直流母线 V_dc (${params.vDc_V.toFixed(0)} V) 已超过所选原边 MOSFET 额定耐压 V_ds,max (${params.vdsMaxPri_V.toFixed(0)} V)，存在击穿风险！`,
+    );
+  } else if (params.vdsMaxPri_V > 0 && priVoltageMargin_pct < 20) {
+    warnings.push(
+      `原边耐压裕量不足：当前 V_dc / V_ds,max = ${((params.vDc_V / params.vdsMaxPri_V) * 100).toFixed(1)}%（安全裕量仅 ${priVoltageMargin_pct.toFixed(1)}% < 20%），建议更换更高耐压等级器件。`,
+    );
+  }
+
+  if (params.vdsMaxSec_V > 0 && vGridPeak_V > params.vdsMaxSec_V) {
+    warnings.push(
+      `副边耐压超限告警：电网峰值电压 V_g,pk (${vGridPeak_V.toFixed(0)} V) 已超过所选副边 MOSFET 额定耐压 V_ds,max (${params.vdsMaxSec_V.toFixed(0)} V)，存在击穿风险！`,
+    );
+  } else if (params.vdsMaxSec_V > 0 && secVoltageMargin_pct < 20) {
+    warnings.push(
+      `副边耐压裕量不足：当前 V_g,pk / V_ds,max = ${((vGridPeak_V / params.vdsMaxSec_V) * 100).toFixed(1)}%（安全裕量仅 ${secVoltageMargin_pct.toFixed(1)}% < 20%），建议更换更高耐压等级器件。`,
+    );
+  }
+
+  // Gate drive losses (4 primary FETs + 8 secondary FETs)
+  const priGate_W = 4 * Math.max(0, params.qgPri_nC * 1e-9) * Math.max(0, params.vgsPri_V) * fSw_Hz;
+  const secGate_W = 8 * Math.max(0, params.qgSec_nC * 1e-9) * Math.max(0, params.vgsSec_V) * fSw_Hz;
+  const gateDriveTotal_W = priGate_W + secGate_W;
 
   // Conduction losses:
   // Primary: 4 FETs, 2 in series at any instant -> 2 * I_p,rms^2 * R_ds(on),p
   const priConduction_W = 2 * iPriRmsTotal_A * iPriRmsTotal_A * rdsPri_Ohm;
   const priSwitching_W = sumPriSwLoss_W / LINE_CYCLE_SLICES;
-  const priTotal_W = priConduction_W + priSwitching_W;
+  const priTotal_W = priConduction_W + priSwitching_W + priGate_W;
 
   // Secondary back-to-back bidirectional full bridge (8 FETs):
   // Each arm has 2 common-source FETs in series (2 * R_ds(on),s);
@@ -562,7 +677,7 @@ export function calculateCycloconverterDab(
   const secConduction_W = 2 * iLrRmsTotal_A * iLrRmsTotal_A * (2 * rdsSec_Ohm);
   const secDeadTime_W = sumSecDtLoss_W / LINE_CYCLE_SLICES;
   const secSwitching_W = sumSecSwLoss_W / LINE_CYCLE_SLICES;
-  const secTotal_W = secConduction_W + secDeadTime_W + secSwitching_W;
+  const secTotal_W = secConduction_W + secDeadTime_W + secSwitching_W + secGate_W;
 
   // Tank & magnetics losses
   const tankEsr_W = iLrRmsTotal_A * iLrRmsTotal_A * rTank_Ohm;
@@ -570,8 +685,8 @@ export function calculateCycloconverterDab(
   const magTankTotal_W = tankEsr_W + magCore_W;
 
   const totalLoss_W = priTotal_W + secTotal_W + magTankTotal_W;
-  const absP = Math.abs(params.pRated_W);
-  const efficiency_pct = absP > 1e-3 ? (absP / (absP + totalLoss_W)) * 100 : 0;
+  const absPActual = Math.abs(pAvgDelivered_W);
+  const efficiency_pct = absPActual > 1e-3 ? (absPActual / (absPActual + totalLoss_W)) * 100 : 0;
 
   const priHardIntervals = extractContiguousIntervals(slices, (s) => !s.priZvs);
   const secHardIntervals = extractContiguousIntervals(slices, (s) => !s.secZvs);
@@ -584,7 +699,7 @@ export function calculateCycloconverterDab(
       .map((iv) => `${iv.startDeg.toFixed(0)}°~${iv.endDeg.toFixed(0)}°`)
       .join('、');
     warnings.push(
-      `功率超限告警：在相位区间 ${spans} 出现 |sin φ(θ)| > 1，超出当前谐振腔最大传输能力（约 ${maxPowerCapability_W.toFixed(0)} W），并网电流将发生平顶失真！请减小 L_r、提高变比 n 或降低功率。`,
+      `功率超限告警：在相位区间 ${spans} 出现 |sin φ(θ)| > 1，实际传输功率受限于 ${Math.abs(pAvgDelivered_W).toFixed(0)} W（理论最大 ${maxPowerCapability_W.toFixed(0)} W），并网电流平顶畸变 THD ≈ ${gridCurrentThd_pct.toFixed(1)}%！请减小 L_r、提高变比 n 或降低功率。`,
     );
   }
 
@@ -639,15 +754,21 @@ export function calculateCycloconverterDab(
       vGridPeak_V,
       maxPhiDeg,
       maxPowerCapability_W,
+      gridCurrentThd_pct,
+      priVoltageMargin_pct,
+      secVoltageMargin_pct,
     },
     losses: {
       priConduction_W,
       priSwitching_W,
+      priGate_W,
       priTotal_W,
       secConduction_W,
       secDeadTime_W,
       secSwitching_W,
+      secGate_W,
       secTotal_W,
+      gateDriveTotal_W,
       tankEsr_W,
       magCore_W,
       magTankTotal_W,
@@ -721,12 +842,30 @@ export function synthesizeHighFreqWaveforms(
     vCr_V.push(Number(evalVCr(harmonics, tau).toFixed(2)));
   }
 
+  const harmonicAmps = harmonics.map((h) => ({
+    k: h.k,
+    amp_A: Math.hypot(h.iSin, h.iCos),
+  }));
+  const ampSum = harmonicAmps.reduce((acc, h) => acc + h.amp_A, 0) || 1;
+  const harmonicStats: HarmonicAmplitudeStat[] = harmonicAmps.map((h) => ({
+    k: h.k,
+    amp_A: Number(h.amp_A.toFixed(3)),
+    share_pct: Number(((h.amp_A / ampSum) * 100).toFixed(1)),
+  }));
+
+  // First-cycle turn-on timestamps for visual ZVS markers
+  const tPriTurnOn_us = Number(period_us.toFixed(3)); // Rising edge of cycle 2 (visible inside plot)
+  const phiMod = ((slice.phiRad % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
+  const tSecTurnOn_us = Number(((phiMod / (2 * Math.PI)) * period_us).toFixed(3));
+
   return {
     thetaDeg: clampedTheta,
     vGrid_V: slice.vGrid_V,
     iGrid_A: slice.iGrid_A,
     phiDeg: slice.phiDeg,
     period_us,
+    tPriTurnOn_us,
+    tSecTurnOn_us,
     priZvs: slice.priZvs,
     secZvs: slice.secZvs,
     powerLimited: slice.powerLimited,
@@ -735,6 +874,7 @@ export function synthesizeHighFreqWaveforms(
     vCrPeak_V: slice.vCrPeak_V,
     iPriTurnOn_A: slice.iPriTurnOn_A,
     iSecTurnOn_A: slice.iSecTurnOn_A,
+    harmonicStats,
     time_us,
     vpRef_V,
     vs_V,
@@ -742,6 +882,128 @@ export function synthesizeHighFreqWaveforms(
     vCr_V,
   };
 }
+
+/**
+ * Sweep load power from 10% to 100% of |pRated_W| (preserving inverter/rectifier sign)
+ * to generate efficiency & ZVS coverage curves.
+ */
+export function sweepLoadPower(
+  rawParams: Partial<CycloconverterDabParams>,
+  points = 19,
+): LoadSweepPoint[] {
+  const base = normalizeParams(rawParams);
+  const absRated = Math.abs(base.pRated_W);
+  if (absRated < 1e-3) return [];
+
+  const sign = base.pRated_W >= 0 ? 1 : -1;
+  const count = Math.max(2, points);
+  const out: LoadSweepPoint[] = [];
+
+  for (let i = 0; i < count; i++) {
+    const loadPct = 10 + (90 * i) / (count - 1);
+    const pTest = sign * absRated * (loadPct / 100);
+    const res = calculateCycloconverterDab({ ...base, pRated_W: pTest });
+    if (!res.valid) continue;
+    out.push({
+      loadPct: Number(loadPct.toFixed(1)),
+      pRated_W: Number(pTest.toFixed(1)),
+      pActual_W: Number(res.pAvgDelivered_W.toFixed(1)),
+      efficiency_pct: Number(res.losses.efficiency_pct.toFixed(2)),
+      totalLoss_W: Number(res.losses.totalLoss_W.toFixed(2)),
+      priZvsCoverage_pct: Number(res.priZvsCoverage_pct.toFixed(1)),
+      secZvsCoverage_pct: Number(res.secZvsCoverage_pct.toFixed(1)),
+      fullZvsCoverage_pct: Number(res.fullZvsCoverage_pct.toFixed(1)),
+      powerLimited: res.hasPowerLimitViolation,
+    });
+  }
+  return out;
+}
+
+export interface CycloconverterScenario {
+  id: string;
+  label: string;
+  description: string;
+  patch: Partial<CycloconverterDabParams>;
+}
+
+export const CYCLOCONVERTER_SCENARIOS: CycloconverterScenario[] = [
+  {
+    id: 'inv-3kw-400-220',
+    label: '3kW 逆变并网 (400V→220V 50Hz)',
+    description: '户用光储单级逆变典型满载工况',
+    patch: {
+      vDc_V: 400,
+      vGridRms_V: 220,
+      fGrid_Hz: 50,
+      pRated_W: 3000,
+      fSw_kHz: 80,
+      turnsRatio_n: 1.0,
+      lr_uH: 45,
+      cr_nF: 150,
+    },
+  },
+  {
+    id: 'rec-3kw-220-400',
+    label: '3kW 整流充电 (220V→400V 50Hz)',
+    description: '单级双向 OBC / 储能交流充电工况',
+    patch: {
+      vDc_V: 400,
+      vGridRms_V: 220,
+      fGrid_Hz: 50,
+      pRated_W: -3000,
+      fSw_kHz: 80,
+      turnsRatio_n: 1.0,
+      lr_uH: 45,
+      cr_nF: 150,
+    },
+  },
+  {
+    id: 'us-micro-1k5-110',
+    label: '1.5kW 美标微逆 (400V→110V 60Hz)',
+    description: '降压比 n=0.55，120Hz 原边二倍频纹波',
+    patch: {
+      vDc_V: 400,
+      vGridRms_V: 110,
+      fGrid_Hz: 60,
+      pRated_W: 1500,
+      fSw_kHz: 100,
+      turnsRatio_n: 0.55,
+      lr_uH: 24,
+      cr_nF: 180,
+    },
+  },
+  {
+    id: 'hv-5kw-800-220',
+    label: '5kW 800V 高压平台 (800V→220V)',
+    description: '800V 储能电池包配合 1200V SiC 器件',
+    patch: {
+      vDc_V: 800,
+      vGridRms_V: 220,
+      fGrid_Hz: 50,
+      pRated_W: 5000,
+      fSw_kHz: 80,
+      turnsRatio_n: 0.5,
+      lr_uH: 30,
+      cr_nF: 220,
+      priMosfetPresetId: 'c3m0032120d',
+      secMosfetPresetId: 'imza65r027m1h',
+      syncSameMosfet: 0,
+      vdsMaxPri_V: 1200,
+      rdsOnPri_mOhm: 32,
+      cossPri_pF: 150,
+      tSwPri_ns: 30,
+      qgPri_nC: 85,
+      vgsPri_V: 15,
+      vdsMaxSec_V: 650,
+      rdsOnSec_mOhm: 27,
+      cossSec_pF: 185,
+      vfSec_V: 3.8,
+      tSwSec_ns: 24,
+      qgSec_nC: 55,
+      vgsSec_V: 18,
+    },
+  },
+];
 
 function createInvalidResult(validationError: string): CycloconverterResult {
   return {
@@ -779,15 +1041,21 @@ function createInvalidResult(validationError: string): CycloconverterResult {
       vGridPeak_V: 0,
       maxPhiDeg: 0,
       maxPowerCapability_W: 0,
+      gridCurrentThd_pct: 0,
+      priVoltageMargin_pct: 0,
+      secVoltageMargin_pct: 0,
     },
     losses: {
       priConduction_W: 0,
       priSwitching_W: 0,
+      priGate_W: 0,
       priTotal_W: 0,
       secConduction_W: 0,
       secDeadTime_W: 0,
       secSwitching_W: 0,
+      secGate_W: 0,
       secTotal_W: 0,
+      gateDriveTotal_W: 0,
       tankEsr_W: 0,
       magCore_W: 0,
       magTankTotal_W: 0,

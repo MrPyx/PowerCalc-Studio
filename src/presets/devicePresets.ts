@@ -1,4 +1,7 @@
-import type { InterleavedHalfBridgeParams } from '../topologies/interleaved-bidir-half-bridge';
+import {
+  CYCLOCONVERTER_SCENARIOS,
+  DEFAULT_CYCLOCONVERTER_PARAMS,
+} from '../topologies/cycloconverter-dab/engine';
 import type {
   CapacitorBankParams,
   ComponentConfig,
@@ -159,7 +162,7 @@ export interface ScenarioPreset {
   label: string;
   description: string;
   topologyId: string;
-  topologyParams: InterleavedHalfBridgeParams;
+  topologyParams: Record<string, number | string>;
   components: ComponentConfig;
 }
 
@@ -258,4 +261,20 @@ export const SCENARIO_PRESETS: ScenarioPreset[] = [
       thermal: { model: 'heatsink', tRef_C: 55 },
     },
   },
+  ...CYCLOCONVERTER_SCENARIOS.map<ScenarioPreset>((sc) => {
+    const merged: Record<string, number | string> = {
+      ...DEFAULT_CYCLOCONVERTER_PARAMS,
+    };
+    for (const [k, v] of Object.entries(sc.patch)) {
+      if (v !== undefined) merged[k] = v;
+    }
+    return {
+      id: `cyclo-${sc.id}`,
+      label: sc.label,
+      description: sc.description,
+      topologyId: 'cycloconverter-dab',
+      topologyParams: merged,
+      components: createDefaultComponents(),
+    };
+  }),
 ];

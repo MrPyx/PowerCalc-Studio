@@ -7,6 +7,7 @@ import { getTopology } from '../topologies/registry';
 import type { ComponentConfig } from '../types/components';
 
 const STORAGE_KEY = 'powercalc-scenario-preset-library';
+const SEEDED_TOPOLOGIES_KEY = 'powercalc-scenario-seeded-topologies';
 
 export function cloneComponents(c: ComponentConfig): ComponentConfig {
   return {
@@ -31,19 +32,39 @@ export function factoryScenarioPresets(): ScenarioPreset[] {
   return SCENARIO_PRESETS.map(cloneScenarioPreset);
 }
 
-function isNum(x: unknown): boolean {
+import type { TopologyPlugin } from '../types/topology';
+
+function isNum(x: unknown): x is number {
   return typeof x === 'number' && Number.isFinite(x);
 }
 
-const TOPOLOGY_NUM_KEYS = [
-  'phaseCount',
-  'vHigh_V',
-  'vLow_V',
-  'pOut_W',
-  'fsw_kHz',
-  'inductance_uH',
-  'deadTime_ns',
-];
+export function isValidTopologyParams(
+  plugin: TopologyPlugin,
+  raw: unknown,
+): raw is Record<string, number | string> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return false;
+  const tp = raw as Record<string, unknown>;
+
+  for (const field of plugin.inputSchema) {
+    const val = tp[field.key];
+    if (field.type === 'number' || field.type === 'phase-count') {
+      if (!isNum(val)) return false;
+      if (field.type === 'phase-count' && val < 1) return false;
+    } else if (field.type === 'segmented' || field.type === 'select') {
+      if (field.options && field.options.length > 0) {
+        if (!field.options.some((opt) => opt.value === val)) return false;
+      } else if (typeof val !== 'string' && !isNum(val)) {
+        return false;
+      }
+    }
+  }
+
+  for (const val of Object.values(tp)) {
+    if (typeof val !== 'string' && !isNum(val)) return false;
+  }
+
+  return true;
+}
 
 const MOSFET_NUM_KEYS = [
   'rdsOn25_mOhm',
@@ -109,38 +130,90 @@ function isValidComponents(x: unknown): boolean {
   return true;
 }
 
-function isValidPreset(x: unknown): x is ScenarioPreset {
+export function isValidScenarioPreset(x: unknown): x is ScenarioPreset {
   if (!x || typeof x !== 'object') return false;
   const p = x as Record<string, unknown>;
   if (
     typeof p.id !== 'string' ||
     typeof p.label !== 'string' ||
     typeof p.description !== 'string' ||
-    typeof p.topologyId !== 'string' ||
-    !getTopology(p.topologyId)
+    typeof p.topologyId !== 'string'
   ) {
     return false;
   }
-  const tp = p.topologyParams as Record<string, unknown> | undefined;
-  if (!tp || typeof tp !== 'object') return false;
-  if (!['buck', 'boost'].includes(tp.mode as string)) return false;
-  if (!TOPOLOGY_NUM_KEYS.every((k) => isNum(tp[k]))) return false;
+  const plugin = getTopology(p.topologyId);
+  if (!plugin) return false;
+  if (!isValidTopologyParams(plugin, p.topologyParams)) return false;
   return isValidComponents(p.components);
 }
 
+function readSeededTopologies(): Set<string> {
+  try {
+    const raw = localStorage.getItem(SEEDED_TOPOLOGIES_KEY);
+    if (!raw) return new Set();
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return new Set();
+    return new Set(parsed.filter((id): id is string => typeof id === 'string'));
+  } catch {
+    return new Set();
+  }
+}
+
+function writeSeededTopologies(ids: Iterable<string>): void {
+  try {
+    localStorage.setItem(SEEDED_TOPOLOGIES_KEY, JSON.stringify(Array.from(ids)));
+  } catch {
+    // ignore storage failure
+  }
+}
+
 export function loadScenarioPresetLibrary(): ScenarioPreset[] {
+  const factory = factoryScenarioPresets();
+  const factoryTopologyIds = new Set(factory.map((p) => p.topologyId));
+
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return factoryScenarioPresets();
+    if (!raw) {
+      writeSeededTopologies(factoryTopologyIds);
+      return factory;
+    }
     const parsed: unknown = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return factoryScenarioPresets();
+    if (!Array.isArray(parsed)) {
+      writeSeededTopologies(factoryTopologyIds);
+      return factory;
+    }
     const seen = new Set<string>();
-    return parsed.filter(
+    const loaded = parsed.filter(
       (p): p is ScenarioPreset =>
-        isValidPreset(p) && !seen.has(p.id) && (seen.add(p.id), true),
+        isValidScenarioPreset(p) && !seen.has(p.id) && (seen.add(p.id), true),
     );
+
+    const seeded = readSeededTopologies();
+    const loadedTopologyIds = new Set(loaded.map((p) => p.topologyId));
+    let changed = false;
+
+    for (const topoId of factoryTopologyIds) {
+      if (!seeded.has(topoId)) {
+        seeded.add(topoId);
+        changed = true;
+        if (!loadedTopologyIds.has(topoId)) {
+          for (const preset of factory) {
+            if (preset.topologyId === topoId && !seen.has(preset.id)) {
+              seen.add(preset.id);
+              loaded.push(preset);
+            }
+          }
+        }
+      }
+    }
+
+    if (changed) {
+      writeSeededTopologies(seeded);
+    }
+
+    return loaded;
   } catch {
-    return factoryScenarioPresets();
+    return factory;
   }
 }
 

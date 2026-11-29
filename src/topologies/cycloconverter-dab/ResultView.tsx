@@ -7,6 +7,7 @@ import {
   Gauge,
   Microscope,
   ShieldCheck,
+  TrendingUp,
   Waves,
   Zap,
 } from 'lucide-react';
@@ -14,6 +15,7 @@ import { CollapsibleSection } from '../../components/Dashboard/CollapsibleSectio
 import { EChartBox } from '../../components/Dashboard/EChartBox';
 import {
   calculateCycloconverterDab,
+  sweepLoadPower,
   synthesizeHighFreqWaveforms,
   type CycloconverterDabParams,
 } from './engine';
@@ -22,6 +24,7 @@ import { SchematicSvg } from './SchematicSvg';
 interface CycloconverterResultViewProps {
   params: CycloconverterDabParams;
   isDark: boolean;
+  onChangeParams?: (patch: Partial<CycloconverterDabParams>) => void;
 }
 
 const LOSS_COLORS = [
@@ -30,6 +33,7 @@ const LOSS_COLORS = [
   '#34d399', // 副边对顶 MOS 导通 (2x Rds)
   '#fbbf24', // 副边死区体二极管
   '#f97316', // 副边 MOS 开关
+  '#38bdf8', // 栅极驱动损耗 (12 管)
   '#a78bfa', // 谐振腔/绕组 ESR
   '#fb7185', // 磁性元件铁损
 ];
@@ -56,6 +60,11 @@ export function CycloconverterResultView({
     [params, thetaDeg, result.valid],
   );
 
+  const loadSweep = useMemo(
+    () => (result.valid ? sweepLoadPower(params, 19) : []),
+    [params, result.valid],
+  );
+
   // 1. Line-cycle (0° ~ 180°) main ECharts option
   const lineCycleOption = useMemo<echarts.EChartsCoreOption>(() => {
     const textColor = isDark ? '#94a3b8' : '#475569';
@@ -74,7 +83,8 @@ export function CycloconverterResultView({
     }
 
     const vGridData = result.slices.map((s) => [Number(s.thetaDeg.toFixed(1)), Number(s.vGrid_V.toFixed(2))]);
-    const iGridData = result.slices.map((s) => [Number(s.thetaDeg.toFixed(1)), Number(s.iGrid_A.toFixed(2))]);
+    const iGridData = result.slices.map((s) => [Number(s.thetaDeg.toFixed(1)), Number(s.iGridActual_A.toFixed(2))]);
+    const iGridTargetData = result.slices.map((s) => [Number(s.thetaDeg.toFixed(1)), Number(s.iGrid_A.toFixed(2))]);
     const iLrPkData = result.slices.map((s) => [Number(s.thetaDeg.toFixed(1)), Number(s.iLrPeak_A.toFixed(2))]);
     const phiData = result.slices.map((s) => [Number(s.thetaDeg.toFixed(1)), Number(s.phiDeg.toFixed(2))]);
 
@@ -109,12 +119,12 @@ export function CycloconverterResultView({
           fontSize: 11,
           fontFamily: 'JetBrains Mono, monospace',
         },
-        formatter: (items: unknown) => {
-          const list = Array.isArray(items) ? items : [];
-          if (list.length === 0) return '';
-          const first = list[0] as { dataIndex?: number; axisValue?: number };
-          const idx = first.dataIndex ?? 0;
-          const sl = result.slices[idx];
+        formatter: (
+          items: echarts.TooltipComponentFormatterCallbackParams,
+        ) => {
+          const first = Array.isArray(items) ? items[0] : items;
+          if (!first) return '';
+          const sl = result.slices[first.dataIndex];
           if (!sl) return '';
           const zvsStr =
             sl.priZvs && sl.secZvs
@@ -225,7 +235,7 @@ export function CycloconverterResultView({
           },
         },
         {
-          name: '并网电流 i_g(θ)',
+          name: result.hasPowerLimitViolation ? '实际并网电流 i_g(θ) [限幅平顶]' : '并网电流 i_g(θ)',
           type: 'line',
           yAxisIndex: 0,
           showSymbol: false,
@@ -233,6 +243,19 @@ export function CycloconverterResultView({
           itemStyle: { color: '#34d399' },
           data: iGridData,
         },
+        ...(result.hasPowerLimitViolation
+          ? [
+              {
+                name: '目标正弦电流 i_g,ref(θ)',
+                type: 'line' as const,
+                yAxisIndex: 0,
+                showSymbol: false,
+                lineStyle: { width: 1.4, type: 'dotted' as const, color: '#94a3b8' },
+                itemStyle: { color: '#94a3b8' },
+                data: iGridTargetData,
+              },
+            ]
+          : []),
         {
           name: '谐振电流包络 i_Lr,pk(θ)',
           type: 'line',
@@ -274,6 +297,21 @@ export function CycloconverterResultView({
         },
       };
     }
+
+    const findNearestTimeLabel = (targetUs: number): string => {
+      let bestIdx = 0;
+      let bestDist = Infinity;
+      for (let i = 0; i < hfWaveforms.time_us.length; i++) {
+        const d = Math.abs(hfWaveforms.time_us[i] - targetUs);
+        if (d < bestDist) {
+          bestDist = d;
+          bestIdx = i;
+        }
+      }
+      return hfWaveforms.time_us[bestIdx].toFixed(2);
+    };
+    const priMarkLabel = findNearestTimeLabel(hfWaveforms.tPriTurnOn_us);
+    const secMarkLabel = findNearestTimeLabel(hfWaveforms.tSecTurnOn_us);
 
     return {
       animation: false,
@@ -368,6 +406,33 @@ export function CycloconverterResultView({
           lineStyle: { width: 2.5, color: '#fbbf24' },
           itemStyle: { color: '#fbbf24' },
           data: hfWaveforms.iLr_A,
+          markLine: {
+            silent: true,
+            symbol: ['none', 'none'],
+            lineStyle: { width: 1.4, type: 'dotted' },
+            data: [
+              {
+                xAxis: priMarkLabel,
+                lineStyle: { color: '#38bdf8' },
+                label: {
+                  formatter: '原边开通',
+                  color: '#38bdf8',
+                  fontSize: 9.5,
+                  position: 'insideStartTop',
+                },
+              },
+              {
+                xAxis: secMarkLabel,
+                lineStyle: { color: '#34d399' },
+                label: {
+                  formatter: '副边开通',
+                  color: '#34d399',
+                  fontSize: 9.5,
+                  position: 'insideEndTop',
+                },
+              },
+            ],
+          },
         },
       ],
     };
@@ -397,6 +462,7 @@ export function CycloconverterResultView({
       { name: '副边对顶 MOS 导通', value: Number(losses.secConduction_W.toFixed(2)) },
       { name: '副边死区体二极管', value: Number(losses.secDeadTime_W.toFixed(2)) },
       { name: '副边 MOS 开关', value: Number(losses.secSwitching_W.toFixed(2)) },
+      { name: '栅极驱动 (12 管)', value: Number(losses.gateDriveTotal_W.toFixed(2)) },
       { name: '谐振腔/绕组 ESR', value: Number(losses.tankEsr_W.toFixed(2)) },
       { name: '磁性元件铁损', value: Number(losses.magCore_W.toFixed(2)) },
     ];
@@ -413,9 +479,14 @@ export function CycloconverterResultView({
             fontSize: 12,
             fontFamily: 'JetBrains Mono, monospace',
           },
-          formatter: (p: unknown) => {
-            const item = p as { name: string; value: number; percent: number };
-            return `${item.name}<br/><b>${item.value.toFixed(2)} W</b> (${item.percent.toFixed(1)}%)`;
+          formatter: (
+            params: echarts.TooltipComponentFormatterCallbackParams,
+          ) => {
+            const item = Array.isArray(params) ? params[0] : params;
+            if (!item) return '';
+            const val = Number(item.value);
+            const pct = item.percent ?? 0;
+            return `${item.name}<br/><b>${val.toFixed(2)} W</b> (${pct.toFixed(1)}%)`;
           },
         },
         legend: {
@@ -501,10 +572,163 @@ export function CycloconverterResultView({
     };
   }, [result, isDark, lossChartType]);
 
-  const handleLineChartClick = (eventParams: unknown) => {
-    const p = eventParams as { value?: unknown };
-    if (Array.isArray(p?.value) && typeof p.value[0] === 'number') {
-      const clickedTheta = Math.max(1, Math.min(179, Math.round(p.value[0])));
+  // 4. Load Efficiency & ZVS Coverage Sweep Option (10% ~ 100% load)
+  const loadSweepOption = useMemo<echarts.EChartsCoreOption>(() => {
+    const textColor = isDark ? '#94a3b8' : '#475569';
+    const gridColor = isDark ? 'rgba(51, 65, 85, 0.45)' : 'rgba(203, 213, 225, 0.7)';
+    const tooltipBg = isDark ? 'rgba(15, 23, 42, 0.96)' : 'rgba(255, 255, 255, 0.96)';
+
+    if (!result.valid || loadSweep.length === 0) {
+      return {
+        title: {
+          text: '暂无负载扫描数据（功率为 0 W）',
+          left: 'center',
+          top: 'middle',
+          textStyle: { color: textColor, fontSize: 13 },
+        },
+      };
+    }
+
+    const effValues = loadSweep.map((p) => p.efficiency_pct);
+    const minEff = Math.max(0, Math.floor(Math.min(...effValues) - 2));
+
+    return {
+      animation: false,
+      tooltip: {
+        trigger: 'axis',
+        backgroundColor: tooltipBg,
+        borderColor: isDark ? '#334155' : '#cbd5e1',
+        textStyle: {
+          color: isDark ? '#e2e8f0' : '#0f172a',
+          fontSize: 11,
+          fontFamily: 'JetBrains Mono, monospace',
+        },
+        formatter: (
+          items: echarts.TooltipComponentFormatterCallbackParams,
+        ) => {
+          const first = Array.isArray(items) ? items[0] : items;
+          if (!first) return '';
+          const pt = loadSweep[first.dataIndex];
+          if (!pt) return '';
+          return [
+            `<b>负载率 ${pt.loadPct.toFixed(0)}%</b> (${Math.abs(pt.pActual_W).toFixed(0)} W)`,
+            `整机效率 η: <b style="color:#22d3ee">${pt.efficiency_pct.toFixed(2)}%</b>`,
+            `系统总损耗: <b>${pt.totalLoss_W.toFixed(1)} W</b>`,
+            `双边全 ZVS: <b style="color:#34d399">${pt.fullZvsCoverage_pct.toFixed(1)}%</b>`,
+            `原边 ZVS: ${pt.priZvsCoverage_pct.toFixed(1)}% · 副边 ZVS: ${pt.secZvsCoverage_pct.toFixed(1)}%`,
+          ].join('<br/>');
+        },
+      },
+      legend: {
+        top: 0,
+        textStyle: { color: textColor, fontSize: 11 },
+      },
+      grid: { left: 56, right: 56, top: 36, bottom: 32 },
+      xAxis: {
+        type: 'category',
+        data: loadSweep.map((p) => `${p.loadPct.toFixed(0)}%`),
+        name: '负载率 (% 额定功率)',
+        nameLocation: 'middle',
+        nameGap: 20,
+        nameTextStyle: { color: textColor, fontSize: 11 },
+        axisLabel: { color: textColor, fontSize: 10, fontFamily: 'JetBrains Mono, monospace' },
+      },
+      yAxis: [
+        {
+          type: 'value',
+          name: '效率 η (%)',
+          min: minEff,
+          max: 100,
+          nameTextStyle: { color: '#22d3ee', fontSize: 11 },
+          axisLabel: {
+            color: '#22d3ee',
+            fontSize: 11,
+            fontFamily: 'JetBrains Mono, monospace',
+            formatter: '{value}%',
+          },
+          splitLine: { lineStyle: { color: gridColor } },
+        },
+        {
+          type: 'value',
+          name: 'ZVS 覆盖率 (%)',
+          min: 0,
+          max: 100,
+          nameTextStyle: { color: '#34d399', fontSize: 11 },
+          axisLabel: {
+            color: '#34d399',
+            fontSize: 11,
+            fontFamily: 'JetBrains Mono, monospace',
+            formatter: '{value}%',
+          },
+          splitLine: { show: false },
+        },
+      ],
+      series: [
+        {
+          name: '整机效率 η (%)',
+          type: 'line',
+          yAxisIndex: 0,
+          smooth: true,
+          symbolSize: 5,
+          lineStyle: { width: 2.5, color: '#22d3ee' },
+          itemStyle: { color: '#22d3ee' },
+          markPoint: {
+            symbolSize: 38,
+            label: { fontSize: 9.5, fontFamily: 'JetBrains Mono, monospace' },
+            data: [{ type: 'max', name: '峰值效率' }],
+          },
+          data: loadSweep.map((p) => p.efficiency_pct),
+        },
+        {
+          name: '原边 ZVS 覆盖率',
+          type: 'line',
+          yAxisIndex: 1,
+          showSymbol: false,
+          lineStyle: { width: 1.6, type: 'dashed', color: '#38bdf8' },
+          itemStyle: { color: '#38bdf8' },
+          data: loadSweep.map((p) => p.priZvsCoverage_pct),
+        },
+        {
+          name: '副边 ZVS 覆盖率',
+          type: 'line',
+          yAxisIndex: 1,
+          showSymbol: false,
+          lineStyle: { width: 1.6, type: 'dashed', color: '#fbbf24' },
+          itemStyle: { color: '#fbbf24' },
+          data: loadSweep.map((p) => p.secZvsCoverage_pct),
+        },
+        {
+          name: '双边全 ZVS 覆盖率',
+          type: 'line',
+          yAxisIndex: 1,
+          showSymbol: false,
+          lineStyle: { width: 2, color: '#34d399' },
+          itemStyle: { color: '#34d399' },
+          areaStyle: {
+            color: isDark ? 'rgba(52, 211, 153, 0.08)' : 'rgba(16, 185, 129, 0.10)',
+          },
+          data: loadSweep.map((p) => p.fullZvsCoverage_pct),
+        },
+      ],
+    };
+  }, [result.valid, loadSweep, isDark]);
+
+  const peakSweepPoint = useMemo(() => {
+    if (loadSweep.length === 0) return null;
+    return loadSweep.reduce((best, cur) =>
+      cur.efficiency_pct > best.efficiency_pct ? cur : best,
+    );
+  }, [loadSweep]);
+
+  const handleLineChartClick = (eventParams: echarts.ECElementEvent) => {
+    if (
+      Array.isArray(eventParams.value) &&
+      typeof eventParams.value[0] === 'number'
+    ) {
+      const clickedTheta = Math.max(
+        1,
+        Math.min(179, Math.round(eventParams.value[0])),
+      );
       setThetaDeg(clickedTheta);
     }
   };
@@ -781,6 +1005,12 @@ export function CycloconverterResultView({
                 >
                   副边: {hfWaveforms.secZvs ? 'ZVS 软开关' : '硬开关'} (i_sφ={hfWaveforms.iSecTurnOn_A.toFixed(1)}A)
                 </span>
+                <span className="rounded border border-violet-500/25 bg-violet-500/10 px-2 py-0.5 text-violet-700 dark:text-violet-300">
+                  谐波电流幅值:{' '}
+                  {hfWaveforms.harmonicStats
+                    .map((h) => `${h.k}次 ${h.amp_A.toFixed(1)}A (${h.share_pct}%)`)
+                    .join(' · ')}
+                </span>
               </div>
             ) : null}
 
@@ -920,11 +1150,71 @@ export function CycloconverterResultView({
                     Z_0 {result.zChar_Ohm.toFixed(1)} Ω · X_r {result.xr_Ohm.toFixed(2)} Ω
                   </td>
                 </tr>
+                <tr>
+                  <td className="py-2 pr-2 font-sans font-medium text-slate-700 dark:text-slate-200">
+                    MOSFET 耐压裕量 (原边 / 副边)
+                  </td>
+                  <td
+                    className={`py-2 px-2 text-right ${
+                      result.stress.priVoltageMargin_pct < 20
+                        ? 'font-bold text-rose-500 dark:text-rose-400'
+                        : 'text-emerald-600 dark:text-emerald-400'
+                    }`}
+                  >
+                    原边 {result.stress.priVoltageMargin_pct.toFixed(1)}%
+                  </td>
+                  <td
+                    className={`py-2 pl-2 text-right ${
+                      result.stress.secVoltageMargin_pct < 20
+                        ? 'font-bold text-rose-500 dark:text-rose-400'
+                        : 'text-emerald-600 dark:text-emerald-400'
+                    }`}
+                  >
+                    副边 {result.stress.secVoltageMargin_pct.toFixed(1)}% ({params.vdsMaxPri_V}V / {params.vdsMaxSec_V}V)
+                  </td>
+                </tr>
+                <tr>
+                  <td className="py-2 pr-2 font-sans font-medium text-slate-700 dark:text-slate-200">
+                    实际传输功率 / 并网电流 THD_i
+                  </td>
+                  <td className="py-2 px-2 text-right text-slate-900 dark:text-slate-100">
+                    {result.pAvgDelivered_W.toFixed(0)} W
+                  </td>
+                  <td
+                    className={`py-2 pl-2 text-right ${
+                      result.stress.gridCurrentThd_pct > 3
+                        ? 'font-bold text-amber-600 dark:text-amber-300'
+                        : 'text-emerald-600 dark:text-emerald-400'
+                    }`}
+                  >
+                    THD_i {result.stress.gridCurrentThd_pct.toFixed(2)}%
+                  </td>
+                </tr>
               </tbody>
             </table>
           </div>
         </CollapsibleSection>
       </div>
+
+      {/* Load Efficiency & ZVS Coverage Sweep Section */}
+      <CollapsibleSection
+        title={
+          <>
+            <TrendingUp className="h-4 w-4 text-cyan-500" />
+            <span>全负载效率与 ZVS 软开关覆盖率扫描 (10% ~ 100% 额定功率)</span>
+          </>
+        }
+        subtitle="评估轻载至满载的效率拐点与原/副边 ZVS 丢失趋势，辅助评估加权效率与轻载调频/移相优化空间"
+        actions={
+          peakSweepPoint ? (
+            <span className="rounded-md border border-cyan-500/30 bg-cyan-500/10 px-2 py-0.5 font-mono text-[11px] font-semibold text-cyan-700 dark:text-cyan-300">
+              峰值效率 {peakSweepPoint.efficiency_pct.toFixed(2)}% @ {peakSweepPoint.loadPct.toFixed(0)}% 负载
+            </span>
+          ) : null
+        }
+      >
+        <EChartBox option={loadSweepOption} className="h-[280px] w-full" />
+      </CollapsibleSection>
     </div>
   );
 }

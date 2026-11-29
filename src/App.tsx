@@ -22,7 +22,6 @@ import {
   saveScenarioPresetLibrary,
 } from './presets/scenarioPresetLibrary';
 import { getTopology, listTopologies } from './topologies/registry';
-import type { InterleavedHalfBridgeParams } from './topologies/interleaved-bidir-half-bridge';
 import type { ComponentConfig } from './types/components';
 import type { InputFieldSchema } from './types/topology';
 import { exportDesignJson, parseDesignJson } from './utils/configIO';
@@ -35,6 +34,19 @@ import {
 interface ToastMessage {
   kind: 'success' | 'error';
   text: string;
+}
+
+const DEFAULT_SCENARIO_ID_BY_TOPOLOGY: Record<string, string> = {
+  'interleaved-bidir-half-bridge': 'buck-48-24-1kw-2ph',
+  'cycloconverter-dab': 'cyclo-inv-3kw-400-220',
+};
+
+function defaultScenarioIdFor(
+  topologyId: string,
+  presets: ScenarioPreset[],
+): string {
+  const candidate = DEFAULT_SCENARIO_ID_BY_TOPOLOGY[topologyId];
+  return candidate && presets.some((p) => p.id === candidate) ? candidate : '';
 }
 
 export function App() {
@@ -57,12 +69,18 @@ export function App() {
   const [sliderRanges, setSliderRanges] = useState<Record<string, SliderRange>>(
     () => loadSliderRanges(defaultTopology.id),
   );
-  const [activeScenarioId, setActiveScenarioId] = useState<string>(
-    'buck-48-24-1kw-2ph',
-  );
   const [scenarioPresets, setScenarioPresets] = useState<ScenarioPreset[]>(() =>
     loadScenarioPresetLibrary(),
   );
+  const [activeScenarioByTopology, setActiveScenarioByTopology] = useState<
+    Record<string, string>
+  >(() => {
+    const initial: Record<string, string> = {};
+    for (const topo of topologies) {
+      initial[topo.id] = defaultScenarioIdFor(topo.id, scenarioPresets);
+    }
+    return initial;
+  });
   const [isDark, setIsDark] = useState<boolean>(() => {
     if (typeof document !== 'undefined') {
       return document.documentElement.classList.contains('dark');
@@ -75,6 +93,14 @@ export function App() {
     () => getTopology(topologyId) ?? defaultTopology,
     [topologyId, defaultTopology],
   );
+
+  const activeScenarioId = activeScenarioByTopology[activePlugin.id] ?? '';
+
+  const setActiveScenarioFor = (topoId: string, scenarioId: string) => {
+    setActiveScenarioByTopology((prev) =>
+      prev[topoId] === scenarioId ? prev : { ...prev, [topoId]: scenarioId },
+    );
+  };
 
   const topologyParams = useMemo(
     () => paramsByTopology[activePlugin.id] ?? { ...activePlugin.defaultParams },
@@ -138,7 +164,6 @@ export function App() {
     setParamsByTopology((prev) =>
       prev[next.id] ? prev : { ...prev, [next.id]: { ...next.defaultParams } },
     );
-    setActiveScenarioId('');
   };
 
   const handleChangeParam = (key: string, value: number | string) => {
@@ -146,7 +171,7 @@ export function App() {
       ...prev,
       [key]: value,
     }));
-    setActiveScenarioId('');
+    setActiveScenarioFor(activePlugin.id, '');
   };
 
   const handleRangeChange = (
@@ -175,12 +200,12 @@ export function App() {
 
   const handleChangeComponents = (next: ComponentConfig) => {
     setComponents(next);
-    setActiveScenarioId('');
+    setActiveScenarioFor(activePlugin.id, '');
   };
 
   const handleApplyParams = (values: Record<string, number | string>) => {
     setTopologyParams((prev) => ({ ...prev, ...values }));
-    setActiveScenarioId('');
+    setActiveScenarioFor(activePlugin.id, '');
     setToast({ kind: 'success', text: '已应用寻优参数组合到当前设计' });
   };
 
@@ -188,31 +213,45 @@ export function App() {
     const found = scenarioPresets.find((s) => s.id === scenarioId);
     if (!found) return;
     const cloned = cloneScenarioPreset(found);
+    const targetPlugin = getTopology(cloned.topologyId);
     setTopologyId(cloned.topologyId);
     setParamsByTopology((prev) => ({
       ...prev,
       [cloned.topologyId]: { ...cloned.topologyParams },
     }));
-    setComponents(cloned.components);
-    setActiveScenarioId(cloned.id);
+    if (targetPlugin?.usesSharedDevicePanel !== false) {
+      setComponents(cloned.components);
+    }
+    setActiveScenarioFor(cloned.topologyId, cloned.id);
     setToast({ kind: 'success', text: `已加载典型工况：${cloned.label}` });
   };
 
   const handleScenarioLibraryChange = (next: ScenarioPreset[]) => {
     setScenarioPresets(next);
-    if (activeScenarioId && !next.some((p) => p.id === activeScenarioId)) {
-      setActiveScenarioId('');
-    }
+    const validIds = new Set(next.map((p) => p.id));
+    setActiveScenarioByTopology((prev) => {
+      let changed = false;
+      const updated: Record<string, string> = {};
+      for (const [topoId, scId] of Object.entries(prev)) {
+        if (scId && !validIds.has(scId)) {
+          updated[topoId] = '';
+          changed = true;
+        } else {
+          updated[topoId] = scId;
+        }
+      }
+      return changed ? updated : prev;
+    });
   };
 
   const handleReset = () => {
     setTopologyParams({ ...activePlugin.defaultParams });
-    setComponents(createDefaultComponents());
-    setActiveScenarioId(
-      activePlugin.id === 'interleaved-bidir-half-bridge' &&
-        scenarioPresets.some((p) => p.id === 'buck-48-24-1kw-2ph')
-        ? 'buck-48-24-1kw-2ph'
-        : '',
+    if (activePlugin.usesSharedDevicePanel !== false) {
+      setComponents(createDefaultComponents());
+    }
+    setActiveScenarioFor(
+      activePlugin.id,
+      defaultScenarioIdFor(activePlugin.id, scenarioPresets),
     );
     setToast({ kind: 'success', text: '已重置为默认工程参数' });
   };
@@ -237,7 +276,7 @@ export function App() {
         [result.data.topologyId]: result.data.topologyParams,
       }));
       setComponents(result.data.components);
-      setActiveScenarioId('');
+      setActiveScenarioFor(result.data.topologyId, '');
       setToast({
         kind: 'success',
         text: `已成功导入配置：${file.name}`,
@@ -259,7 +298,7 @@ export function App() {
         activeScenarioId={activeScenarioId}
         onApplyScenario={handleApplyScenario}
         onScenarioLibraryChange={handleScenarioLibraryChange}
-        seedScenarioParams={topologyParams as InterleavedHalfBridgeParams}
+        seedScenarioParams={topologyParams}
         seedComponents={components}
         onReset={handleReset}
         onExportJson={handleExportJson}
@@ -313,7 +352,7 @@ export function App() {
                   }
                   return next;
                 });
-                setActiveScenarioId('');
+                setActiveScenarioFor(activePlugin.id, '');
               }}
             />
           ) : null}
@@ -330,7 +369,20 @@ export function App() {
         {/* Right Interactive Telemetry & Simulation Dashboard */}
         <main className="min-w-0 flex-1 space-y-4">
           {activePlugin.ResultView ? (
-            <activePlugin.ResultView params={topologyParams} isDark={isDark} />
+            <activePlugin.ResultView
+              params={topologyParams}
+              isDark={isDark}
+              onChangeParams={(patch) => {
+                setTopologyParams((prev) => {
+                  const next = { ...prev };
+                  for (const [k, v] of Object.entries(patch)) {
+                    if (v !== undefined) next[k] = v;
+                  }
+                  return next;
+                });
+                setActiveScenarioFor(activePlugin.id, '');
+              }}
+            />
           ) : simulation ? (
             <>
               <AlertBanner result={simulation} />
