@@ -17,7 +17,7 @@ function isNum(x: unknown): boolean {
   return typeof x === 'number' && Number.isFinite(x);
 }
 
-function isValidPreset(x: unknown): x is InductorPreset {
+export function isValidInductorPreset(x: unknown): x is InductorPreset {
   if (!x || typeof x !== 'object') return false;
   const p = x as Record<string, unknown>;
   if (
@@ -79,7 +79,7 @@ export function loadInductorPresetLibrary(): InductorPreset[] {
     const seen = new Set<string>();
     return parsed.filter(
       (p): p is InductorPreset =>
-        isValidPreset(p) && !seen.has(p.id) && (seen.add(p.id), true),
+        isValidInductorPreset(p) && !seen.has(p.id) && (seen.add(p.id), true),
     );
   } catch {
     return factoryInductorPresets();

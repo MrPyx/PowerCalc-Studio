@@ -49,7 +49,7 @@ const EMPTY_STRESS_STUB: TopologyStressResult = {
 
 export const cycloconverterDabPlugin: TopologyPlugin<CycloconverterDabParams> = {
   id: 'cycloconverter-dab',
-  name: '谐振型周波变换器 (Cycloconverter-DAB)',
+  name: '谐振型周波变换器(Cycloconverter-DAB)',
   shortName: '周波变换器 (DC-AC)',
   topologyType: 'DC-AC',
   description:

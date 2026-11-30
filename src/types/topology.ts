@@ -1,4 +1,6 @@
 import type { ComponentType } from 'react';
+import type { ComponentConfig } from './components';
+import type { SimulationResult } from './engine';
 
 export type FieldType = 'number' | 'select' | 'segmented' | 'phase-count';
 
@@ -127,7 +129,12 @@ export interface TopologyPlugin<
   /** Whether to show the shared DC-DC MOSFET/Inductor DeviceConfigPanel in the sidebar. Defaults to true. */
   usesSharedDevicePanel?: boolean;
   /** Optional vector schematic component rendered in topology detail view. */
-  SchematicComponent?: ComponentType<{ isDark?: boolean }>;
+  SchematicComponent?: ComponentType<{
+    isDark?: boolean;
+    params?: TParams;
+    simulation?: SimulationResult;
+    components?: ComponentConfig;
+  }>;
   /** Optional topology-specific sidebar device configuration panel (e.g. MOSFET preset selector). */
   SidebarDevicePanel?: ComponentType<{
     params: TParams;

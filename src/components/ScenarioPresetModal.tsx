@@ -22,6 +22,7 @@ interface ScenarioPresetModalProps {
   presets: ScenarioPreset[];
   activeTopologyId: string;
   currentScenarioId: string;
+  initialMode?: 'edit' | 'new';
   seedParams: Record<string, number | string>;
   seedComponents: ComponentConfig;
   onChange: (next: ScenarioPreset[]) => void;
@@ -33,6 +34,7 @@ export function ScenarioPresetModal({
   presets,
   activeTopologyId,
   currentScenarioId,
+  initialMode,
   seedParams,
   seedComponents,
   onChange,
@@ -57,12 +59,14 @@ export function ScenarioPresetModal({
     [],
   );
 
+  const startInNew = initialMode === 'new' || !initial;
+
   const [selectedId, setSelectedId] = useState<string | null>(
-    initial?.id ?? null,
+    startInNew ? null : initial?.id ?? null,
   );
-  const [mode, setMode] = useState<'edit' | 'new'>(initial ? 'edit' : 'new');
+  const [mode, setMode] = useState<'edit' | 'new'>(startInNew ? 'new' : 'edit');
   const [draft, setDraft] = useState<ScenarioDraft>(() =>
-    initial
+    !startInNew && initial
       ? draftFromPreset(initial)
       : createNewDraft(visiblePresets, activeTopologyId, seedParams, seedComponents),
   );
@@ -237,6 +241,10 @@ export function ScenarioPresetModal({
     setDraft((d) => ({ ...d, components: cloneComponents(seedComponents) }));
   };
 
+  const captureCurrentTopologyParams = () => {
+    setDraft((d) => ({ ...d, topologyParams: { ...seedParams } }));
+  };
+
   return createPortal(
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-3 backdrop-blur-sm dark:bg-black/60"
@@ -316,6 +324,7 @@ export function ScenarioPresetModal({
             }
             onChangeParam={updateDraftParam}
             onCaptureComponents={captureCurrentComponents}
+            onCaptureTopologyParams={captureCurrentTopologyParams}
             onApply={onApply}
             onDiscard={handleDiscard}
             onSave={handleSave}

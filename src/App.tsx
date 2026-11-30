@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
+import { Cpu } from 'lucide-react';
 import { AlertBanner } from './components/Dashboard/AlertBanner';
+import { CollapsibleSection } from './components/Dashboard/CollapsibleSection';
 import { DetailedLossBreakdown } from './components/Dashboard/DetailedLossBreakdown';
 import { EfficiencySweepChart } from './components/Dashboard/EfficiencySweepChart';
 import { EfficiencyOptimizer } from './components/Dashboard/EfficiencyOptimizer';
@@ -26,6 +28,11 @@ import type { ComponentConfig } from './types/components';
 import type { InputFieldSchema } from './types/topology';
 import { exportDesignJson, parseDesignJson } from './utils/configIO';
 import {
+  applyPresetBundle,
+  exportAllPresetLibraries,
+  parsePresetBundleJson,
+} from './utils/presetBundleIO';
+import {
   loadSliderRanges,
   saveSliderRanges,
   type SliderRange,
@@ -39,6 +46,7 @@ interface ToastMessage {
 const DEFAULT_SCENARIO_ID_BY_TOPOLOGY: Record<string, string> = {
   'interleaved-bidir-half-bridge': 'buck-48-24-1kw-2ph',
   'cycloconverter-dab': 'cyclo-inv-3kw-400-220',
+  'flyback-converter': 'flyback-hv-800v-2s1p',
 };
 
 function defaultScenarioIdFor(
@@ -288,6 +296,37 @@ export function App() {
     reader.readAsText(file, 'utf-8');
   };
 
+  const handleExportPresetBundle = () => {
+    const bundle = exportAllPresetLibraries(scenarioPresets);
+    setToast({
+      kind: 'success',
+      text: `已导出全部预设库（工况 ${bundle.scenarios.length} · MOSFET ${bundle.mosfets.length} · 电感 ${bundle.inductors.length}）`,
+    });
+  };
+
+  const handleImportPresetBundleFile = (file: File) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const content = typeof reader.result === 'string' ? reader.result : '';
+      const result = parsePresetBundleJson(content);
+      if (!result.ok) {
+        setToast({ kind: 'error', text: result.error });
+        return;
+      }
+      applyPresetBundle(result.data);
+      handleScenarioLibraryChange(result.data.scenarios);
+      setSliderRanges(loadSliderRanges(activePlugin.id));
+      setToast({
+        kind: 'success',
+        text: `已恢复全部预设库（工况 ${result.data.scenarios.length} · MOSFET ${result.data.mosfets.length} · 电感 ${result.data.inductors.length}）`,
+      });
+    };
+    reader.onerror = () => {
+      setToast({ kind: 'error', text: '读取预设库备份文件失败，请重试。' });
+    };
+    reader.readAsText(file, 'utf-8');
+  };
+
   return (
     <div className="flex min-h-screen flex-col bg-slate-50 text-slate-900 dark:bg-[#080d16] dark:text-slate-100">
       <HeaderBar
@@ -303,6 +342,8 @@ export function App() {
         onReset={handleReset}
         onExportJson={handleExportJson}
         onImportJsonFile={handleImportJsonFile}
+        onExportPresetBundle={handleExportPresetBundle}
+        onImportPresetBundleFile={handleImportPresetBundleFile}
         isDark={isDark}
         onToggleTheme={() => setIsDark((d) => !d)}
       />
@@ -386,6 +427,46 @@ export function App() {
           ) : simulation ? (
             <>
               <AlertBanner result={simulation} />
+
+              {activePlugin.SchematicComponent ? (
+                <CollapsibleSection
+                  title={
+                    <>
+                      <Cpu className="h-4 w-4 text-cyan-500" />
+                      <span>动态电路原理图 · {activePlugin.name}</span>
+                    </>
+                  }
+                  subtitle={`${simulation.stress.operatingModeLabel} · ${simulation.stress.phaseCount} 相交错 (相移 ${
+                    simulation.stress.phaseCount === 1
+                      ? '0'
+                      : Number.isInteger(360 / simulation.stress.phaseCount)
+                        ? 360 / simulation.stress.phaseCount
+                        : (360 / simulation.stress.phaseCount).toFixed(1)
+                  }°) · 实时反映能量流向、桥臂角色、电感纹波抵消与热电应力`}
+                  actions={
+                    <div className="flex items-center gap-1.5">
+                      <span className="rounded-md border border-cyan-500/30 bg-cyan-500/10 px-2 py-0.5 font-mono text-[10px] font-bold text-cyan-700 dark:text-cyan-300">
+                        {simulation.stress.operatingModeLabel.includes('Buck') ? 'BUCK' : 'BOOST'} ·{' '}
+                        {simulation.stress.phaseCount}PH
+                      </span>
+                      {simulation.stress.valid ? (
+                        <span className="rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 font-mono text-[10px] font-bold text-emerald-700 dark:text-emerald-300">
+                          {simulation.stress.conductionMode}
+                        </span>
+                      ) : null}
+                    </div>
+                  }
+                >
+                  <div className="rounded-lg border border-slate-100 bg-slate-50/70 p-2 dark:border-slate-800/80 dark:bg-[#080d16]/70">
+                    <activePlugin.SchematicComponent
+                      isDark={isDark}
+                      params={topologyParams}
+                      simulation={simulation}
+                      components={components}
+                    />
+                  </div>
+                </CollapsibleSection>
+              ) : null}
 
               <KpiCards result={simulation} />
 

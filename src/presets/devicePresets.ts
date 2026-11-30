@@ -2,6 +2,10 @@ import {
   CYCLOCONVERTER_SCENARIOS,
   DEFAULT_CYCLOCONVERTER_PARAMS,
 } from '../topologies/cycloconverter-dab/engine';
+import {
+  DEFAULT_FLYBACK_PARAMS,
+  FLYBACK_SCENARIOS,
+} from '../topologies/flyback/engine';
 import type {
   CapacitorBankParams,
   ComponentConfig,
@@ -273,6 +277,22 @@ export const SCENARIO_PRESETS: ScenarioPreset[] = [
       label: sc.label,
       description: sc.description,
       topologyId: 'cycloconverter-dab',
+      topologyParams: merged,
+      components: createDefaultComponents(),
+    };
+  }),
+  ...FLYBACK_SCENARIOS.map<ScenarioPreset>((sc) => {
+    const merged: Record<string, number | string> = {
+      ...DEFAULT_FLYBACK_PARAMS,
+    };
+    for (const [k, v] of Object.entries(sc.patch)) {
+      if (v !== undefined) merged[k] = v;
+    }
+    return {
+      id: `flyback-${sc.id}`,
+      label: sc.label,
+      description: sc.description,
+      topologyId: 'flyback-converter',
       topologyParams: merged,
       components: createDefaultComponents(),
     };

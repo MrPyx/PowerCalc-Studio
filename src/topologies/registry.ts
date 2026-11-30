@@ -1,5 +1,6 @@
 import type { TopologyPlugin } from '../types/topology';
 import { cycloconverterDabPlugin } from './cycloconverter-dab';
+import { flybackPlugin } from './flyback';
 import { interleavedBidirHalfBridgePlugin } from './interleaved-bidir-half-bridge';
 
 const registry = new Map<string, TopologyPlugin>();
@@ -21,6 +22,7 @@ export function listTopologies(): TopologyPlugin[] {
 // Built-in topology registrations
 registerTopology(interleavedBidirHalfBridgePlugin);
 registerTopology(cycloconverterDabPlugin);
+registerTopology(flybackPlugin);
 
 export interface PlannedTopologyStub {
   id: string;

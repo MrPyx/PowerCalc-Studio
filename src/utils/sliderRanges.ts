@@ -7,7 +7,7 @@ const STORAGE_KEY = 'powercalc-slider-ranges';
 
 type RangeStore = Record<string, Record<string, SliderRange>>;
 
-function isValidRange(x: unknown): x is SliderRange {
+export function isValidSliderRange(x: unknown): x is SliderRange {
   if (!x || typeof x !== 'object') return false;
   const r = x as Record<string, unknown>;
   return (
@@ -33,6 +33,32 @@ function readStore(): RangeStore {
   }
 }
 
+export function loadAllSliderRanges(): RangeStore {
+  const rawStore = readStore();
+  const clean: RangeStore = {};
+  for (const [topoId, group] of Object.entries(rawStore)) {
+    if (!group || typeof group !== 'object' || Array.isArray(group)) continue;
+    const validGroup: Record<string, SliderRange> = {};
+    for (const [key, range] of Object.entries(group)) {
+      if (isValidSliderRange(range)) {
+        validGroup[key] = { min: range.min, max: range.max };
+      }
+    }
+    if (Object.keys(validGroup).length > 0) {
+      clean[topoId] = validGroup;
+    }
+  }
+  return clean;
+}
+
+export function saveAllSliderRanges(store: RangeStore): void {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(store));
+  } catch {
+    // ignore storage failure
+  }
+}
+
 export function loadSliderRanges(
   topologyId: string,
 ): Record<string, SliderRange> {
@@ -40,7 +66,7 @@ export function loadSliderRanges(
   if (!group || typeof group !== 'object') return {};
   const out: Record<string, SliderRange> = {};
   for (const [key, range] of Object.entries(group)) {
-    if (isValidRange(range)) out[key] = { min: range.min, max: range.max };
+    if (isValidSliderRange(range)) out[key] = { min: range.min, max: range.max };
   }
   return out;
 }

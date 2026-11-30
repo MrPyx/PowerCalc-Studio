@@ -23,6 +23,7 @@ import {
   loadMosfetPresetLibrary,
   saveMosfetPresetLibrary,
 } from '../../presets/presetLibrary';
+import { PRESET_LIBRARIES_UPDATED_EVENT } from '../../utils/presetBundleIO';
 import type {
   ComponentConfig,
   MosfetParams,
@@ -95,6 +96,15 @@ export function DeviceConfigPanel({
   useEffect(() => {
     saveInductorPresetLibrary(indPresets);
   }, [indPresets]);
+
+  useEffect(() => {
+    const sync = () => {
+      setPresets(loadMosfetPresetLibrary());
+      setIndPresets(loadInductorPresetLibrary());
+    };
+    window.addEventListener(PRESET_LIBRARIES_UPDATED_EVENT, sync);
+    return () => window.removeEventListener(PRESET_LIBRARIES_UPDATED_EVENT, sync);
+  }, []);
 
   const activeFetKey: 'hsMosfet' | 'lsMosfet' =
     components.syncSameMosfet || activeFetTab === 'hs' ? 'hsMosfet' : 'lsMosfet';

@@ -1,5 +1,6 @@
 import { Camera, Check, Save } from 'lucide-react';
 import type { ScenarioPreset } from '../../presets/devicePresets';
+import { parseSecondaryWindings } from '../../topologies/flyback/engine';
 import type { InputFieldSchema, TopologyPlugin } from '../../types/topology';
 import { CompactNumericInput } from '../Sidebar/CompactNumericInput';
 import type { ScenarioDraft } from './scenarioPresetDraft';
@@ -15,6 +16,7 @@ interface ScenarioPresetEditorProps {
   onChangeDescription: (description: string) => void;
   onChangeParam: (key: string, value: number | string) => void;
   onCaptureComponents: () => void;
+  onCaptureTopologyParams?: () => void;
   onApply: (scenarioId: string) => void;
   onDiscard: () => void;
   onSave: () => void;
@@ -43,6 +45,7 @@ export function ScenarioPresetEditor({
   onChangeDescription,
   onChangeParam,
   onCaptureComponents,
+  onCaptureTopologyParams,
   onApply,
   onDiscard,
   onSave,
@@ -254,7 +257,56 @@ export function ScenarioPresetEditor({
               </div>
             </div>
           </div>
-        ) : null}
+        ) : (
+          <div className="space-y-1.5 rounded-lg border border-slate-200 bg-slate-50 p-2.5 dark:border-slate-700/80 dark:bg-slate-900/60">
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                专属拓扑器件与绕组快照
+              </span>
+              {onCaptureTopologyParams ? (
+                <button
+                  type="button"
+                  onClick={onCaptureTopologyParams}
+                  title="用当前页面侧边栏的全部电路与器件参数覆盖该预设快照"
+                  className="flex items-center gap-1 rounded-md border border-slate-200 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600 transition hover:border-amber-500/60 hover:text-amber-700 dark:border-slate-700 dark:text-slate-300 dark:hover:border-amber-400/60 dark:hover:text-amber-300"
+                >
+                  <Camera className="h-3 w-3" />
+                  以当前电路参数更新快照
+                </button>
+              ) : null}
+            </div>
+            {draft.topologyId === 'flyback-converter' ? (
+              <div className="space-y-1 font-mono text-[10px] text-slate-500 dark:text-slate-400">
+                <div>
+                  开关阵列: {draft.topologyParams.nSeries ?? 1} 串 ×{' '}
+                  {draft.topologyParams.nParallel ?? 1} 并 · 耐压{' '}
+                  {draft.topologyParams.vdsRated_V ?? '--'}V · RCD 钳位{' '}
+                  {draft.topologyParams.vClamp_V ?? '--'}V
+                </div>
+                <div className="space-y-0.5 pt-0.5">
+                  {parseSecondaryWindings(draft.topologyParams).map((w) => (
+                    <div key={w.id} className="flex items-center justify-between gap-2">
+                      <span className="truncate font-sans text-slate-700 dark:text-slate-200">
+                        {w.isMainFeedback ? '★ ' : '• '}
+                        {w.name}
+                        {w.isMainFeedback ? ' [主反馈]' : ''}
+                      </span>
+                      <span className="shrink-0">
+                        {w.vOut_V}V / {w.iOut_A}A · n={w.turnsRatio_n} ·{' '}
+                        {w.rectMode === 'sr' ? 'SR' : 'Diode'}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ) : (
+              <div className="font-mono text-[10px] text-slate-500 dark:text-slate-400">
+                已包含当前拓扑全部电气与器件参数（共{' '}
+                {Object.keys(draft.topologyParams).length} 项配置）
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
       {/* Form footer */}

@@ -100,6 +100,12 @@ export function parseDesignJson(jsonText: string): ParseDesignResult {
   }
 
   const record = parsed as Record<string, unknown>;
+  if (record.kind === 'preset-library-bundle') {
+    return {
+      ok: false,
+      error: '该文件是全部预设库备份，请使用顶栏「预设库备份 → 导入全部预设库」导入。',
+    };
+  }
   const topologyId =
     typeof record.topologyId === 'string' ? record.topologyId : '';
   const plugin = getTopology(topologyId);

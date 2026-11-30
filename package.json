@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "test": "node --import ./scripts/ts-loader.mjs --test tests/physicsAndEngine.test.ts tests/cycloconverterEngine.test.ts"
+    "test": "node --import ./scripts/ts-loader.mjs --test tests/physicsAndEngine.test.ts tests/cycloconverterEngine.test.ts tests/flybackEngine.test.ts"
   },
   "dependencies": {
     "echarts": "^5.6.0",

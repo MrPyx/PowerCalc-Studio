@@ -3,17 +3,19 @@ import {
   calculateInterleavedHalfBridgeStress,
   type InterleavedHalfBridgeParams,
 } from './physics';
+import { InterleavedHalfBridgeSchematicSvg } from './SchematicSvg';
 
 export type { InterleavedHalfBridgeParams, OperatingMode } from './physics';
 
 export const interleavedBidirHalfBridgePlugin: TopologyPlugin<InterleavedHalfBridgeParams> = {
   id: 'interleaved-bidir-half-bridge',
-  name: '交错并联同步双向半桥 DC-DC',
+  name: '交错并联同步半桥(Buck-Boost)',
   shortName: '双向同步半桥 DC-DC',
   topologyType: 'DC-DC',
   description:
     '支持 Buck/Boost 双向能量流动的多相交错同步半桥拓扑，通过高精度时域采样移位叠加计算多相纹波抵消与母线电容 RMS 电流应力。',
   loadPowerParamKey: 'pOut_W',
+  SchematicComponent: InterleavedHalfBridgeSchematicSvg,
   defaultParams: {
     mode: 'buck',
     phaseCount: 2,

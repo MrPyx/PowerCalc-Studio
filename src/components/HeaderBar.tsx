@@ -1,6 +1,9 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
+  BookmarkPlus,
+  ChevronDown,
   Cpu,
+  Database,
   Download,
   Moon,
   RotateCcw,
@@ -28,6 +31,8 @@ interface HeaderBarProps {
   onReset: () => void;
   onExportJson: () => void;
   onImportJsonFile: (file: File) => void;
+  onExportPresetBundle: () => void;
+  onImportPresetBundleFile: (file: File) => void;
   isDark: boolean;
   onToggleTheme: () => void;
 }
@@ -45,11 +50,38 @@ export function HeaderBar({
   onReset,
   onExportJson,
   onImportJsonFile,
+  onExportPresetBundle,
+  onImportPresetBundleFile,
   isDark,
   onToggleTheme,
 }: HeaderBarProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const bundleInputRef = useRef<HTMLInputElement>(null);
+  const bundleMenuRef = useRef<HTMLDivElement>(null);
   const [scenarioManagerOpen, setScenarioManagerOpen] = useState(false);
+  const [scenarioModalMode, setScenarioModalMode] = useState<'edit' | 'new'>('edit');
+  const [bundleMenuOpen, setBundleMenuOpen] = useState(false);
+
+  useEffect(() => {
+    if (!bundleMenuOpen) return;
+    const onPointerDown = (e: MouseEvent) => {
+      if (
+        bundleMenuRef.current &&
+        !bundleMenuRef.current.contains(e.target as Node)
+      ) {
+        setBundleMenuOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setBundleMenuOpen(false);
+    };
+    window.addEventListener('mousedown', onPointerDown);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('mousedown', onPointerDown);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [bundleMenuOpen]);
 
   return (
     <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur dark:border-slate-800/90 dark:bg-[#0b1220]/95">
@@ -143,7 +175,23 @@ export function HeaderBar({
             </select>
             <button
               type="button"
-              onClick={() => setScenarioManagerOpen(true)}
+              onClick={() => {
+                setScenarioModalMode('new');
+                setScenarioManagerOpen(true);
+              }}
+              aria-label="保存当前工况到典型预设"
+              title="将当前全部电路参数保存为新的典型工况预设"
+              className="inline-flex items-center gap-1 rounded-md border border-amber-500/40 bg-amber-500/10 px-1.5 py-0.5 text-[11px] font-semibold text-amber-700 transition hover:bg-amber-500/20 dark:border-amber-400/40 dark:text-amber-300"
+            >
+              <BookmarkPlus className="h-3 w-3" />
+              <span className="hidden xl:inline">存为预设</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setScenarioModalMode('edit');
+                setScenarioManagerOpen(true);
+              }}
               aria-label="管理典型工况预设"
               title="管理典型工况预设库"
               className="rounded-md border border-slate-200 p-1 text-slate-500 transition hover:border-amber-500/60 hover:text-amber-600 dark:border-slate-700 dark:text-slate-400 dark:hover:border-amber-400/60 dark:hover:text-amber-300"
@@ -197,6 +245,80 @@ export function HeaderBar({
             }}
           />
 
+          {/* Full Preset Library Backup & Restore Menu */}
+          <div ref={bundleMenuRef} className="relative">
+            <button
+              type="button"
+              onClick={() => setBundleMenuOpen((open) => !open)}
+              aria-expanded={bundleMenuOpen}
+              aria-haspopup="menu"
+              title="导入或导出全部自定义预设库（典型工况、MOSFET、电感、滑块范围）"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 transition hover:border-amber-500/50 hover:text-amber-600 dark:border-slate-700/80 dark:bg-slate-900 dark:text-slate-200 dark:hover:border-amber-400/50 dark:hover:text-amber-300"
+            >
+              <Database className="h-3.5 w-3.5 text-amber-500 dark:text-amber-400" />
+              <span className="hidden sm:inline">预设库备份</span>
+              <ChevronDown className="h-3 w-3 opacity-70" />
+            </button>
+            {bundleMenuOpen ? (
+              <div
+                role="menu"
+                className="absolute right-0 z-40 mt-1.5 w-60 overflow-hidden rounded-xl border border-slate-200 bg-white p-1 shadow-xl dark:border-slate-700/90 dark:bg-[#0e1726]"
+              >
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setBundleMenuOpen(false);
+                    onExportPresetBundle();
+                  }}
+                  className="flex w-full items-start gap-2.5 rounded-lg px-2.5 py-2 text-left transition hover:bg-slate-100 dark:hover:bg-slate-800/80"
+                >
+                  <Download className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-500 dark:text-amber-400" />
+                  <div>
+                    <div className="text-xs font-semibold text-slate-800 dark:text-slate-100">
+                      导出全部预设库
+                    </div>
+                    <div className="text-[10px] text-slate-500 dark:text-slate-400">
+                      典型工况 · MOSFET · 电感 · 滑块范围
+                    </div>
+                  </div>
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setBundleMenuOpen(false);
+                    bundleInputRef.current?.click();
+                  }}
+                  className="flex w-full items-start gap-2.5 rounded-lg px-2.5 py-2 text-left transition hover:bg-slate-100 dark:hover:bg-slate-800/80"
+                >
+                  <Upload className="mt-0.5 h-3.5 w-3.5 shrink-0 text-cyan-600 dark:text-cyan-400" />
+                  <div>
+                    <div className="text-xs font-semibold text-slate-800 dark:text-slate-100">
+                      导入全部预设库
+                    </div>
+                    <div className="text-[10px] text-slate-500 dark:text-slate-400">
+                      从备份 JSON 恢复全部自定义预设库
+                    </div>
+                  </div>
+                </button>
+              </div>
+            ) : null}
+            <input
+              ref={bundleInputRef}
+              type="file"
+              accept=".json,application/json"
+              className="hidden"
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                if (file) {
+                  onImportPresetBundleFile(file);
+                }
+                e.target.value = '';
+              }}
+            />
+          </div>
+
           <button
             type="button"
             onClick={onToggleTheme}
@@ -214,6 +336,7 @@ export function HeaderBar({
           presets={scenarios}
           activeTopologyId={activeTopologyId}
           currentScenarioId={activeScenarioId}
+          initialMode={scenarioModalMode}
           seedParams={seedScenarioParams}
           seedComponents={seedComponents}
           onChange={onScenarioLibraryChange}

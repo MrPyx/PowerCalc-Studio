@@ -367,7 +367,7 @@ export function InductorForm({ params, onChange, loss }: InductorFormProps) {
             <CompactNumericInput
               label="绕组匝数 N_t"
               value={params.steinmetz.turns}
-              unit="T"
+              unit="Ts"
               step={1}
               min={1}
               onChange={(v) =>
@@ -534,7 +534,7 @@ export function InductorForm({ params, onChange, loss }: InductorFormProps) {
               <CompactNumericInput
                 label="绕组匝数 N_t"
                 value={core.turns}
-                unit="T"
+                unit="Ts"
                 step={1}
                 min={1}
                 onChange={(v) =>

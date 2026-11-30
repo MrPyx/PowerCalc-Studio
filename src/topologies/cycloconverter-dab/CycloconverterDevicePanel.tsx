@@ -16,6 +16,7 @@ import {
   loadMosfetPresetLibrary,
   saveMosfetPresetLibrary,
 } from '../../presets/presetLibrary';
+import { PRESET_LIBRARIES_UPDATED_EVENT } from '../../utils/presetBundleIO';
 import type { MosfetParams } from '../../types/components';
 import type { CycloconverterDabParams } from './engine';
 
@@ -72,6 +73,14 @@ export function CycloconverterDevicePanel({
   useEffect(() => {
     saveMosfetPresetLibrary(presets);
   }, [presets]);
+
+  useEffect(() => {
+    const sync = () => {
+      setPresets(loadMosfetPresetLibrary());
+    };
+    window.addEventListener(PRESET_LIBRARIES_UPDATED_EVENT, sync);
+    return () => window.removeEventListener(PRESET_LIBRARIES_UPDATED_EVENT, sync);
+  }, []);
 
   const isSynced = Boolean(params.syncSameMosfet);
   const effectiveSide: 'pri' | 'sec' = isSynced ? 'pri' : activeSide;

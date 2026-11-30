@@ -1,5 +1,6 @@
 import type { ScenarioPreset } from '../../presets/devicePresets';
 import { cloneComponents } from '../../presets/scenarioPresetLibrary';
+import { parseSecondaryWindings } from '../../topologies/flyback/engine';
 import { getTopology } from '../../topologies/registry';
 import type { ComponentConfig } from '../../types/components';
 import type { TopologyPlugin } from '../../types/topology';
@@ -67,14 +68,13 @@ export function isDraftDirty(
     return true;
   }
 
-  const keys = plugin
-    ? plugin.inputSchema.map((f) => f.key)
-    : Array.from(
-        new Set([
-          ...Object.keys(draft.topologyParams),
-          ...Object.keys(selectedPreset.topologyParams),
-        ]),
-      );
+  const keys = Array.from(
+    new Set([
+      ...(plugin ? plugin.inputSchema.map((f) => f.key) : []),
+      ...Object.keys(draft.topologyParams),
+      ...Object.keys(selectedPreset.topologyParams),
+    ]),
+  );
 
   for (const key of keys) {
     if (draft.topologyParams[key] !== selectedPreset.topologyParams[key]) {
@@ -114,6 +114,23 @@ export function formatPresetSummary(preset: ScenarioPreset): PresetSummary {
     return {
       badge: tp.pRated_W >= 0 ? '逆变' : '整流',
       tags: [`${tp.vDc_V}V/${tp.vGridRms_V}V`, kwLabel],
+    };
+  }
+
+  if (
+    preset.topologyId === 'flyback-converter' &&
+    typeof tp.vInNom_V === 'number'
+  ) {
+    const windings = parseSecondaryWindings(tp);
+    const totalW = windings.reduce((s, w) => s + Math.max(0, w.vOut_V * w.iOut_A), 0);
+    const nS = Math.max(1, Math.round(Number(tp.nSeries) || 1));
+    const nP = Math.max(1, Math.round(Number(tp.nParallel) || 1));
+    return {
+      badge: `${nS}S${nP}P`,
+      tags: [
+        `${tp.vInNom_V}V`,
+        `${windings.length}路 ${totalW.toFixed(0)}W`,
+      ],
     };
   }
 

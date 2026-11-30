@@ -22,7 +22,7 @@ const NUMERIC_KEYS: (keyof MosfetParams)[] = [
   'nParallel',
 ];
 
-function isValidPreset(x: unknown): x is MosfetPreset {
+export function isValidMosfetPreset(x: unknown): x is MosfetPreset {
   if (!x || typeof x !== 'object') return false;
   const p = x as Record<string, unknown>;
   if (
@@ -53,7 +53,7 @@ export function loadMosfetPresetLibrary(): MosfetPreset[] {
     return parsed
       .filter(
         (p): p is MosfetPreset =>
-          isValidPreset(p) && !seen.has(p.id) && (seen.add(p.id), true),
+          isValidMosfetPreset(p) && !seen.has(p.id) && (seen.add(p.id), true),
       )
       .map((p) => {
         if (typeof p.params.qrr_nC === 'number' && Number.isFinite(p.params.qrr_nC)) {
