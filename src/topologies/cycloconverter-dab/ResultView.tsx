@@ -7,6 +7,7 @@ import {
   Gauge,
   Microscope,
   ShieldCheck,
+  Sigma,
   Sparkles,
   TrendingUp,
   Waves,
@@ -22,6 +23,7 @@ import {
   type CycloconverterDabParams,
   type EfficiencyOptimizationBounds,
 } from './engine';
+import { ControlOptimizationDrawer } from './ControlOptimizationDrawer';
 import { CycloconverterDetailedLossBreakdown } from './CycloconverterDetailedLossBreakdown';
 import { SchematicSvg } from './SchematicSvg';
 
@@ -59,6 +61,13 @@ export function CycloconverterResultView({
 }: CycloconverterResultViewProps) {
   const [thetaDeg, setThetaDeg] = useState<number>(90);
   const [lossChartType, setLossChartType] = useState<'pie' | 'bar'>('pie');
+  const [drawerOpen, setDrawerOpen] = useState<boolean>(false);
+  const [drawerInitialTab, setDrawerInitialTab] = useState<'calc' | 'optimality'>('calc');
+
+  const openControlDrawer = (tab: 'calc' | 'optimality') => {
+    setDrawerInitialTab(tab);
+    setDrawerOpen(true);
+  };
 
   const trackingBounds = useMemo<EfficiencyOptimizationBounds>(
     () => ({
@@ -1161,6 +1170,15 @@ export function CycloconverterResultView({
                 <span className="rounded bg-cyan-500/15 px-2 py-0.5 font-mono text-xs font-bold text-cyan-700 dark:text-cyan-300">
                   θ = {thetaDeg}°
                 </span>
+                <button
+                  type="button"
+                  onClick={() => openControlDrawer('calc')}
+                  className="inline-flex items-center gap-1 rounded-md border border-cyan-500/35 bg-cyan-500/10 px-2 py-0.5 text-[11px] font-semibold text-cyan-700 transition hover:bg-cyan-500/20 dark:border-cyan-400/35 dark:text-cyan-300 dark:hover:bg-cyan-500/25"
+                  title="查看外移相角 φ、频率 f_s、内移相角 α_p/α_s 的计算过程与最优效率验证"
+                >
+                  <Sigma className="h-3 w-3" />
+                  <span>调控与寻优原理</span>
+                </button>
               </div>
 
               {/* Quick-jump phase buttons */}
@@ -1275,6 +1293,14 @@ export function CycloconverterResultView({
               <span className="rounded-md border border-violet-500/30 bg-violet-500/10 px-2 py-0.5 font-semibold text-violet-700 dark:text-violet-300">
                 α_s: {result.alphaSecMinTracked_deg.toFixed(0)}°~{result.alphaSecMaxTracked_deg.toFixed(0)}°
               </span>
+              <button
+                type="button"
+                onClick={() => openControlDrawer('optimality')}
+                className="inline-flex items-center gap-1 rounded-md border border-emerald-500/40 bg-emerald-500/15 px-2 py-0.5 font-sans text-[10.5px] font-semibold text-emerald-700 transition hover:bg-emerald-500/25 dark:border-emerald-400/40 dark:text-emerald-300"
+              >
+                <Sigma className="h-3 w-3" />
+                <span>寻优原理与谷底验证</span>
+              </button>
             </div>
           }
         >
@@ -1490,6 +1516,29 @@ export function CycloconverterResultView({
       >
         <EChartBox option={loadSweepOption} className="h-[280px] w-full" />
       </CollapsibleSection>
+
+      {/* Slide-over Control & Optimal Efficiency Explanation Drawer (zero layout impact when closed) */}
+      <ControlOptimizationDrawer
+        open={drawerOpen}
+        onClose={() => setDrawerOpen(false)}
+        params={calcParams}
+        thetaDeg={thetaDeg}
+        onChangeThetaDeg={setThetaDeg}
+        isDark={isDark}
+        bounds={trackingBounds}
+        activeControl={
+          hfWaveforms
+            ? {
+                fSw_kHz: hfWaveforms.fSw_kHz,
+                alphaPri_deg: hfWaveforms.alphaPri_deg,
+                alphaSec_deg: hfWaveforms.alphaSec_deg,
+              }
+            : undefined
+        }
+        trackUpdateCycles={result.trackUpdateCycles}
+        trackUpdateCount={result.trackUpdateCount}
+        initialTab={drawerInitialTab}
+      />
     </div>
   );
 }

@@ -12,8 +12,12 @@ export type {
   CycloconverterDabParams,
   EfficiencyOptimizationBounds,
   EfficiencyOptimizationResult,
+  PhaseOptimizationAnalysis,
+  PhasePointBreakdown,
+  SensitivitySweepPoint,
 } from './engine';
 export {
+  analyzePhaseOptimization,
   calculateCycloconverterDab,
   DEFAULT_CYCLOCONVERTER_PARAMS,
   optimizeCycloconverterEfficiency,

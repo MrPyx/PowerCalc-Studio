@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
+  analyzePhaseOptimization,
   calculateCycloconverterDab,
   DEFAULT_CYCLOCONVERTER_PARAMS,
   optimizeCycloconverterEfficiency,
@@ -307,5 +308,23 @@ describe('Cycloconverter-DAB Physics Engine', () => {
     const slice90 = dynFast.slices[89];
     assert.ok(Math.abs(wf90.fSw_kHz - slice90.fSw_kHz) <= 5);
     assert.ok(wf90.fSw_kHz >= bounds.fSwMin_kHz && wf90.fSw_kHz <= bounds.fSwMax_kHz);
+  });
+
+  it('analyzes phase-point control optimization, SPS comparison, and 1D sensitivity sweeps', () => {
+    const analysis = analyzePhaseOptimization(
+      { ...DEFAULT_CYCLOCONVERTER_PARAMS, autoTrackEfficiency: 1 },
+      25,
+    );
+    assert.ok(analysis !== null);
+    assert.equal(analysis.valid, true);
+    assert.equal(analysis.thetaDeg, 25);
+    assert.ok(analysis.fSwSweep.length >= 25);
+    assert.ok(analysis.alphaPriSweep.length >= 25);
+    assert.ok(analysis.alphaSecSweep.length >= 25);
+    assert.ok(analysis.insights.length >= 2);
+    assert.ok(
+      analysis.optimal.totalLoss_W <= analysis.baselineSps.totalLoss_W + 1e-6,
+      `Expected optimal loss (${analysis.optimal.totalLoss_W}) <= SPS baseline (${analysis.baselineSps.totalLoss_W})`,
+    );
   });
 });
