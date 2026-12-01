@@ -42,6 +42,7 @@ export function f(x: number, digits = 3): string {
 const COPPER_ALPHA = 0.00393;
 
 export interface MosfetDetailSet {
+  perDeviceTotal: CalcDetail;
   turnOn: CalcDetail;
   turnOff: CalcDetail;
   cond: CalcDetail;
@@ -225,7 +226,32 @@ export function buildMosfetDetails(
     note: '栅极驱动损耗主要耗散在驱动器输出级与外部栅极电阻上，不计入 MOSFET 结温，但计入系统总损耗与效率。',
   };
 
-  return { turnOn, turnOff, cond, rr, dt, coss, gate };
+  const pOnDev = loss.turnOn_W / totalDevices;
+  const pOffDev = loss.turnOff_W / totalDevices;
+  const pCondDev = loss.conduction_W / totalDevices;
+  const pRrDev = loss.reverseRecovery_W / totalDevices;
+  const pDtDev = loss.deadTime_W / totalDevices;
+  const pCossDev = loss.coss_W / totalDevices;
+  const pGateDev = loss.gateDrive_W / totalDevices;
+
+  const perDeviceTotal: CalcDetail = {
+    formula:
+      'P_dev = P_on,dev + P_off,dev + P_cond,dev + P_rr,dev + P_dt,dev + P_coss,dev + P_gate,dev',
+    steps: [
+      {
+        label: '单管芯片热耗散（计入结温 T_j）',
+        expr: `P_die,dev = ${f(pOnDev)} + ${f(pOffDev)} + ${f(pCondDev)} + ${f(pRrDev)} + ${f(pDtDev)} + ${f(pCossDev)} = ${f(loss.perDeviceDieLoss_W)} W`,
+      },
+      {
+        label: '单管总损耗（含栅极驱动损耗）',
+        expr: `P_dev = ${f(loss.perDeviceDieLoss_W)} W + ${f(pGateDev)} W = ${f(loss.perDeviceTotalLoss_W)} W`,
+      },
+      scaleStep(loss.perDeviceTotalLoss_W, loss.total_W),
+    ],
+    note: '芯片热耗散 P_die,dev 决定 MOSFET 结温温升；栅极驱动损耗 P_gate,dev 主要耗散于驱动器与外部栅极电阻，但计入单管与系统总损耗。',
+  };
+
+  return { perDeviceTotal, turnOn, turnOff, cond, rr, dt, coss, gate };
 }
 
 export interface InductorDetailSet {

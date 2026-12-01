@@ -22,6 +22,8 @@ export interface CycloconverterDabParams extends Record<string, number | string>
   cr_nF: number;          // Series resonant capacitance C_r [nF]
   alphaPri_deg: number;   // Primary bridge inner phase-shift angle α_p [deg] (0 = 50% square wave)
   alphaSec_deg: number;   // Secondary bridge inner phase-shift angle α_s [deg] (0 = 50% square wave)
+  autoTrackEfficiency: number; // 1 = per-phase dynamic optimal efficiency tracking, 0 = manual fixed
+  trackUpdateCycles: number;   // Update control (f_s, α_p, α_s) every n switching cycles when tracking is ON
 
   // MOSFET preset selection metadata (primary & secondary are always configured independently)
   priMosfetPresetId: string; // Selected MOSFET preset id for primary full bridge (or 'custom')
@@ -64,6 +66,8 @@ export const DEFAULT_CYCLOCONVERTER_PARAMS: CycloconverterDabParams = {
   cr_nF: 150,
   alphaPri_deg: 0,
   alphaSec_deg: 0,
+  autoTrackEfficiency: 0,
+  trackUpdateCycles: 10,
 
   // Primary & secondary MOSFETs are configured independently by default
   priMosfetPresetId: 'imza65r027m1h',
@@ -135,6 +139,12 @@ export interface LineCycleSlice {
   priZvs: boolean;        // Primary bridge full ZVS achieved at this theta
   secZvs: boolean;        // Secondary bridge full ZVS achieved at this theta
   anyHardSwitching: boolean;
+  fSw_kHz: number;        // Active switching frequency at this theta [kHz]
+  alphaPri_deg: number;   // Active primary inner phase-shift at this theta [deg]
+  alphaSec_deg: number;   // Active secondary inner phase-shift at this theta [deg]
+  instLoss_W: number;     // Instantaneous total loss at this theta [W]
+  instEfficiency_pct: number; // Instantaneous efficiency at this theta [%]
+  blockIndex: number;     // Control update block index (n switching cycles per block)
 }
 
 export interface CycloconverterStressSummary {
@@ -182,8 +192,18 @@ export interface CycloconverterResult {
   valid: boolean;
   validationError?: string;
   warnings: string[];
-  isInductiveRegion: boolean;   // f_s > f_r
+  isInductiveRegion: boolean;   // f_s > f_r (all slices inductive)
   hasPowerLimitViolation: boolean;
+  isDynamicTracking: boolean;   // True when per-phase dynamic efficiency tracking is active
+  trackUpdateCycles: number;    // Switching cycles n between control updates
+  trackUpdateCount: number;     // Number of control updates across the half line cycle
+  fSwMinTracked_kHz: number;    // Min switching frequency across half line cycle [kHz]
+  fSwMaxTracked_kHz: number;    // Max switching frequency across half line cycle [kHz]
+  fSwAvgTracked_kHz: number;    // Time-weighted average switching frequency [kHz]
+  alphaPriMinTracked_deg: number;
+  alphaPriMaxTracked_deg: number;
+  alphaSecMinTracked_deg: number;
+  alphaSecMaxTracked_deg: number;
   operatingMode: 'inverter' | 'rectifier' | 'idle';
   operatingModeLabel: string;
   fRes_kHz: number;             // Resonant frequency f_r [kHz]
@@ -214,6 +234,9 @@ export interface HighFreqWaveformResult {
   vGrid_V: number;
   iGrid_A: number;
   phiDeg: number;
+  fSw_kHz: number;
+  alphaPri_deg: number;
+  alphaSec_deg: number;
   period_us: number;
   tPriTurnOn_us: number;
   tSecTurnOn_us: number;
@@ -347,6 +370,10 @@ function evaluateSingleSlice(
   params: CycloconverterDabParams,
   thetaDeg: number,
   index: number,
+  fSw_kHz: number,
+  alphaPri_deg: number,
+  alphaSec_deg: number,
+  blockIndex: number,
   omegaS: number,
   lr_H: number,
   cr_F: number,
@@ -362,8 +389,10 @@ function evaluateSingleSlice(
   const pInst_W = vGrid_V * iGrid_A;
 
   const vPriRef_V = params.turnsRatio_n * params.vDc_V;
-  const alphaPriRad = (Math.max(0, Math.min(150, params.alphaPri_deg)) * Math.PI) / 180;
-  const alphaSecRad = (Math.max(0, Math.min(150, params.alphaSec_deg)) * Math.PI) / 180;
+  const clampedAlphaPri = Math.max(0, Math.min(150, alphaPri_deg));
+  const clampedAlphaSec = Math.max(0, Math.min(150, alphaSec_deg));
+  const alphaPriRad = (clampedAlphaPri * Math.PI) / 180;
+  const alphaSecRad = (clampedAlphaSec * Math.PI) / 180;
   const innerGain = Math.max(1e-4, Math.cos(alphaPriRad / 2) * Math.cos(alphaSecRad / 2));
 
   // Fundamental phase-shift law with inner phase-shift (EPS/DPS/TPS):
@@ -484,6 +513,12 @@ function evaluateSingleSlice(
     priZvs,
     secZvs,
     anyHardSwitching: !priZvs || !secZvs,
+    fSw_kHz,
+    alphaPri_deg: clampedAlphaPri,
+    alphaSec_deg: clampedAlphaSec,
+    instLoss_W: 0,
+    instEfficiency_pct: 0,
+    blockIndex,
   };
 
   return { slice, harmonics };
@@ -513,6 +548,8 @@ function normalizeParams(
     cr_nF: num('cr_nF'),
     alphaPri_deg: Math.max(0, Math.min(150, num('alphaPri_deg'))),
     alphaSec_deg: Math.max(0, Math.min(150, num('alphaSec_deg'))),
+    autoTrackEfficiency: num('autoTrackEfficiency') ? 1 : 0,
+    trackUpdateCycles: Math.max(1, Math.min(500, Math.round(num('trackUpdateCycles')))),
     priMosfetPresetId: str('priMosfetPresetId'),
     secMosfetPresetId: str('secMosfetPresetId'),
     vdsMaxPri_V: num('vdsMaxPri_V'),
@@ -536,11 +573,294 @@ function normalizeParams(
   };
 }
 
+interface TrackingBlock {
+  blockIndex: number;
+  startTime_s: number;
+  endTime_s: number;
+  startDeg: number;
+  endDeg: number;
+  fSw_kHz: number;
+  alphaPri_deg: number;
+  alphaSec_deg: number;
+}
+
+interface DynamicTrackingSchedule {
+  blocks: TrackingBlock[];
+  lookupAtTheta: (thetaDeg: number) => TrackingBlock;
+}
+
+function resolveOptimizationBounds(
+  fRes_kHz: number,
+  bounds: EfficiencyOptimizationBounds = {},
+): {
+  fLo: number;
+  fHi: number;
+  aPriLo: number;
+  aPriHi: number;
+  aSecLo: number;
+  aSecHi: number;
+} {
+  const rawFMin = Math.max(1, bounds.fSwMin_kHz ?? 20);
+  const rawFMax = Math.max(rawFMin, bounds.fSwMax_kHz ?? 250);
+  const minInductiveSafe = fRes_kHz * 1.05;
+  const minInductiveTight = fRes_kHz * 1.01;
+  let fLo = rawFMin;
+  if (rawFMax >= minInductiveSafe) {
+    fLo = Math.max(rawFMin, minInductiveSafe);
+  } else if (rawFMax >= minInductiveTight) {
+    fLo = Math.max(rawFMin, minInductiveTight);
+  }
+  const fHi = Math.max(fLo, rawFMax);
+
+  const aPriLo = Math.max(0, Math.min(150, bounds.alphaPriMin_deg ?? 0));
+  const aPriHi = Math.max(aPriLo, Math.min(150, bounds.alphaPriMax_deg ?? 150));
+  const aSecLo = Math.max(0, Math.min(150, bounds.alphaSecMin_deg ?? 0));
+  const aSecHi = Math.max(aSecLo, Math.min(150, bounds.alphaSecMax_deg ?? 150));
+
+  return { fLo, fHi, aPriLo, aPriHi, aSecLo, aSecHi };
+}
+
+function optimizeSinglePhasePoint(
+  params: CycloconverterDabParams,
+  sinTheta: number,
+  sinThetaMaxInBlock: number,
+  fRes_kHz: number,
+  resolved: ReturnType<typeof resolveOptimizationBounds>,
+): { fSw_kHz: number; alphaPri_deg: number; alphaSec_deg: number } {
+  const { fLo, fHi, aPriLo, aPriHi, aSecLo, aSecHi } = resolved;
+  const clampF = (v: number) => Math.min(fHi, Math.max(fLo, v));
+  const clampAPri = (v: number) => Math.min(aPriHi, Math.max(aPriLo, v));
+  const clampASec = (v: number) => Math.min(aSecHi, Math.max(aSecLo, v));
+  const snapF = (v: number) => clampF(Math.round(v * 2) / 2);
+  const snapA = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, Math.round(v)));
+
+  const singleSin = [sinTheta];
+  const isIdle = Math.abs(params.pRated_W) < 1e-3 || sinTheta < 1e-4;
+  const evalAtPhase = (f: number, ap: number, as: number): FastEvalMetrics => {
+    const m = evaluateLossFast(params, f, ap, as, fRes_kHz, singleSin);
+    // Ensure the held (f_s, alpha_p, alpha_s) does not clip at the peak sin(theta) of the n-cycle block
+    if (!m.hasPowerLimitViolation && sinThetaMaxInBlock > sinTheta + 1e-6) {
+      const fSw_Hz = f * 1e3;
+      const omegaS = 2 * Math.PI * fSw_Hz;
+      const lr_H = params.lr_uH * 1e-6;
+      const cr_F = params.cr_nF * 1e-9;
+      const xr_Ohm = omegaS * lr_H - 1 / (omegaS * cr_F);
+      const vGridPeak_V = Math.SQRT2 * params.vGridRms_V;
+      const iGridPeak_A = (2 * params.pRated_W) / vGridPeak_V;
+      const vPriRef_V = params.turnsRatio_n * params.vDc_V;
+      const innerGain = Math.max(
+        1e-4,
+        Math.cos(((ap * Math.PI) / 180) / 2) * Math.cos(((as * Math.PI) / 180) / 2),
+      );
+      const sinPhiMax =
+        vPriRef_V > 0
+          ? Math.abs(((Math.PI * Math.PI * xr_Ohm * iGridPeak_A) / (8 * vPriRef_V * innerGain)) * sinThetaMaxInBlock)
+          : 0;
+      if (sinPhiMax > 1.0) {
+        return { ...m, hasPowerLimitViolation: true };
+      }
+    }
+    return m;
+  };
+
+  // Coarse 3D grid search for this single grid phase state
+  const fCount = 12;
+  const fSamples: number[] = [];
+  for (let i = 0; i < fCount; i++) {
+    const t = fCount > 1 ? i / (fCount - 1) : 0;
+    fSamples.push(fLo + (fHi - fLo) * (0.45 * t + 0.55 * t * t));
+  }
+  const makeGrid = (lo: number, hi: number, count: number): number[] => {
+    if (hi - lo < 1e-6) return [lo];
+    const arr: number[] = [];
+    for (let i = 0; i < count; i++) arr.push(lo + ((hi - lo) * i) / (count - 1));
+    return arr;
+  };
+  const aPriSamples = makeGrid(aPriLo, aPriHi, 7);
+  const aSecSamples = makeGrid(aSecLo, aSecHi, 5);
+
+  const topSeeds: FastEvalMetrics[] = [];
+  const pushSeed = (m: FastEvalMetrics) => {
+    if (topSeeds.length < 2) {
+      topSeeds.push(m);
+      topSeeds.sort((a, b) => (isBetterEfficiencyCandidate(a, b, isIdle) ? -1 : 1));
+      return;
+    }
+    if (!isBetterEfficiencyCandidate(m, topSeeds[topSeeds.length - 1], isIdle)) return;
+    const nearIdx = topSeeds.findIndex(
+      (s) =>
+        Math.abs(s.fSw_kHz - m.fSw_kHz) < 8 &&
+        Math.abs(s.alphaPri_deg - m.alphaPri_deg) < 18 &&
+        Math.abs(s.alphaSec_deg - m.alphaSec_deg) < 18,
+    );
+    if (nearIdx >= 0) {
+      if (isBetterEfficiencyCandidate(m, topSeeds[nearIdx], isIdle)) {
+        topSeeds[nearIdx] = m;
+        topSeeds.sort((a, b) => (isBetterEfficiencyCandidate(a, b, isIdle) ? -1 : 1));
+      }
+      return;
+    }
+    topSeeds[topSeeds.length - 1] = m;
+    topSeeds.sort((a, b) => (isBetterEfficiencyCandidate(a, b, isIdle) ? -1 : 1));
+  };
+
+  for (const f of fSamples) {
+    for (const ap of aPriSamples) {
+      for (const as of aSecSamples) {
+        pushSeed(evalAtPhase(f, ap, as));
+      }
+    }
+  }
+
+  // Coordinate pattern refinement
+  const steps: Array<[number, number, number]> = [
+    [8, 12, 12],
+    [3, 5, 5],
+    [1, 2, 2],
+    [0.5, 1, 1],
+  ];
+  let best: FastEvalMetrics | null = null;
+  for (const seed of topSeeds) {
+    let cur = seed;
+    for (const [df, dap, das] of steps) {
+      let improved = true;
+      let iter = 0;
+      while (improved && iter < 6) {
+        improved = false;
+        iter++;
+        const neighbors: Array<[number, number, number]> = [
+          [clampF(cur.fSw_kHz + df), cur.alphaPri_deg, cur.alphaSec_deg],
+          [clampF(cur.fSw_kHz - df), cur.alphaPri_deg, cur.alphaSec_deg],
+          [cur.fSw_kHz, clampAPri(cur.alphaPri_deg + dap), cur.alphaSec_deg],
+          [cur.fSw_kHz, clampAPri(cur.alphaPri_deg - dap), cur.alphaSec_deg],
+          [cur.fSw_kHz, cur.alphaPri_deg, clampASec(cur.alphaSec_deg + das)],
+          [cur.fSw_kHz, cur.alphaPri_deg, clampASec(cur.alphaSec_deg - das)],
+          [clampF(cur.fSw_kHz + df), clampAPri(cur.alphaPri_deg - dap), cur.alphaSec_deg],
+          [clampF(cur.fSw_kHz - df), clampAPri(cur.alphaPri_deg + dap), cur.alphaSec_deg],
+        ];
+        for (const [nf, nap, nas] of neighbors) {
+          if (
+            Math.abs(nf - cur.fSw_kHz) < 1e-6 &&
+            Math.abs(nap - cur.alphaPri_deg) < 1e-6 &&
+            Math.abs(nas - cur.alphaSec_deg) < 1e-6
+          ) {
+            continue;
+          }
+          const cand = evalAtPhase(nf, nap, nas);
+          if (isBetterEfficiencyCandidate(cand, cur, isIdle)) {
+            cur = cand;
+            improved = true;
+          }
+        }
+      }
+    }
+    if (!best || isBetterEfficiencyCandidate(cur, best, isIdle)) {
+      best = cur;
+    }
+  }
+
+  return {
+    fSw_kHz: snapF(best ? best.fSw_kHz : fLo),
+    alphaPri_deg: snapA(best ? best.alphaPri_deg : aPriLo, aPriLo, aPriHi),
+    alphaSec_deg: snapA(best ? best.alphaSec_deg : aSecLo, aSecLo, aSecHi),
+  };
+}
+
+function buildDynamicTrackingSchedule(
+  params: CycloconverterDabParams,
+  bounds: EfficiencyOptimizationBounds | undefined,
+  fRes_kHz: number,
+): DynamicTrackingSchedule {
+  const resolved = resolveOptimizationBounds(fRes_kHz, bounds);
+  const fGrid_Hz = Math.max(10, params.fGrid_Hz || 50);
+  const tHalf_s = 1 / (2 * fGrid_Hz);
+  const nCycles = Math.max(1, Math.min(500, Math.round(params.trackUpdateCycles || 10)));
+
+  // Memoize optimal control law across 45 quarter-cycle phase bins (0..90 deg, symmetric with 90..180 deg)
+  const QUARTER_BINS = 45;
+  const binCache = new Map<number, { fSw_kHz: number; alphaPri_deg: number; alphaSec_deg: number }>();
+  const worstBlockSpanDeg = Math.min(
+    45,
+    (nCycles / (Math.max(1, resolved.fLo) * 1e3 * tHalf_s)) * 180,
+  );
+  const getOptimalForTheta = (thetaDeg: number) => {
+    const clamped = Math.max(0.5, Math.min(179.5, thetaDeg));
+    const symDeg = clamped <= 90 ? clamped : 180 - clamped;
+    const bin = Math.min(QUARTER_BINS - 1, Math.max(0, Math.floor((symDeg / 90) * QUARTER_BINS)));
+    let cached = binCache.get(bin);
+    if (!cached) {
+      const binCenterDeg = Math.max(0.5, ((bin + 0.5) / QUARTER_BINS) * 90);
+      const binMaxDeg = Math.min(90, ((bin + 1) / QUARTER_BINS) * 90 + worstBlockSpanDeg);
+      const sinTheta = Math.sin((binCenterDeg * Math.PI) / 180);
+      const sinThetaMax = Math.sin((binMaxDeg * Math.PI) / 180);
+      cached = optimizeSinglePhasePoint(params, sinTheta, sinThetaMax, fRes_kHz, resolved);
+      binCache.set(bin, cached);
+    }
+    return cached;
+  };
+
+  const blocks: TrackingBlock[] = [];
+  let t = 0;
+  let blockIndex = 0;
+  const MAX_BLOCKS = 6000;
+
+  while (t < tHalf_s - 1e-12 && blockIndex < MAX_BLOCKS) {
+    const startDeg = (t / tHalf_s) * 180;
+    const opt = getOptimalForTheta(startDeg);
+    const dt_s = nCycles / (Math.max(1, opt.fSw_kHz) * 1e3);
+    const endTime_s = Math.min(tHalf_s, t + dt_s);
+    const endDeg = (endTime_s / tHalf_s) * 180;
+    blocks.push({
+      blockIndex,
+      startTime_s: t,
+      endTime_s,
+      startDeg,
+      endDeg,
+      fSw_kHz: opt.fSw_kHz,
+      alphaPri_deg: opt.alphaPri_deg,
+      alphaSec_deg: opt.alphaSec_deg,
+    });
+    t = endTime_s;
+    blockIndex++;
+  }
+
+  if (blocks.length === 0) {
+    const fallback = getOptimalForTheta(90);
+    blocks.push({
+      blockIndex: 0,
+      startTime_s: 0,
+      endTime_s: tHalf_s,
+      startDeg: 0,
+      endDeg: 180,
+      ...fallback,
+    });
+  }
+
+  const lookupAtTheta = (thetaDeg: number): TrackingBlock => {
+    const clamped = Math.max(0, Math.min(180, thetaDeg));
+    // Binary search by endDeg
+    let lo = 0;
+    let hi = blocks.length - 1;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (blocks[mid].endDeg < clamped) {
+        lo = mid + 1;
+      } else {
+        hi = mid;
+      }
+    }
+    return blocks[lo];
+  };
+
+  return { blocks, lookupAtTheta };
+}
+
 /**
  * Main pure calculation entry point for Cycloconverter-DAB.
  */
 export function calculateCycloconverterDab(
   rawParams: Partial<CycloconverterDabParams>,
+  bounds?: EfficiencyOptimizationBounds,
 ): CycloconverterResult {
   const params = normalizeParams(rawParams);
 
@@ -554,40 +874,36 @@ export function calculateCycloconverterDab(
     return createInvalidResult('开关频率 f_s、变压器变比 n、谐振电感 L_r 与谐振电容 C_r 必须大于 0。');
   }
 
-  const fSw_Hz = params.fSw_kHz * 1e3;
-  const omegaS = 2 * Math.PI * fSw_Hz;
   const lr_H = params.lr_uH * 1e-6;
   const cr_F = params.cr_nF * 1e-9;
   const rTank_Ohm = Math.max(0, params.tankEsr_mOhm * 1e-3);
 
   const fRes_Hz = 1 / (2 * Math.PI * Math.sqrt(lr_H * cr_F));
   const fRes_kHz = fRes_Hz / 1e3;
-  const freqRatio = params.fSw_kHz / fRes_kHz;
-  const xr_Ohm = omegaS * lr_H - 1 / (omegaS * cr_F);
   const zChar_Ohm = Math.sqrt(lr_H / cr_F);
-  const isInductiveRegion = params.fSw_kHz > fRes_kHz;
 
-  if (!isInductiveRegion) {
-    warnings.push(
-      `非感性区告警：开关频率 f_s (${params.fSw_kHz.toFixed(1)} kHz) ≤ 谐振频率 f_r (${fRes_kHz.toFixed(1)} kHz)，谐振腔呈容性/阻性，将导致 ZVS 失效与严重换流冲击！请提高 f_s 或增大 L_r / C_r。`,
-    );
-  } else if (freqRatio < 1.05) {
-    warnings.push(
-      `近谐振点提示：f_s / f_r = ${freqRatio.toFixed(3)} 过于接近 1.0，谐振电流对参数公差高度敏感。`,
-    );
-  }
+  const isDynamicTracking = Boolean(params.autoTrackEfficiency);
+  const trackingSchedule = isDynamicTracking
+    ? buildDynamicTrackingSchedule(params, bounds, fRes_kHz)
+    : null;
 
   const vGridPeak_V = Math.SQRT2 * params.vGridRms_V;
   const iGridPeak_A = (2 * params.pRated_W) / vGridPeak_V; // Signed (+ inverter, - rectifier)
   const iGridRms_A = Math.abs(params.pRated_W) / params.vGridRms_V;
 
-  // Max power capability at |sin(phi)| = 1 (accounting for inner phase-shift gain cos(alpha_p/2)*cos(alpha_s/2))
-  const alphaPriRad = (params.alphaPri_deg * Math.PI) / 180;
-  const alphaSecRad = (params.alphaSec_deg * Math.PI) / 180;
-  const innerGain = Math.max(1e-4, Math.cos(alphaPriRad / 2) * Math.cos(alphaSecRad / 2));
-  const absXr = Math.max(Math.abs(xr_Ohm), 1e-6);
+  // Nominal/peak-phase frequency & reactance for summary reporting
+  const refBlock = trackingSchedule ? trackingSchedule.lookupAtTheta(90) : null;
+  const refFSw_kHz = refBlock ? refBlock.fSw_kHz : params.fSw_kHz;
+  const refAlphaPri_deg = refBlock ? refBlock.alphaPri_deg : params.alphaPri_deg;
+  const refAlphaSec_deg = refBlock ? refBlock.alphaSec_deg : params.alphaSec_deg;
+  const refOmegaS = 2 * Math.PI * refFSw_kHz * 1e3;
+  const refXr_Ohm = refOmegaS * lr_H - 1 / (refOmegaS * cr_F);
+  const refAlphaPriRad = (refAlphaPri_deg * Math.PI) / 180;
+  const refAlphaSecRad = (refAlphaSec_deg * Math.PI) / 180;
+  const refInnerGain = Math.max(1e-4, Math.cos(refAlphaPriRad / 2) * Math.cos(refAlphaSecRad / 2));
+  const absRefXr = Math.max(Math.abs(refXr_Ohm), 1e-6);
   const maxIGridPeak_A =
-    (8 * params.turnsRatio_n * params.vDc_V * innerGain) / (Math.PI * Math.PI * absXr);
+    (8 * params.turnsRatio_n * params.vDc_V * refInnerGain) / (Math.PI * Math.PI * absRefXr);
   const maxPowerCapability_W = 0.5 * vGridPeak_V * maxIGridPeak_A;
 
   const slices: LineCycleSlice[] = [];
@@ -602,6 +918,15 @@ export function calculateCycloconverterDab(
   let secZvsCount = 0;
   let fullZvsCount = 0;
 
+  let fSwMinTracked_kHz = Infinity;
+  let fSwMaxTracked_kHz = -Infinity;
+  let sumFSwTracked_kHz = 0;
+  let alphaPriMinTracked_deg = Infinity;
+  let alphaPriMaxTracked_deg = -Infinity;
+  let alphaSecMinTracked_deg = Infinity;
+  let alphaSecMaxTracked_deg = -Infinity;
+  let allSlicesInductive = true;
+
   // Loss accumulators across N slices (accounting for parallel MOSFET counts)
   const nParPri = Math.max(1, Math.round(params.nParallelPri));
   const nParSec = Math.max(1, Math.round(params.nParallelSec));
@@ -613,30 +938,74 @@ export function calculateCycloconverterDab(
   const tSwSec_s = Math.max(0, params.tSwSec_ns * 1e-9);
   const tDead_s = Math.max(0, params.tDead_ns * 1e-9);
   const vfSec_V = Math.max(0, params.vfSec_V);
+  const magCore_W = Math.max(0, params.magCoreLoss_W);
+  const priGatePerHz =
+    4 * nParPri * Math.max(0, params.qgPri_nC * 1e-9) * Math.max(0, params.vgsPri_V);
+  const secGatePerHz =
+    8 * nParSec * Math.max(0, params.qgSec_nC * 1e-9) * Math.max(0, params.vgsSec_V);
 
   let sumPriTurnOffLoss_W = 0;
   let sumPriHardOnLoss_W = 0;
+  let sumPriGateLoss_W = 0;
   let sumSecDtLoss_W = 0;
   let sumSecTurnOffLoss_W = 0;
   let sumSecHardOnLoss_W = 0;
+  let sumSecGateLoss_W = 0;
+
+  let blockPtr = 0;
+  const blocks = trackingSchedule?.blocks;
 
   for (let i = 0; i < LINE_CYCLE_SLICES; i++) {
     const thetaDeg = ((i + 0.5) * 180) / LINE_CYCLE_SLICES;
+
+    let sliceFSw_kHz = params.fSw_kHz;
+    let sliceAlphaPri_deg = params.alphaPri_deg;
+    let sliceAlphaSec_deg = params.alphaSec_deg;
+    let sliceBlockIndex = 0;
+
+    if (blocks && blocks.length > 0) {
+      while (blockPtr < blocks.length - 1 && blocks[blockPtr].endDeg < thetaDeg) {
+        blockPtr++;
+      }
+      const blk = blocks[blockPtr];
+      sliceFSw_kHz = blk.fSw_kHz;
+      sliceAlphaPri_deg = blk.alphaPri_deg;
+      sliceAlphaSec_deg = blk.alphaSec_deg;
+      sliceBlockIndex = blk.blockIndex;
+    }
+
+    if (sliceFSw_kHz <= fRes_kHz) allSlicesInductive = false;
+    if (sliceFSw_kHz < fSwMinTracked_kHz) fSwMinTracked_kHz = sliceFSw_kHz;
+    if (sliceFSw_kHz > fSwMaxTracked_kHz) fSwMaxTracked_kHz = sliceFSw_kHz;
+    sumFSwTracked_kHz += sliceFSw_kHz;
+    if (sliceAlphaPri_deg < alphaPriMinTracked_deg) alphaPriMinTracked_deg = sliceAlphaPri_deg;
+    if (sliceAlphaPri_deg > alphaPriMaxTracked_deg) alphaPriMaxTracked_deg = sliceAlphaPri_deg;
+    if (sliceAlphaSec_deg < alphaSecMinTracked_deg) alphaSecMinTracked_deg = sliceAlphaSec_deg;
+    if (sliceAlphaSec_deg > alphaSecMaxTracked_deg) alphaSecMaxTracked_deg = sliceAlphaSec_deg;
+
+    const sliceFSw_Hz = sliceFSw_kHz * 1e3;
+    const sliceOmegaS = 2 * Math.PI * sliceFSw_Hz;
+    const sliceXr_Ohm = sliceOmegaS * lr_H - 1 / (sliceOmegaS * cr_F);
+
     const { slice } = evaluateSingleSlice(
       params,
       thetaDeg,
       i,
-      omegaS,
+      sliceFSw_kHz,
+      sliceAlphaPri_deg,
+      sliceAlphaSec_deg,
+      sliceBlockIndex,
+      sliceOmegaS,
       lr_H,
       cr_F,
       rTank_Ohm,
-      xr_Ohm,
+      sliceXr_Ohm,
       vGridPeak_V,
       iGridPeak_A,
     );
 
-    slices.push(slice);
-    sumILrRmsSq += slice.iLrRms_A * slice.iLrRms_A;
+    const iLrSq = slice.iLrRms_A * slice.iLrRms_A;
+    sumILrRmsSq += iLrSq;
     if (slice.iLrPeak_A > maxILrPeak) maxILrPeak = slice.iLrPeak_A;
     if (slice.vCrPeak_V > maxVCrPeak) maxVCrPeak = slice.vCrPeak_V;
     if (Math.abs(slice.phiDeg) > maxPhiDeg) maxPhiDeg = Math.abs(slice.phiDeg);
@@ -648,48 +1017,90 @@ export function calculateCycloconverterDab(
     if (slice.secZvs) secZvsCount++;
     if (slice.priZvs && slice.secZvs) fullZvsCount++;
 
-    // Primary switching loss at this slice (leading leg: 2 switch positions, lagging leg: 2 switch positions)
+    // Primary switching & gate loss at this slice
     const absIPriLead = Math.abs(slice.iPriLeadTurnOn_A);
     const absIPriLag = Math.abs(slice.iPriLagTurnOn_A);
     const pPriTurnOff =
-      2 * (1 / 6) * params.vDc_V * (absIPriLead + absIPriLag) * tSwPri_s * fSw_Hz;
+      2 * (1 / 6) * params.vDc_V * (absIPriLead + absIPriLag) * tSwPri_s * sliceFSw_Hz;
     const pPriHardOnLead = slice.priLeadZvs
       ? 0
       : 2 *
         (0.5 * params.vDc_V * absIPriLead * tSwPri_s +
           0.5 * cossPri_F * params.vDc_V * params.vDc_V) *
-        fSw_Hz;
+        sliceFSw_Hz;
     const pPriHardOnLag = slice.priLagZvs
       ? 0
       : 2 *
         (0.5 * params.vDc_V * absIPriLag * tSwPri_s +
           0.5 * cossPri_F * params.vDc_V * params.vDc_V) *
-        fSw_Hz;
+        sliceFSw_Hz;
+    const pPriGate = priGatePerHz * sliceFSw_Hz;
     sumPriTurnOffLoss_W += pPriTurnOff;
     sumPriHardOnLoss_W += pPriHardOnLead + pPriHardOnLag;
+    sumPriGateLoss_W += pPriGate;
 
-    // Secondary dead-time / commutation body-diode loss & switching loss (leading leg + lagging leg)
+    // Secondary dead-time / commutation body-diode loss, switching loss & gate loss
     const absISecLead = Math.abs(slice.iSecLeadTurnOn_A);
     const absISecLag = Math.abs(slice.iSecLagTurnOn_A);
-    // 2 commutation events per leg * 2 legs * V_f * |i| * t_d * f_s
-    const pSecDt = 2 * vfSec_V * (absISecLead + absISecLag) * tDead_s * fSw_Hz;
+    const pSecDt = 2 * vfSec_V * (absISecLead + absISecLag) * tDead_s * sliceFSw_Hz;
     const pSecTurnOff =
-      2 * (1 / 6) * slice.vGrid_V * (absISecLead + absISecLag) * tSwSec_s * fSw_Hz;
+      2 * (1 / 6) * slice.vGrid_V * (absISecLead + absISecLag) * tSwSec_s * sliceFSw_Hz;
     const pSecHardOnLead = slice.secLeadZvs
       ? 0
       : 2 *
         (0.5 * slice.vGrid_V * absISecLead * tSwSec_s +
           0.5 * cossSec_F * slice.vGrid_V * slice.vGrid_V) *
-        fSw_Hz;
+        sliceFSw_Hz;
     const pSecHardOnLag = slice.secLagZvs
       ? 0
       : 2 *
         (0.5 * slice.vGrid_V * absISecLag * tSwSec_s +
           0.5 * cossSec_F * slice.vGrid_V * slice.vGrid_V) *
-        fSw_Hz;
+        sliceFSw_Hz;
+    const pSecGate = secGatePerHz * sliceFSw_Hz;
     sumSecDtLoss_W += pSecDt;
     sumSecTurnOffLoss_W += pSecTurnOff;
     sumSecHardOnLoss_W += pSecHardOnLead + pSecHardOnLag;
+    sumSecGateLoss_W += pSecGate;
+
+    // Instantaneous total loss & efficiency at this grid phase slice
+    const instPriCond = 2 * (params.turnsRatio_n * params.turnsRatio_n * iLrSq) * rdsPri_Ohm;
+    const instSecCond = 4 * iLrSq * rdsSec_Ohm;
+    const instTankEsr = iLrSq * rTank_Ohm;
+    const instLoss_W =
+      instPriCond +
+      pPriTurnOff +
+      pPriHardOnLead +
+      pPriHardOnLag +
+      pPriGate +
+      instSecCond +
+      pSecDt +
+      pSecTurnOff +
+      pSecHardOnLead +
+      pSecHardOnLag +
+      pSecGate +
+      instTankEsr +
+      magCore_W;
+    const absInstP = Math.abs(slice.pActual_W);
+    slice.instLoss_W = instLoss_W;
+    slice.instEfficiency_pct =
+      absInstP > 1e-3 ? (absInstP / (absInstP + instLoss_W)) * 100 : 0;
+
+    slices.push(slice);
+  }
+
+  const fSwAvgTracked_kHz = sumFSwTracked_kHz / LINE_CYCLE_SLICES;
+  const freqRatio = (isDynamicTracking ? fSwAvgTracked_kHz : params.fSw_kHz) / fRes_kHz;
+  const isInductiveRegion = allSlicesInductive;
+
+  if (!isInductiveRegion) {
+    warnings.push(
+      `非感性区告警：存在开关频率 f_s (${fSwMinTracked_kHz.toFixed(1)} kHz) ≤ 谐振频率 f_r (${fRes_kHz.toFixed(1)} kHz)，谐振腔呈容性/阻性，将导致 ZVS 失效与严重换流冲击！请提高 f_s 或增大 L_r / C_r。`,
+    );
+  } else if (fSwMinTracked_kHz / fRes_kHz < 1.05) {
+    warnings.push(
+      `近谐振点提示：f_s / f_r = ${(fSwMinTracked_kHz / fRes_kHz).toFixed(3)} 过于接近 1.0，谐振电流对参数公差高度敏感。`,
+    );
   }
 
   const iLrRmsTotal_A = Math.sqrt(sumILrRmsSq / LINE_CYCLE_SLICES);
@@ -740,24 +1151,18 @@ export function calculateCycloconverterDab(
     );
   }
 
-  // Gate drive losses (4 * nParPri primary FETs + 8 * nParSec secondary FETs)
-  const priGate_W =
-    4 * nParPri * Math.max(0, params.qgPri_nC * 1e-9) * Math.max(0, params.vgsPri_V) * fSw_Hz;
-  const secGate_W =
-    8 * nParSec * Math.max(0, params.qgSec_nC * 1e-9) * Math.max(0, params.vgsSec_V) * fSw_Hz;
+  // Time-averaged gate drive losses across the half line cycle
+  const priGate_W = sumPriGateLoss_W / LINE_CYCLE_SLICES;
+  const secGate_W = sumSecGateLoss_W / LINE_CYCLE_SLICES;
   const gateDriveTotal_W = priGate_W + secGate_W;
 
-  // Conduction losses:
-  // Primary: 4 switch positions, 2 in series at any instant -> 2 * I_p,rms^2 * R_ds(on),p / N_par,p
+  // Conduction losses (time-averaged across the half line cycle)
   const priConduction_W = 2 * iPriRmsTotal_A * iPriRmsTotal_A * rdsPri_Ohm;
   const priTurnOff_W = sumPriTurnOffLoss_W / LINE_CYCLE_SLICES;
   const priHardOn_W = sumPriHardOnLoss_W / LINE_CYCLE_SLICES;
   const priSwitching_W = priTurnOff_W + priHardOn_W;
   const priTotal_W = priConduction_W + priSwitching_W + priGate_W;
 
-  // Secondary back-to-back bidirectional full bridge (8 switch positions):
-  // Each arm has 2 common-source FETs in series (2 * R_ds(on),s / N_par,s);
-  // 2 arms conduct in series at any instant -> 4 * I_Lr,rms^2 * R_ds(on),s / N_par,s
   const secConduction_W = 2 * iLrRmsTotal_A * iLrRmsTotal_A * (2 * rdsSec_Ohm);
   const secDeadTime_W = sumSecDtLoss_W / LINE_CYCLE_SLICES;
   const secTurnOff_W = sumSecTurnOffLoss_W / LINE_CYCLE_SLICES;
@@ -767,9 +1172,9 @@ export function calculateCycloconverterDab(
 
   // Tank & magnetics losses
   const tankEsr_W = iLrRmsTotal_A * iLrRmsTotal_A * rTank_Ohm;
-  const magCore_W = Math.max(0, params.magCoreLoss_W);
   const magTankTotal_W = tankEsr_W + magCore_W;
 
+  // Power/energy-weighted overall efficiency across the full half line cycle
   const totalLoss_W = priTotal_W + secTotal_W + magTankTotal_W;
   const absPActual = Math.abs(pAvgDelivered_W);
   const efficiency_pct = absPActual > 1e-3 ? (absPActual / (absPActual + totalLoss_W)) * 100 : 0;
@@ -811,11 +1216,21 @@ export function calculateCycloconverterDab(
     warnings,
     isInductiveRegion,
     hasPowerLimitViolation,
+    isDynamicTracking,
+    trackUpdateCycles: params.trackUpdateCycles,
+    trackUpdateCount: blocks ? blocks.length : 1,
+    fSwMinTracked_kHz,
+    fSwMaxTracked_kHz,
+    fSwAvgTracked_kHz,
+    alphaPriMinTracked_deg,
+    alphaPriMaxTracked_deg,
+    alphaSecMinTracked_deg,
+    alphaSecMaxTracked_deg,
     operatingMode,
     operatingModeLabel,
     fRes_kHz,
     freqRatio,
-    xr_Ohm,
+    xr_Ohm: refXr_Ohm,
     zChar_Ohm,
     pAvgDelivered_W,
     priZvsCoverage_pct,
@@ -876,16 +1291,33 @@ export function synthesizeHighFreqWaveforms(
   rawParams: Partial<CycloconverterDabParams>,
   thetaDeg: number,
   samplesPerCycle = 120,
+  bounds?: EfficiencyOptimizationBounds,
 ): HighFreqWaveformResult {
   const params = normalizeParams(rawParams);
   const clampedTheta = Math.max(0.5, Math.min(179.5, thetaDeg));
 
-  const fSw_Hz = Math.max(1e-3, params.fSw_kHz) * 1e3;
-  const period_us = 1e6 / fSw_Hz;
-  const omegaS = 2 * Math.PI * fSw_Hz;
   const lr_H = Math.max(1e-9, params.lr_uH * 1e-6);
   const cr_F = Math.max(1e-12, params.cr_nF * 1e-9);
   const rTank_Ohm = Math.max(0, params.tankEsr_mOhm * 1e-3);
+  const fRes_kHz = 1 / (2 * Math.PI * Math.sqrt(lr_H * cr_F)) / 1e3;
+
+  let activeFSw_kHz = params.fSw_kHz;
+  let activeAlphaPri_deg = params.alphaPri_deg;
+  let activeAlphaSec_deg = params.alphaSec_deg;
+  let activeBlockIndex = 0;
+
+  if (params.autoTrackEfficiency) {
+    const schedule = buildDynamicTrackingSchedule(params, bounds, fRes_kHz);
+    const blk = schedule.lookupAtTheta(clampedTheta);
+    activeFSw_kHz = blk.fSw_kHz;
+    activeAlphaPri_deg = blk.alphaPri_deg;
+    activeAlphaSec_deg = blk.alphaSec_deg;
+    activeBlockIndex = blk.blockIndex;
+  }
+
+  const fSw_Hz = Math.max(1e-3, activeFSw_kHz) * 1e3;
+  const period_us = 1e6 / fSw_Hz;
+  const omegaS = 2 * Math.PI * fSw_Hz;
   const xr_Ohm = omegaS * lr_H - 1 / (omegaS * cr_F);
 
   const vGridPeak_V = Math.SQRT2 * params.vGridRms_V;
@@ -896,6 +1328,10 @@ export function synthesizeHighFreqWaveforms(
     params,
     clampedTheta,
     0,
+    activeFSw_kHz,
+    activeAlphaPri_deg,
+    activeAlphaSec_deg,
+    activeBlockIndex,
     omegaS,
     lr_H,
     cr_F,
@@ -913,8 +1349,8 @@ export function synthesizeHighFreqWaveforms(
   const iLr_A: number[] = [];
   const vCr_V: number[] = [];
 
-  const alphaPriHalf = ((params.alphaPri_deg * Math.PI) / 180) / 2;
-  const alphaSecHalf = ((params.alphaSec_deg * Math.PI) / 180) / 2;
+  const alphaPriHalf = ((activeAlphaPri_deg * Math.PI) / 180) / 2;
+  const alphaSecHalf = ((activeAlphaSec_deg * Math.PI) / 180) / 2;
 
   for (let i = 0; i <= totalSamples; i++) {
     const frac = i / samplesPerCycle; // 0 .. 2
@@ -966,6 +1402,9 @@ export function synthesizeHighFreqWaveforms(
     vGrid_V: slice.vGrid_V,
     iGrid_A: slice.iGrid_A,
     phiDeg: slice.phiDeg,
+    fSw_kHz: activeFSw_kHz,
+    alphaPri_deg: activeAlphaPri_deg,
+    alphaSec_deg: activeAlphaSec_deg,
     period_us,
     tPriTurnOn_us,
     tSecTurnOn_us,
@@ -993,6 +1432,7 @@ export function synthesizeHighFreqWaveforms(
 export function sweepLoadPower(
   rawParams: Partial<CycloconverterDabParams>,
   points = 19,
+  bounds?: EfficiencyOptimizationBounds,
 ): LoadSweepPoint[] {
   const base = normalizeParams(rawParams);
   const absRated = Math.abs(base.pRated_W);
@@ -1005,7 +1445,7 @@ export function sweepLoadPower(
   for (let i = 0; i < count; i++) {
     const loadPct = 10 + (90 * i) / (count - 1);
     const pTest = sign * absRated * (loadPct / 100);
-    const res = calculateCycloconverterDab({ ...base, pRated_W: pTest });
+    const res = calculateCycloconverterDab({ ...base, pRated_W: pTest }, bounds);
     if (!res.valid) continue;
     out.push({
       loadPct: Number(loadPct.toFixed(1)),
@@ -1020,6 +1460,492 @@ export function sweepLoadPower(
     });
   }
   return out;
+}
+
+export interface EfficiencyOptimizationBounds {
+  fSwMin_kHz?: number;
+  fSwMax_kHz?: number;
+  alphaPriMin_deg?: number;
+  alphaPriMax_deg?: number;
+  alphaSecMin_deg?: number;
+  alphaSecMax_deg?: number;
+}
+
+export interface EfficiencyOptimizationResult {
+  valid: boolean;
+  fSw_kHz: number;
+  alphaPri_deg: number;
+  alphaSec_deg: number;
+  efficiency_pct: number;
+  totalLoss_W: number;
+  pAvgDelivered_W: number;
+  hasPowerLimitViolation: boolean;
+  isInductiveRegion: boolean;
+  priZvsCoverage_pct: number;
+  secZvsCoverage_pct: number;
+  fullZvsCoverage_pct: number;
+}
+
+interface FastEvalMetrics {
+  fSw_kHz: number;
+  alphaPri_deg: number;
+  alphaSec_deg: number;
+  isInductiveRegion: boolean;
+  hasPowerLimitViolation: boolean;
+  pAvgDelivered_W: number;
+  totalLoss_W: number;
+  efficiency_pct: number;
+}
+
+function evaluateLossFast(
+  params: CycloconverterDabParams,
+  fSw_kHz: number,
+  alphaPri_deg: number,
+  alphaSec_deg: number,
+  fRes_kHz: number,
+  sinThetas: number[],
+): FastEvalMetrics {
+  const fSw_Hz = fSw_kHz * 1e3;
+  const omegaS = 2 * Math.PI * fSw_Hz;
+  const lr_H = params.lr_uH * 1e-6;
+  const cr_F = params.cr_nF * 1e-9;
+  const rTank_Ohm = Math.max(0, params.tankEsr_mOhm * 1e-3);
+  const xr_Ohm = omegaS * lr_H - 1 / (omegaS * cr_F);
+  const isInductiveRegion = fSw_kHz > fRes_kHz;
+
+  const vGridPeak_V = Math.SQRT2 * params.vGridRms_V;
+  const iGridPeak_A = (2 * params.pRated_W) / vGridPeak_V;
+  const vPriRef_V = params.turnsRatio_n * params.vDc_V;
+
+  const alphaPriRad = (alphaPri_deg * Math.PI) / 180;
+  const alphaSecRad = (alphaSec_deg * Math.PI) / 180;
+  const halfAlphaPri = alphaPriRad / 2;
+  const halfAlphaSec = alphaSecRad / 2;
+  const innerGain = Math.max(1e-4, Math.cos(halfAlphaPri) * Math.cos(halfAlphaSec));
+  const sinPhiCoeff =
+    vPriRef_V > 0 ? (Math.PI * Math.PI * xr_Ohm * iGridPeak_A) / (8 * vPriRef_V * innerGain) : 0;
+  const iGridActualScale =
+    Math.abs(xr_Ohm) > 1e-6 ? (8 * vPriRef_V * innerGain) / (Math.PI * Math.PI * xr_Ohm) : 0;
+
+  const nParPri = Math.max(1, Math.round(params.nParallelPri));
+  const nParSec = Math.max(1, Math.round(params.nParallelSec));
+  const rdsPri_Ohm = Math.max(0, params.rdsOnPri_mOhm * 1e-3) / nParPri;
+  const rdsSec_Ohm = Math.max(0, params.rdsOnSec_mOhm * 1e-3) / nParSec;
+  const cossPri_F = Math.max(0, params.cossPri_pF * 1e-12) * nParPri;
+  const cossSec_F = Math.max(0, params.cossSec_pF * 1e-12) * nParSec;
+  const tSwPri_s = Math.max(0, params.tSwPri_ns * 1e-9);
+  const tSwSec_s = Math.max(0, params.tSwSec_ns * 1e-9);
+  const tDead_s = Math.max(params.tDead_ns * 1e-9, 1e-12);
+  const tDeadLoss_s = Math.max(0, params.tDead_ns * 1e-9);
+  const vfSec_V = Math.max(0, params.vfSec_V);
+
+  const priThresh = Math.max(0.05, (2 * cossPri_F * params.vDc_V) / tDead_s);
+  const cossSecScale = (2 * cossSec_F) / tDead_s;
+  const priCossEnergy = 0.5 * cossPri_F * params.vDc_V * params.vDc_V;
+
+  // Precompute harmonic constants independent of theta
+  const kList = ODD_HARMONICS;
+  const vpkArr = [0, 0, 0];
+  const vskScaleArr = [0, 0, 0];
+  const xkArr = [0, 0, 0];
+  const denomArr = [0, 0, 0];
+  const cosKHalfAlphaPri = [0, 0, 0];
+  const sinKHalfAlphaPri = [0, 0, 0];
+
+  for (let idx = 0; idx < 3; idx++) {
+    const k = kList[idx];
+    const fourOverKPi = 4 / (k * Math.PI);
+    vpkArr[idx] = fourOverKPi * vPriRef_V * Math.cos(k * halfAlphaPri);
+    vskScaleArr[idx] = fourOverKPi * Math.cos(k * halfAlphaSec);
+    const xk = k * omegaS * lr_H - 1 / (k * omegaS * cr_F);
+    xkArr[idx] = xk;
+    denomArr[idx] = Math.max(rTank_Ohm * rTank_Ohm + xk * xk, 1e-6);
+    cosKHalfAlphaPri[idx] = Math.cos(k * halfAlphaPri);
+    sinKHalfAlphaPri[idx] = Math.sin(k * halfAlphaPri);
+  }
+
+  let sumILrRmsSq = 0;
+  let sumPActual = 0;
+  let sumPriSw_W = 0;
+  let sumSecDtSw_W = 0;
+  let hasPowerLimitViolation = false;
+
+  const nSlices = sinThetas.length;
+  for (let i = 0; i < nSlices; i++) {
+    const sinTheta = sinThetas[i];
+    const vGrid_V = vGridPeak_V * sinTheta;
+    const sinPhiRaw = sinPhiCoeff * sinTheta;
+    if (Math.abs(sinPhiRaw) > 1.0) hasPowerLimitViolation = true;
+    const sinPhiClamped = Math.max(-1, Math.min(1, sinPhiRaw));
+    const phiRad = Math.asin(sinPhiClamped);
+
+    const iGridActual_A =
+      Math.abs(xr_Ohm) > 1e-6 ? iGridActualScale * sinPhiClamped : iGridPeak_A * sinTheta;
+    sumPActual += vGrid_V * iGridActual_A;
+
+    let iSqHalfSum = 0;
+    let iPriLeadRaw = 0;
+    let iPriLagRaw = 0;
+    let iSecLead = 0;
+    let iSecLag = 0;
+
+    for (let idx = 0; idx < 3; idx++) {
+      const k = kList[idx];
+      const vpk = vpkArr[idx];
+      const vsk = vskScaleArr[idx] * vGrid_V;
+      const kPhi = k * phiRad;
+      const cosKPhi = Math.cos(kPhi);
+      const sinKPhi = Math.sin(kPhi);
+
+      const ak = vpk - vsk * cosKPhi;
+      const bk = vsk * sinKPhi;
+      const xk = xkArr[idx];
+      const invDenom = 1 / denomArr[idx];
+
+      const iSin = (rTank_Ohm * ak + xk * bk) * invDenom;
+      const iCos = (-xk * ak + rTank_Ohm * bk) * invDenom;
+
+      iSqHalfSum += 0.5 * (iSin * iSin + iCos * iCos);
+
+      // tau = +halfAlphaPri and -halfAlphaPri
+      const sP = sinKHalfAlphaPri[idx];
+      const cP = cosKHalfAlphaPri[idx];
+      iPriLeadRaw += iSin * sP + iCos * cP;
+      iPriLagRaw += -iSin * sP + iCos * cP;
+
+      // tau = phi + halfAlphaSec and phi - halfAlphaSec
+      const kSecLead = k * (phiRad + halfAlphaSec);
+      const kSecLag = k * (phiRad - halfAlphaSec);
+      iSecLead += iSin * Math.sin(kSecLead) + iCos * Math.cos(kSecLead);
+      iSecLag += iSin * Math.sin(kSecLag) + iCos * Math.cos(kSecLag);
+    }
+
+    sumILrRmsSq += iSqHalfSum;
+
+    const iPriLead = params.turnsRatio_n * iPriLeadRaw;
+    const iPriLag = params.turnsRatio_n * iPriLagRaw;
+    const priLeadZvs = iPriLead <= -priThresh;
+    const priLagZvs = iPriLag <= -priThresh;
+
+    const secThresh = Math.max(0.05, cossSecScale * vGrid_V);
+    const secLeadZvs = iSecLead >= secThresh;
+    const secLagZvs = iSecLag >= secThresh;
+
+    const absIPriLead = Math.abs(iPriLead);
+    const absIPriLag = Math.abs(iPriLag);
+    let pPriSw = 2 * (1 / 6) * params.vDc_V * (absIPriLead + absIPriLag) * tSwPri_s * fSw_Hz;
+    if (!priLeadZvs) {
+      pPriSw += 2 * (0.5 * params.vDc_V * absIPriLead * tSwPri_s + priCossEnergy) * fSw_Hz;
+    }
+    if (!priLagZvs) {
+      pPriSw += 2 * (0.5 * params.vDc_V * absIPriLag * tSwPri_s + priCossEnergy) * fSw_Hz;
+    }
+    sumPriSw_W += pPriSw;
+
+    const absISecLead = Math.abs(iSecLead);
+    const absISecLag = Math.abs(iSecLag);
+    const secCossEnergy = 0.5 * cossSec_F * vGrid_V * vGrid_V;
+    let pSecDtSw =
+      2 * vfSec_V * (absISecLead + absISecLag) * tDeadLoss_s * fSw_Hz +
+      2 * (1 / 6) * vGrid_V * (absISecLead + absISecLag) * tSwSec_s * fSw_Hz;
+    if (!secLeadZvs) {
+      pSecDtSw += 2 * (0.5 * vGrid_V * absISecLead * tSwSec_s + secCossEnergy) * fSw_Hz;
+    }
+    if (!secLagZvs) {
+      pSecDtSw += 2 * (0.5 * vGrid_V * absISecLag * tSwSec_s + secCossEnergy) * fSw_Hz;
+    }
+    sumSecDtSw_W += pSecDtSw;
+  }
+
+  const iLrRmsSqMean = sumILrRmsSq / nSlices;
+  const iPriRmsSqMean = params.turnsRatio_n * params.turnsRatio_n * iLrRmsSqMean;
+
+  const priGate_W =
+    4 * nParPri * Math.max(0, params.qgPri_nC * 1e-9) * Math.max(0, params.vgsPri_V) * fSw_Hz;
+  const secGate_W =
+    8 * nParSec * Math.max(0, params.qgSec_nC * 1e-9) * Math.max(0, params.vgsSec_V) * fSw_Hz;
+
+  const priConduction_W = 2 * iPriRmsSqMean * rdsPri_Ohm;
+  const secConduction_W = 4 * iLrRmsSqMean * rdsSec_Ohm;
+  const tankEsr_W = iLrRmsSqMean * rTank_Ohm;
+  const magCore_W = Math.max(0, params.magCoreLoss_W);
+
+  const totalLoss_W =
+    priConduction_W +
+    sumPriSw_W / nSlices +
+    priGate_W +
+    secConduction_W +
+    sumSecDtSw_W / nSlices +
+    secGate_W +
+    tankEsr_W +
+    magCore_W;
+
+  const pAvgDelivered_W = sumPActual / nSlices;
+  const absPActual = Math.abs(pAvgDelivered_W);
+  const efficiency_pct = absPActual > 1e-3 ? (absPActual / (absPActual + totalLoss_W)) * 100 : 0;
+
+  return {
+    fSw_kHz,
+    alphaPri_deg,
+    alphaSec_deg,
+    isInductiveRegion,
+    hasPowerLimitViolation,
+    pAvgDelivered_W,
+    totalLoss_W,
+    efficiency_pct,
+  };
+}
+
+function isBetterEfficiencyCandidate(
+  candidate: FastEvalMetrics,
+  best: FastEvalMetrics,
+  isIdle: boolean,
+): boolean {
+  if (candidate.isInductiveRegion !== best.isInductiveRegion) {
+    return candidate.isInductiveRegion;
+  }
+  if (candidate.hasPowerLimitViolation !== best.hasPowerLimitViolation) {
+    return !candidate.hasPowerLimitViolation;
+  }
+  if (candidate.hasPowerLimitViolation && best.hasPowerLimitViolation) {
+    const pDiff = Math.abs(candidate.pAvgDelivered_W) - Math.abs(best.pAvgDelivered_W);
+    if (Math.abs(pDiff) > 1.0) return pDiff > 0;
+  }
+  if (isIdle) {
+    return candidate.totalLoss_W < best.totalLoss_W - 1e-6;
+  }
+  if (Math.abs(candidate.efficiency_pct - best.efficiency_pct) > 1e-6) {
+    return candidate.efficiency_pct > best.efficiency_pct;
+  }
+  return candidate.totalLoss_W < best.totalLoss_W - 1e-6;
+}
+
+function makeQuarterSinThetas(count: number): number[] {
+  const arr: number[] = [];
+  for (let i = 0; i < count; i++) {
+    arr.push(Math.sin(((i + 0.5) * (Math.PI / 2)) / count));
+  }
+  return arr;
+}
+
+const COARSE_SIN_THETAS = makeQuarterSinThetas(12);
+const REFINE_SIN_THETAS = makeQuarterSinThetas(30);
+
+/**
+ * Automatically optimize switching frequency (f_s) and primary/secondary inner
+ * phase-shift angles (alpha_p, alpha_s) to maximize operating efficiency while
+ * staying in the inductive region (f_s > f_r) and avoiding power-limit clipping.
+ */
+export function optimizeCycloconverterEfficiency(
+  rawParams: Partial<CycloconverterDabParams>,
+  bounds: EfficiencyOptimizationBounds = {},
+): EfficiencyOptimizationResult {
+  const params = normalizeParams(rawParams);
+
+  if (
+    params.vDc_V <= 0 ||
+    params.vGridRms_V <= 0 ||
+    params.lr_uH <= 0 ||
+    params.cr_nF <= 0 ||
+    params.turnsRatio_n <= 0
+  ) {
+    return {
+      valid: false,
+      fSw_kHz: params.fSw_kHz,
+      alphaPri_deg: params.alphaPri_deg,
+      alphaSec_deg: params.alphaSec_deg,
+      efficiency_pct: 0,
+      totalLoss_W: 0,
+      pAvgDelivered_W: 0,
+      hasPowerLimitViolation: false,
+      isInductiveRegion: false,
+      priZvsCoverage_pct: 0,
+      secZvsCoverage_pct: 0,
+      fullZvsCoverage_pct: 0,
+    };
+  }
+
+  const lr_H = params.lr_uH * 1e-6;
+  const cr_F = params.cr_nF * 1e-9;
+  const fRes_kHz = 1 / (2 * Math.PI * Math.sqrt(lr_H * cr_F)) / 1e3;
+
+  const rawFMin = Math.max(1, bounds.fSwMin_kHz ?? 20);
+  const rawFMax = Math.max(rawFMin, bounds.fSwMax_kHz ?? 250);
+  // Keep switching frequency in the inductive region (prefer >= 1.05 * f_r when within bounds)
+  const minInductiveSafe = fRes_kHz * 1.05;
+  const minInductiveTight = fRes_kHz * 1.01;
+  let fLo = rawFMin;
+  if (rawFMax >= minInductiveSafe) {
+    fLo = Math.max(rawFMin, minInductiveSafe);
+  } else if (rawFMax >= minInductiveTight) {
+    fLo = Math.max(rawFMin, minInductiveTight);
+  }
+  const fHi = Math.max(fLo, rawFMax);
+
+  const aPriLo = Math.max(0, Math.min(150, bounds.alphaPriMin_deg ?? 0));
+  const aPriHi = Math.max(aPriLo, Math.min(150, bounds.alphaPriMax_deg ?? 150));
+  const aSecLo = Math.max(0, Math.min(150, bounds.alphaSecMin_deg ?? 0));
+  const aSecHi = Math.max(aSecLo, Math.min(150, bounds.alphaSecMax_deg ?? 150));
+
+  const clampF = (v: number) => Math.min(fHi, Math.max(fLo, v));
+  const clampAPri = (v: number) => Math.min(aPriHi, Math.max(aPriLo, v));
+  const clampASec = (v: number) => Math.min(aSecHi, Math.max(aSecLo, v));
+  const snapF = (v: number) => clampF(Math.round(v * 2) / 2);
+  const snapA = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, Math.round(v)));
+
+  const isIdle = Math.abs(params.pRated_W) < 1e-3;
+
+  // Stage 1: Coarse global 3D grid search (handles ZVS step discontinuities)
+  const fSamples: number[] = [];
+  const fCount = 16;
+  for (let i = 0; i < fCount; i++) {
+    const t = i / (fCount - 1);
+    // Denser near lower end (closer to f_r) where efficiency gradient is steepest
+    const f = fLo + (fHi - fLo) * (0.45 * t + 0.55 * t * t);
+    fSamples.push(f);
+  }
+  const curFClamped = clampF(params.fSw_kHz);
+  if (!fSamples.some((x) => Math.abs(x - curFClamped) < 0.25)) {
+    fSamples.push(curFClamped);
+  }
+
+  const makeAlphaGrid = (lo: number, hi: number, count: number, cur: number): number[] => {
+    const vals: number[] = [];
+    if (hi - lo < 1e-6) return [lo];
+    for (let i = 0; i < count; i++) {
+      vals.push(lo + ((hi - lo) * i) / (count - 1));
+    }
+    const c = Math.min(hi, Math.max(lo, cur));
+    if (!vals.some((x) => Math.abs(x - c) < 1)) vals.push(c);
+    return vals;
+  };
+
+  const aPriSamples = makeAlphaGrid(aPriLo, aPriHi, 9, params.alphaPri_deg);
+  const aSecSamples = makeAlphaGrid(aSecLo, aSecHi, 7, params.alphaSec_deg);
+
+  const topSeeds: FastEvalMetrics[] = [];
+  const pushSeed = (m: FastEvalMetrics) => {
+    if (topSeeds.length < 3) {
+      topSeeds.push(m);
+      topSeeds.sort((a, b) => (isBetterEfficiencyCandidate(a, b, isIdle) ? -1 : 1));
+      return;
+    }
+    if (!isBetterEfficiencyCandidate(m, topSeeds[topSeeds.length - 1], isIdle)) return;
+    // Avoid duplicate seeds in the exact same neighborhood
+    const nearIdx = topSeeds.findIndex(
+      (s) =>
+        Math.abs(s.fSw_kHz - m.fSw_kHz) < 6 &&
+        Math.abs(s.alphaPri_deg - m.alphaPri_deg) < 15 &&
+        Math.abs(s.alphaSec_deg - m.alphaSec_deg) < 15,
+    );
+    if (nearIdx >= 0) {
+      if (isBetterEfficiencyCandidate(m, topSeeds[nearIdx], isIdle)) {
+        topSeeds[nearIdx] = m;
+        topSeeds.sort((a, b) => (isBetterEfficiencyCandidate(a, b, isIdle) ? -1 : 1));
+      }
+      return;
+    }
+    topSeeds[topSeeds.length - 1] = m;
+    topSeeds.sort((a, b) => (isBetterEfficiencyCandidate(a, b, isIdle) ? -1 : 1));
+  };
+
+  for (const f of fSamples) {
+    for (const ap of aPriSamples) {
+      for (const as of aSecSamples) {
+        const m = evaluateLossFast(params, f, ap, as, fRes_kHz, COARSE_SIN_THETAS);
+        pushSeed(m);
+      }
+    }
+  }
+
+  // Stage 2: Coordinate pattern search refinement from top seeds
+  const stepSchedule: Array<[number, number, number]> = [
+    [8, 12, 12],
+    [3, 5, 5],
+    [1, 2, 2],
+    [0.5, 1, 1],
+  ];
+
+  let bestRefined: FastEvalMetrics | null = null;
+  for (const seed of topSeeds) {
+    let cur = evaluateLossFast(
+      params,
+      seed.fSw_kHz,
+      seed.alphaPri_deg,
+      seed.alphaSec_deg,
+      fRes_kHz,
+      REFINE_SIN_THETAS,
+    );
+
+    for (const [df, dap, das] of stepSchedule) {
+      let improved = true;
+      let iter = 0;
+      while (improved && iter < 8) {
+        improved = false;
+        iter++;
+        const neighbors: Array<[number, number, number]> = [
+          [clampF(cur.fSw_kHz + df), cur.alphaPri_deg, cur.alphaSec_deg],
+          [clampF(cur.fSw_kHz - df), cur.alphaPri_deg, cur.alphaSec_deg],
+          [cur.fSw_kHz, clampAPri(cur.alphaPri_deg + dap), cur.alphaSec_deg],
+          [cur.fSw_kHz, clampAPri(cur.alphaPri_deg - dap), cur.alphaSec_deg],
+          [cur.fSw_kHz, cur.alphaPri_deg, clampASec(cur.alphaSec_deg + das)],
+          [cur.fSw_kHz, cur.alphaPri_deg, clampASec(cur.alphaSec_deg - das)],
+          // Diagonal moves for coupled (f_s, alpha_p) & (alpha_p, alpha_s) ridges
+          [clampF(cur.fSw_kHz + df), clampAPri(cur.alphaPri_deg - dap), cur.alphaSec_deg],
+          [clampF(cur.fSw_kHz - df), clampAPri(cur.alphaPri_deg + dap), cur.alphaSec_deg],
+          [cur.fSw_kHz, clampAPri(cur.alphaPri_deg + dap), clampASec(cur.alphaSec_deg - das)],
+          [cur.fSw_kHz, clampAPri(cur.alphaPri_deg - dap), clampASec(cur.alphaSec_deg + das)],
+        ];
+
+        for (const [nf, nap, nas] of neighbors) {
+          if (
+            Math.abs(nf - cur.fSw_kHz) < 1e-6 &&
+            Math.abs(nap - cur.alphaPri_deg) < 1e-6 &&
+            Math.abs(nas - cur.alphaSec_deg) < 1e-6
+          ) {
+            continue;
+          }
+          const cand = evaluateLossFast(params, nf, nap, nas, fRes_kHz, REFINE_SIN_THETAS);
+          if (isBetterEfficiencyCandidate(cand, cur, isIdle)) {
+            cur = cand;
+            improved = true;
+          }
+        }
+      }
+    }
+
+    if (!bestRefined || isBetterEfficiencyCandidate(cur, bestRefined, isIdle)) {
+      bestRefined = cur;
+    }
+  }
+
+  // Stage 3: Snap to UI resolution (0.5 kHz, 1 deg) and verify with exact full engine
+  const finalF = snapF(bestRefined ? bestRefined.fSw_kHz : curFClamped);
+  const finalAPri = snapA(bestRefined ? bestRefined.alphaPri_deg : params.alphaPri_deg, aPriLo, aPriHi);
+  const finalASec = snapA(bestRefined ? bestRefined.alphaSec_deg : params.alphaSec_deg, aSecLo, aSecHi);
+
+  const exactRes = calculateCycloconverterDab({
+    ...params,
+    autoTrackEfficiency: 0,
+    fSw_kHz: finalF,
+    alphaPri_deg: finalAPri,
+    alphaSec_deg: finalASec,
+  });
+
+  return {
+    valid: exactRes.valid,
+    fSw_kHz: finalF,
+    alphaPri_deg: finalAPri,
+    alphaSec_deg: finalASec,
+    efficiency_pct: exactRes.losses.efficiency_pct,
+    totalLoss_W: exactRes.losses.totalLoss_W,
+    pAvgDelivered_W: exactRes.pAvgDelivered_W,
+    hasPowerLimitViolation: exactRes.hasPowerLimitViolation,
+    isInductiveRegion: exactRes.isInductiveRegion,
+    priZvsCoverage_pct: exactRes.priZvsCoverage_pct,
+    secZvsCoverage_pct: exactRes.secZvsCoverage_pct,
+    fullZvsCoverage_pct: exactRes.fullZvsCoverage_pct,
+  };
 }
 
 export interface CycloconverterScenario {
@@ -1114,6 +2040,16 @@ function createInvalidResult(validationError: string): CycloconverterResult {
     warnings: [],
     isInductiveRegion: false,
     hasPowerLimitViolation: false,
+    isDynamicTracking: false,
+    trackUpdateCycles: 10,
+    trackUpdateCount: 0,
+    fSwMinTracked_kHz: 0,
+    fSwMaxTracked_kHz: 0,
+    fSwAvgTracked_kHz: 0,
+    alphaPriMinTracked_deg: 0,
+    alphaPriMaxTracked_deg: 0,
+    alphaSecMinTracked_deg: 0,
+    alphaSecMaxTracked_deg: 0,
     operatingMode: 'idle',
     operatingModeLabel: '参数无效',
     fRes_kHz: 0,

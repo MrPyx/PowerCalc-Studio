@@ -1,4 +1,5 @@
 import type { ComponentType } from 'react';
+import type { SliderRange } from '../utils/sliderRanges';
 import type { ComponentConfig } from './components';
 import type { SimulationResult } from './engine';
 
@@ -140,10 +141,24 @@ export interface TopologyPlugin<
     params: TParams;
     onChangeParams: (patch: Partial<TParams>) => void;
   }>;
+  /** Optional footer rendered at the bottom of a sidebar parameter group. */
+  SidebarGroupFooter?: ComponentType<{
+    groupId: string;
+    params: TParams;
+    ranges: Record<string, SliderRange>;
+    onChangeParams: (patch: Partial<TParams>) => void;
+  }>;
+  /** Optional hook to apply side-effect updates when a user manually edits a single parameter. */
+  onManualParamChange?: (
+    prev: TParams,
+    key: string,
+    value: number | string,
+  ) => Partial<TParams>;
   /** Optional dedicated dashboard view for topologies with an independent physics engine. */
   ResultView?: ComponentType<{
     params: TParams;
     isDark: boolean;
+    ranges?: Record<string, SliderRange>;
     onChangeParams?: (patch: Partial<TParams>) => void;
   }>;
   calculateStress: (

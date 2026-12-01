@@ -6,6 +6,7 @@ interface DynamicControlPanelProps {
   plugin: TopologyPlugin;
   params: Record<string, number | string>;
   onChangeParam: (key: string, value: number | string) => void;
+  onChangeParams?: (patch: Record<string, number | string | undefined>) => void;
   ranges: Record<string, SliderRange>;
   onRangeChange: (field: InputFieldSchema, min: number, max: number) => void;
 }
@@ -14,6 +15,7 @@ export function DynamicControlPanel({
   plugin,
   params,
   onChangeParam,
+  onChangeParams,
   ranges,
   onRangeChange,
 }: DynamicControlPanelProps) {
@@ -55,6 +57,15 @@ export function DynamicControlPanel({
                 />
               ))}
             </div>
+
+            {plugin.SidebarGroupFooter && onChangeParams ? (
+              <plugin.SidebarGroupFooter
+                groupId={group.id}
+                params={params}
+                ranges={ranges}
+                onChangeParams={onChangeParams}
+              />
+            ) : null}
           </section>
         );
       })}

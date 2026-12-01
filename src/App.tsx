@@ -190,10 +190,19 @@ export function App() {
   };
 
   const handleChangeParam = (key: string, value: number | string) => {
-    setTopologyParams((prev) => ({
-      ...prev,
-      [key]: value,
-    }));
+    setTopologyParams((prev) => {
+      const next: Record<string, number | string> = {
+        ...prev,
+        [key]: value,
+      };
+      const extra = activePlugin.onManualParamChange?.(prev, key, value);
+      if (extra) {
+        for (const [k, v] of Object.entries(extra)) {
+          if (v !== undefined) next[k] = v;
+        }
+      }
+      return next;
+    });
     setActiveScenarioFor(activePlugin.id, '');
   };
 
@@ -217,7 +226,10 @@ export function App() {
     const current = Number(topologyParams[field.key]);
     if (Number.isFinite(current)) {
       const clamped = Math.min(max, Math.max(min, current));
-      if (clamped !== current) handleChangeParam(field.key, clamped);
+      if (clamped !== current) {
+        setTopologyParams((prev) => ({ ...prev, [field.key]: clamped }));
+        setActiveScenarioFor(activePlugin.id, '');
+      }
     }
   };
 
@@ -443,6 +455,16 @@ export function App() {
             plugin={activePlugin}
             params={topologyParams}
             onChangeParam={handleChangeParam}
+            onChangeParams={(patch) => {
+              setTopologyParams((prev) => {
+                const next = { ...prev };
+                for (const [k, v] of Object.entries(patch)) {
+                  if (v !== undefined) next[k] = v;
+                }
+                return next;
+              });
+              setActiveScenarioFor(activePlugin.id, '');
+            }}
             ranges={sliderRanges}
             onRangeChange={handleRangeChange}
           />
@@ -478,6 +500,7 @@ export function App() {
             <activePlugin.ResultView
               params={topologyParams}
               isDark={isDark}
+              ranges={sliderRanges}
               onChangeParams={(patch) => {
                 setTopologyParams((prev) => {
                   const next = { ...prev };

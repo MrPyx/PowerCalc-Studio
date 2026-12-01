@@ -1,5 +1,6 @@
 import type { TopologyPlugin, TopologyStressResult } from '../../types/topology';
 import { CycloconverterDevicePanel } from './CycloconverterDevicePanel';
+import { EfficiencyTrackerToggle } from './EfficiencyTrackerToggle';
 import {
   DEFAULT_CYCLOCONVERTER_PARAMS,
   type CycloconverterDabParams,
@@ -7,10 +8,15 @@ import {
 import { CycloconverterResultView } from './ResultView';
 import { SchematicSvg } from './SchematicSvg';
 
-export type { CycloconverterDabParams } from './engine';
+export type {
+  CycloconverterDabParams,
+  EfficiencyOptimizationBounds,
+  EfficiencyOptimizationResult,
+} from './engine';
 export {
   calculateCycloconverterDab,
   DEFAULT_CYCLOCONVERTER_PARAMS,
+  optimizeCycloconverterEfficiency,
   synthesizeHighFreqWaveforms,
 } from './engine';
 
@@ -59,6 +65,16 @@ export const cycloconverterDabPlugin: TopologyPlugin<CycloconverterDabParams> = 
   defaultParams: { ...DEFAULT_CYCLOCONVERTER_PARAMS },
   SchematicComponent: SchematicSvg,
   SidebarDevicePanel: CycloconverterDevicePanel,
+  SidebarGroupFooter: EfficiencyTrackerToggle,
+  onManualParamChange: (prev, key) => {
+    if (
+      prev.autoTrackEfficiency &&
+      (key === 'fSw_kHz' || key === 'alphaPri_deg' || key === 'alphaSec_deg')
+    ) {
+      return { autoTrackEfficiency: 0 };
+    }
+    return {};
+  },
   ResultView: CycloconverterResultView,
   groups: [
     {

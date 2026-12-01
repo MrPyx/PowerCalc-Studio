@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type * as echarts from 'echarts';
 import {
   Activity,
@@ -7,17 +7,20 @@ import {
   Gauge,
   Microscope,
   ShieldCheck,
+  Sparkles,
   TrendingUp,
   Waves,
   Zap,
 } from 'lucide-react';
 import { CollapsibleSection } from '../../components/Dashboard/CollapsibleSection';
 import { EChartBox } from '../../components/Dashboard/EChartBox';
+import type { SliderRange } from '../../utils/sliderRanges';
 import {
   calculateCycloconverterDab,
   sweepLoadPower,
   synthesizeHighFreqWaveforms,
   type CycloconverterDabParams,
+  type EfficiencyOptimizationBounds,
 } from './engine';
 import { CycloconverterDetailedLossBreakdown } from './CycloconverterDetailedLossBreakdown';
 import { SchematicSvg } from './SchematicSvg';
@@ -25,6 +28,7 @@ import { SchematicSvg } from './SchematicSvg';
 interface CycloconverterResultViewProps {
   params: CycloconverterDabParams;
   isDark: boolean;
+  ranges?: Record<string, SliderRange>;
   onChangeParams?: (patch: Partial<CycloconverterDabParams>) => void;
 }
 
@@ -50,20 +54,85 @@ const QUICK_THETAS = [
 export function CycloconverterResultView({
   params,
   isDark,
+  ranges,
+  onChangeParams,
 }: CycloconverterResultViewProps) {
   const [thetaDeg, setThetaDeg] = useState<number>(90);
   const [lossChartType, setLossChartType] = useState<'pie' | 'bar'>('pie');
 
-  const result = useMemo(() => calculateCycloconverterDab(params), [params]);
-
-  const hfWaveforms = useMemo(
-    () => (result.valid ? synthesizeHighFreqWaveforms(params, thetaDeg, 120) : null),
-    [params, thetaDeg, result.valid],
+  const trackingBounds = useMemo<EfficiencyOptimizationBounds>(
+    () => ({
+      fSwMin_kHz: ranges?.fSw_kHz?.min ?? 20,
+      fSwMax_kHz: ranges?.fSw_kHz?.max ?? 250,
+      alphaPriMin_deg: ranges?.alphaPri_deg?.min ?? 0,
+      alphaPriMax_deg: ranges?.alphaPri_deg?.max ?? 150,
+      alphaSecMin_deg: ranges?.alphaSec_deg?.min ?? 0,
+      alphaSecMax_deg: ranges?.alphaSec_deg?.max ?? 150,
+    }),
+    [ranges],
   );
 
+  // When dynamic tracking is ON, syncing fSw_kHz / alphaPri_deg / alphaSec_deg to the left sliders
+  // for display at the current microscope thetaDeg should not trigger redundant full-cycle recalculations.
+  const calcDependencyKey = useMemo(() => {
+    if (!params.autoTrackEfficiency) return JSON.stringify(params);
+    const {
+      fSw_kHz: _fSw,
+      alphaPri_deg: _aPri,
+      alphaSec_deg: _aSec,
+      ...rest
+    } = params;
+    return JSON.stringify(rest);
+  }, [params]);
+
+  const calcParams = useMemo<CycloconverterDabParams>(
+    () => params,
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [calcDependencyKey],
+  );
+
+  const result = useMemo(
+    () => calculateCycloconverterDab(calcParams, trackingBounds),
+    [calcParams, trackingBounds],
+  );
+
+  const hfWaveforms = useMemo(
+    () =>
+      result.valid
+        ? synthesizeHighFreqWaveforms(calcParams, thetaDeg, 120, trackingBounds)
+        : null,
+    [calcParams, thetaDeg, result.valid, trackingBounds],
+  );
+
+  // Sync left-sidebar (f_s, alpha_p, alpha_s) sliders to the dynamically tracked values at thetaDeg
+  useEffect(() => {
+    if (!params.autoTrackEfficiency || !hfWaveforms || !onChangeParams) return;
+    const changed =
+      Math.abs(hfWaveforms.fSw_kHz - params.fSw_kHz) > 1e-4 ||
+      Math.abs(hfWaveforms.alphaPri_deg - params.alphaPri_deg) > 1e-4 ||
+      Math.abs(hfWaveforms.alphaSec_deg - params.alphaSec_deg) > 1e-4;
+    if (changed) {
+      onChangeParams({
+        fSw_kHz: hfWaveforms.fSw_kHz,
+        alphaPri_deg: hfWaveforms.alphaPri_deg,
+        alphaSec_deg: hfWaveforms.alphaSec_deg,
+      });
+    }
+  }, [
+    params.autoTrackEfficiency,
+    params.fSw_kHz,
+    params.alphaPri_deg,
+    params.alphaSec_deg,
+    hfWaveforms,
+    onChangeParams,
+  ]);
+
   const loadSweep = useMemo(
-    () => (result.valid ? sweepLoadPower(params, 19) : []),
-    [params, result.valid],
+    () =>
+      result.valid
+        ? sweepLoadPower(calcParams, calcParams.autoTrackEfficiency ? 11 : 19, trackingBounds)
+        : [],
+    [calcParams, result.valid, trackingBounds],
   );
 
   // 1. Line-cycle (0° ~ 180°) main ECharts option
@@ -134,13 +203,22 @@ export function CycloconverterResultView({
           const limStr = sl.powerLimited
             ? '<br/><span style="color:#fbbf24">⚠ 功率超限 (|sin φ| > 1)</span>'
             : '';
-          return [
+          const lines = [
             `<b>工频相位 θ = ${sl.thetaDeg.toFixed(1)}°</b> · ${zvsStr}${limStr}`,
             `v_g(θ): <b>${sl.vGrid_V.toFixed(1)} V</b>`,
             `i_g(θ): <b>${sl.iGrid_A.toFixed(2)} A</b>`,
             `i_Lr,pk(θ): <b>${sl.iLrPeak_A.toFixed(2)} A</b> (RMS ${sl.iLrRms_A.toFixed(2)} A)`,
-            `移相角 φ(θ): <b>${sl.phiDeg.toFixed(1)}°</b>`,
-          ].join('<br/>');
+            `外移相角 φ(θ): <b>${sl.phiDeg.toFixed(1)}°</b>`,
+          ];
+          if (result.isDynamicTracking) {
+            lines.push(
+              `动态控制 (块 #${sl.blockIndex + 1}): <b>f_s=${sl.fSw_kHz.toFixed(1)} kHz</b> · <b>α_p=${sl.alphaPri_deg.toFixed(0)}°</b> · <b>α_s=${sl.alphaSec_deg.toFixed(0)}°</b>`,
+            );
+            lines.push(
+              `瞬时效率 η(θ): <b>${sl.instEfficiency_pct.toFixed(2)}%</b> (损耗 ${sl.instLoss_W.toFixed(1)} W)`,
+            );
+          }
+          return lines.join('<br/>');
         },
       },
       legend: {
@@ -149,8 +227,8 @@ export function CycloconverterResultView({
       },
       grid: {
         left: 56,
-        right: 112,
-        top: 38,
+        right: 136,
+        top: 44,
         bottom: 34,
       },
       xAxis: {
@@ -183,18 +261,18 @@ export function CycloconverterResultView({
           type: 'value',
           name: '电网电压 (V)',
           position: 'right',
-          nameTextStyle: { color: '#38bdf8', fontSize: 11 },
+          nameTextStyle: { color: '#38bdf8', fontSize: 11, align: 'right', padding: [0, 4, 0, 0] },
           axisLabel: { color: '#38bdf8', fontSize: 11, fontFamily: 'JetBrains Mono, monospace' },
           splitLine: { show: false },
         },
         {
           type: 'value',
-          name: '移相角 φ (°)',
+          name: '外移相角 φ (°)',
           position: 'right',
-          offset: 56,
+          offset: 60,
           min: -95,
           max: 95,
-          nameTextStyle: { color: '#a78bfa', fontSize: 11 },
+          nameTextStyle: { color: '#a78bfa', fontSize: 11, align: 'left', padding: [0, 0, 0, 4] },
           axisLabel: {
             color: '#a78bfa',
             fontSize: 10,
@@ -270,7 +348,7 @@ export function CycloconverterResultView({
           data: iLrPkData,
         },
         {
-          name: '移相角 φ(θ)',
+          name: '外移相角 φ(θ)',
           type: 'line',
           yAxisIndex: 2,
           showSymbol: false,
@@ -281,6 +359,143 @@ export function CycloconverterResultView({
       ],
     };
   }, [result, isDark, thetaDeg]);
+
+  // 1b. Dynamic efficiency tracking trajectory chart (f_s, alpha_p, alpha_s vs theta)
+  const trackingTrajectoryOption = useMemo<echarts.EChartsCoreOption>(() => {
+    const textColor = isDark ? '#94a3b8' : '#475569';
+    const gridColor = isDark ? 'rgba(51, 65, 85, 0.45)' : 'rgba(203, 213, 225, 0.7)';
+    const tooltipBg = isDark ? 'rgba(15, 23, 42, 0.96)' : 'rgba(255, 255, 255, 0.96)';
+
+    if (!result.valid || !result.isDynamicTracking || result.slices.length === 0) {
+      return {};
+    }
+
+    const fSwData = result.slices.map((s) => [Number(s.thetaDeg.toFixed(1)), Number(s.fSw_kHz.toFixed(1))]);
+    const alphaPriData = result.slices.map((s) => [Number(s.thetaDeg.toFixed(1)), Number(s.alphaPri_deg.toFixed(1))]);
+    const alphaSecData = result.slices.map((s) => [Number(s.thetaDeg.toFixed(1)), Number(s.alphaSec_deg.toFixed(1))]);
+    const instEffData = result.slices.map((s) => [Number(s.thetaDeg.toFixed(1)), Number(s.instEfficiency_pct.toFixed(2))]);
+
+    return {
+      animation: false,
+      tooltip: {
+        trigger: 'axis',
+        backgroundColor: tooltipBg,
+        borderColor: isDark ? '#334155' : '#cbd5e1',
+        textStyle: {
+          color: isDark ? '#e2e8f0' : '#0f172a',
+          fontSize: 11,
+          fontFamily: 'JetBrains Mono, monospace',
+        },
+        formatter: (items: echarts.TooltipComponentFormatterCallbackParams) => {
+          const first = Array.isArray(items) ? items[0] : items;
+          if (!first) return '';
+          const sl = result.slices[first.dataIndex];
+          if (!sl) return '';
+          return [
+            `<b>工频相位 θ = ${sl.thetaDeg.toFixed(1)}°</b> · 更新块 #${sl.blockIndex + 1}`,
+            `开关频率 f_s(θ): <b>${sl.fSw_kHz.toFixed(1)} kHz</b>`,
+            `原边内移相 α_p(θ): <b>${sl.alphaPri_deg.toFixed(0)}°</b>`,
+            `副边内移相 α_s(θ): <b>${sl.alphaSec_deg.toFixed(0)}°</b>`,
+            `瞬时效率 η(θ): <b>${sl.instEfficiency_pct.toFixed(2)}%</b> (瞬时损耗 ${sl.instLoss_W.toFixed(1)} W)`,
+          ].join('<br/>');
+        },
+      },
+      legend: {
+        top: 0,
+        textStyle: { color: textColor, fontSize: 11 },
+      },
+      grid: {
+        left: 56,
+        right: 124,
+        top: 42,
+        bottom: 34,
+      },
+      xAxis: {
+        type: 'value',
+        name: '工频相位 θ (°)',
+        nameLocation: 'middle',
+        nameGap: 22,
+        min: 0,
+        max: 180,
+        interval: 30,
+        axisLabel: { color: textColor, fontSize: 10, formatter: '{value}°' },
+        nameTextStyle: { color: textColor, fontSize: 11 },
+        splitLine: { lineStyle: { color: gridColor, type: 'dashed' } },
+      },
+      yAxis: [
+        {
+          type: 'value',
+          name: 'f_s (kHz)',
+          axisLabel: { color: '#22d3ee', fontSize: 10 },
+          nameTextStyle: { color: '#22d3ee', fontSize: 10 },
+          splitLine: { lineStyle: { color: gridColor } },
+        },
+        {
+          type: 'value',
+          name: 'α_p / α_s (°)',
+          position: 'right',
+          min: 0,
+          max: 150,
+          axisLabel: { color: '#f59e0b', fontSize: 10, formatter: '{value}°' },
+          nameTextStyle: { color: '#f59e0b', fontSize: 10, align: 'right', padding: [0, 4, 0, 0] },
+          splitLine: { show: false },
+        },
+        {
+          type: 'value',
+          name: 'η (%)',
+          position: 'right',
+          offset: 58,
+          min: (v: { min: number }) => Math.max(0, Math.floor((v.min - 2) / 5) * 5),
+          max: 100,
+          axisLabel: { color: '#34d399', fontSize: 10, formatter: '{value}%' },
+          nameTextStyle: { color: '#34d399', fontSize: 10, align: 'left', padding: [0, 0, 0, 4] },
+          splitLine: { show: false },
+        },
+      ],
+      series: [
+        {
+          name: '开关频率 f_s(θ)',
+          type: 'line',
+          step: 'end',
+          yAxisIndex: 0,
+          showSymbol: false,
+          lineStyle: { width: 2.2, color: '#22d3ee' },
+          itemStyle: { color: '#22d3ee' },
+          data: fSwData,
+        },
+        {
+          name: '原边内移相 α_p(θ)',
+          type: 'line',
+          step: 'end',
+          yAxisIndex: 1,
+          showSymbol: false,
+          lineStyle: { width: 2, color: '#f59e0b' },
+          itemStyle: { color: '#f59e0b' },
+          data: alphaPriData,
+        },
+        {
+          name: '副边内移相 α_s(θ)',
+          type: 'line',
+          step: 'end',
+          yAxisIndex: 1,
+          showSymbol: false,
+          lineStyle: { width: 2, color: '#a78bfa', type: 'dashed' },
+          itemStyle: { color: '#a78bfa' },
+          data: alphaSecData,
+        },
+        {
+          name: '瞬时效率 η(θ)',
+          type: 'line',
+          yAxisIndex: 2,
+          showSymbol: false,
+          smooth: true,
+          lineStyle: { width: 1.8, color: '#34d399' },
+          itemStyle: { color: '#34d399' },
+          data: instEffData,
+        },
+      ],
+    };
+  }, [result, isDark]);
 
   // 2. High-Frequency Microscope (2 switching cycles) ECharts option
   const hfOption = useMemo<echarts.EChartsCoreOption>(() => {
@@ -800,14 +1015,18 @@ export function CycloconverterResultView({
         {/* 1. Efficiency */}
         <div className="rounded-xl border border-slate-200 bg-white p-3.5 shadow-sm dark:border-slate-800 dark:bg-[#0e1726]">
           <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
-            <span>整机估算效率 η</span>
+            <span>{result.isDynamicTracking ? '整机加权效率 η' : '整机估算效率 η'}</span>
             <Gauge className="h-4 w-4 text-cyan-500" />
           </div>
           <div className="mt-1.5 font-mono text-2xl font-bold tabular-nums tracking-tight text-slate-900 dark:text-cyan-300">
             {result.valid ? `${result.losses.efficiency_pct.toFixed(2)}%` : '--'}
           </div>
           <div className="mt-1 truncate font-mono text-[11px] tabular-nums text-slate-500 dark:text-slate-400">
-            {result.valid ? result.operatingModeLabel : '--'}
+            {result.valid
+              ? result.isDynamicTracking
+                ? `每 ${result.trackUpdateCycles} 周期追踪 · ${result.trackUpdateCount} 次更新`
+                : result.operatingModeLabel
+              : '--'}
           </div>
         </div>
 
@@ -988,9 +1207,13 @@ export function CycloconverterResultView({
                 <span className="rounded border border-slate-200 bg-white px-2 py-0.5 text-slate-700 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200">
                   φ = {hfWaveforms.phiDeg.toFixed(1)}°
                 </span>
-                {(params.alphaPri_deg ?? 0) > 0 || (params.alphaSec_deg ?? 0) > 0 ? (
+                {result.isDynamicTracking ? (
+                  <span className="rounded border border-emerald-500/35 bg-emerald-500/10 px-2 py-0.5 font-semibold text-emerald-700 dark:text-emerald-300">
+                    动态 f_s={hfWaveforms.fSw_kHz.toFixed(1)} kHz · α_p={hfWaveforms.alphaPri_deg.toFixed(0)}° · α_s={hfWaveforms.alphaSec_deg.toFixed(0)}°
+                  </span>
+                ) : (hfWaveforms.alphaPri_deg ?? 0) > 0 || (hfWaveforms.alphaSec_deg ?? 0) > 0 ? (
                   <span className="rounded border border-amber-500/35 bg-amber-500/10 px-2 py-0.5 font-semibold text-amber-700 dark:text-amber-300">
-                    内移相 α_p={(params.alphaPri_deg ?? 0).toFixed(1)}° · α_s={(params.alphaSec_deg ?? 0).toFixed(1)}°
+                    内移相 α_p={hfWaveforms.alphaPri_deg.toFixed(1)}° · α_s={hfWaveforms.alphaSec_deg.toFixed(1)}°
                   </span>
                 ) : null}
                 <span className="rounded border border-slate-200 bg-white px-2 py-0.5 text-slate-700 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200">
@@ -1030,6 +1253,38 @@ export function CycloconverterResultView({
           </div>
         </div>
       </CollapsibleSection>
+
+      {/* Dynamic Per-Phase Optimal Efficiency Tracking Trajectory */}
+      {result.valid && result.isDynamicTracking ? (
+        <CollapsibleSection
+          title={
+            <>
+              <Sparkles className="h-4 w-4 text-emerald-500" />
+              <span>动态最优效率追踪轨迹 · f_s(θ) / α_p(θ) / α_s(θ)</span>
+            </>
+          }
+          subtitle={`每 ${result.trackUpdateCycles} 个开关周期更新一次控制量（半周期共 ${result.trackUpdateCount} 次更新），整机功率加权效率 ${result.losses.efficiency_pct.toFixed(2)}%`}
+          actions={
+            <div className="flex flex-wrap items-center gap-1.5 font-mono text-[10px]">
+              <span className="rounded-md border border-cyan-500/30 bg-cyan-500/10 px-2 py-0.5 font-semibold text-cyan-700 dark:text-cyan-300">
+                f_s: {result.fSwMinTracked_kHz.toFixed(1)}~{result.fSwMaxTracked_kHz.toFixed(1)} kHz
+              </span>
+              <span className="rounded-md border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 font-semibold text-amber-700 dark:text-amber-300">
+                α_p: {result.alphaPriMinTracked_deg.toFixed(0)}°~{result.alphaPriMaxTracked_deg.toFixed(0)}°
+              </span>
+              <span className="rounded-md border border-violet-500/30 bg-violet-500/10 px-2 py-0.5 font-semibold text-violet-700 dark:text-violet-300">
+                α_s: {result.alphaSecMinTracked_deg.toFixed(0)}°~{result.alphaSecMaxTracked_deg.toFixed(0)}°
+              </span>
+            </div>
+          }
+        >
+          <EChartBox
+            option={trackingTrajectoryOption}
+            className="h-[260px] w-full"
+            onClick={handleLineChartClick}
+          />
+        </CollapsibleSection>
+      ) : null}
 
       {/* Loss Breakdown + Electrical Stress Summary Grid */}
       <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-2">

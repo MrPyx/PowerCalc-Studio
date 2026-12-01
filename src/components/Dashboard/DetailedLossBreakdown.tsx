@@ -69,9 +69,18 @@ interface LossRowProps {
   values: number[];
   sharePct: number;
   detail: CalcDetail;
+  isSummary?: boolean;
 }
 
-function LossRow({ name, sub, color, values, sharePct, detail }: LossRowProps) {
+function LossRow({
+  name,
+  sub,
+  color,
+  values,
+  sharePct,
+  detail,
+  isSummary = false,
+}: LossRowProps) {
   const [hovering, setHovering] = useState(false);
   const [armed, setArmed] = useState(false);
   const [expanded, setExpanded] = useState(false);
@@ -109,12 +118,22 @@ function LossRow({ name, sub, color, values, sharePct, detail }: LossRowProps) {
   };
 
   return (
-    <div className="relative" onMouseEnter={handleEnter} onMouseLeave={handleLeave}>
+    <div
+      className={`relative ${
+        isSummary
+          ? 'mb-1 border-b border-slate-200/80 pb-1 dark:border-slate-800'
+          : ''
+      }`}
+      onMouseEnter={handleEnter}
+      onMouseLeave={handleLeave}
+    >
       <div
-        className={`flex items-center gap-2 rounded-lg px-2 py-1.5 transition ${
+        className={`flex min-h-[44px] items-center gap-2 rounded-lg px-2 py-1.5 transition ${
           expanded
             ? 'bg-cyan-500/5 ring-1 ring-cyan-500/30 dark:bg-cyan-500/10'
-            : 'hover:bg-slate-100/70 dark:hover:bg-slate-800/50'
+            : isSummary
+              ? 'bg-slate-50/80 hover:bg-slate-100/80 dark:bg-slate-800/35 dark:hover:bg-slate-800/60'
+              : 'hover:bg-slate-100/70 dark:hover:bg-slate-800/50'
         }`}
       >
         <span
@@ -122,15 +141,21 @@ function LossRow({ name, sub, color, values, sharePct, detail }: LossRowProps) {
           style={{ background: color }}
         />
         <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-            <span className="text-xs font-medium text-slate-700 dark:text-slate-200">
+          <div className="flex min-h-[18px] flex-wrap items-center gap-x-2 gap-y-0.5">
+            <span
+              className={`text-xs leading-[18px] ${
+                isSummary
+                  ? 'font-semibold text-slate-900 dark:text-slate-100'
+                  : 'font-medium text-slate-700 dark:text-slate-200'
+              }`}
+            >
               {name}
             </span>
             {armed && !expanded ? (
               <button
                 type="button"
                 onClick={toggle}
-                className="lab-rise flex items-center gap-1 rounded-md border border-cyan-500/50 bg-cyan-500/10 px-1.5 py-0.5 text-[10px] font-bold text-cyan-700 transition hover:bg-cyan-500/25 dark:border-cyan-400/50 dark:text-cyan-300"
+                className="lab-rise flex items-center gap-1 rounded-md border border-cyan-500/50 bg-cyan-500/10 px-1.5 py-0.5 text-[10px] leading-none font-bold text-cyan-700 transition hover:bg-cyan-500/25 dark:border-cyan-400/50 dark:text-cyan-300"
               >
                 <Sigma className="h-3 w-3" />
                 展开计算过程
@@ -140,7 +165,7 @@ function LossRow({ name, sub, color, values, sharePct, detail }: LossRowProps) {
               <button
                 type="button"
                 onClick={toggle}
-                className="flex items-center gap-0.5 rounded-md px-1.5 py-0.5 text-[10px] font-semibold text-slate-500 transition hover:bg-slate-200/70 hover:text-slate-700 dark:text-slate-400 dark:hover:bg-slate-700/60 dark:hover:text-slate-200"
+                className="flex items-center gap-0.5 rounded-md px-1.5 py-0.5 text-[10px] leading-none font-semibold text-slate-500 transition hover:bg-slate-200/70 hover:text-slate-700 dark:text-slate-400 dark:hover:bg-slate-700/60 dark:hover:text-slate-200"
               >
                 <ChevronUp className="h-3 w-3" />
                 收起
@@ -148,7 +173,7 @@ function LossRow({ name, sub, color, values, sharePct, detail }: LossRowProps) {
             ) : null}
           </div>
           {sub ? (
-            <div className="truncate text-[10px] text-slate-400 dark:text-slate-500">
+            <div className="truncate text-[10px] leading-[14px] text-slate-400 dark:text-slate-500">
               {sub}
             </div>
           ) : null}
@@ -159,7 +184,9 @@ function LossRow({ name, sub, color, values, sharePct, detail }: LossRowProps) {
             className={`w-[56px] shrink-0 text-right font-mono text-xs tabular-nums sm:w-[72px] ${
               i === values.length - 1
                 ? 'font-bold text-slate-800 dark:text-slate-100'
-                : 'text-slate-500 dark:text-slate-400'
+                : isSummary && i === 0
+                  ? 'font-semibold text-slate-700 dark:text-slate-200'
+                  : 'text-slate-500 dark:text-slate-400'
             }`}
           >
             {f(v)}
@@ -306,7 +333,16 @@ function MosfetGroup({
     color: string;
     total: number;
     sub?: string;
+    isSummary?: boolean;
   }[] = [
+    {
+      key: 'perDeviceTotal',
+      name: '单管总损耗',
+      color: '#10b981',
+      total: loss.total_W,
+      sub: `结温热耗散 ${f(loss.perDeviceDieLoss_W)} W + 栅极驱动 ${f(loss.gateDrive_W / totalDevices)} W`,
+      isSummary: true,
+    },
     {
       key: 'turnOn',
       name: '开通损耗',
@@ -374,6 +410,7 @@ function MosfetGroup({
               values={values}
               sharePct={totalLoss > 0 ? (it.total / totalLoss) * 100 : 0}
               detail={details[it.key]}
+              isSummary={it.isSummary}
             />
           );
         })}
