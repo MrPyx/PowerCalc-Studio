@@ -88,7 +88,7 @@ input[type='range'].lab-slider::-moz-range-thumb {
   animation: lab-rise 0.16s ease-out;
 }
 
-/* 2s hover-to-arm progress for loss detail reveal */
+/* 0.2s hover-to-arm progress for loss detail reveal */
 @keyframes lab-hover-fill {
   from {
     width: 0%;
@@ -99,7 +99,7 @@ input[type='range'].lab-slider::-moz-range-thumb {
 }
 
 .lab-hover-fill {
-  animation: lab-hover-fill 2s linear forwards;
+  animation: lab-hover-fill 0.2s linear forwards;
 }
 
 /* Custom slim scrollbars */

@@ -19,6 +19,7 @@ import {
   synthesizeHighFreqWaveforms,
   type CycloconverterDabParams,
 } from './engine';
+import { CycloconverterDetailedLossBreakdown } from './CycloconverterDetailedLossBreakdown';
 import { SchematicSvg } from './SchematicSvg';
 
 interface CycloconverterResultViewProps {
@@ -456,13 +457,16 @@ export function CycloconverterResultView({
     }
 
     const { losses } = result;
+    const totalFets =
+      4 * Math.max(1, Math.round(params.nParallelPri ?? 1)) +
+      8 * Math.max(1, Math.round(params.nParallelSec ?? 1));
     const items = [
       { name: '原边 MOS 导通', value: Number(losses.priConduction_W.toFixed(2)) },
       { name: '原边 MOS 开关', value: Number(losses.priSwitching_W.toFixed(2)) },
       { name: '副边对顶 MOS 导通', value: Number(losses.secConduction_W.toFixed(2)) },
       { name: '副边死区体二极管', value: Number(losses.secDeadTime_W.toFixed(2)) },
       { name: '副边 MOS 开关', value: Number(losses.secSwitching_W.toFixed(2)) },
-      { name: '栅极驱动 (12 管)', value: Number(losses.gateDriveTotal_W.toFixed(2)) },
+      { name: `栅极驱动 (${totalFets} 管)`, value: Number(losses.gateDriveTotal_W.toFixed(2)) },
       { name: '谐振腔/绕组 ESR', value: Number(losses.tankEsr_W.toFixed(2)) },
       { name: '磁性元件铁损', value: Number(losses.magCore_W.toFixed(2)) },
     ];
@@ -570,7 +574,7 @@ export function CycloconverterResultView({
         },
       ],
     };
-  }, [result, isDark, lossChartType]);
+  }, [result, isDark, lossChartType, params.nParallelPri, params.nParallelSec]);
 
   // 4. Load Efficiency & ZVS Coverage Sweep Option (10% ~ 100% load)
   const loadSweepOption = useMemo<echarts.EChartsCoreOption>(() => {
@@ -787,7 +791,7 @@ export function CycloconverterResultView({
         }
       >
         <div className="rounded-lg border border-slate-100 bg-slate-50/70 p-2 dark:border-slate-800/80 dark:bg-[#080d16]/70">
-          <SchematicSvg isDark={isDark} />
+          <SchematicSvg isDark={isDark} params={params} result={result} />
         </div>
       </CollapsibleSection>
 
@@ -984,6 +988,11 @@ export function CycloconverterResultView({
                 <span className="rounded border border-slate-200 bg-white px-2 py-0.5 text-slate-700 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200">
                   φ = {hfWaveforms.phiDeg.toFixed(1)}°
                 </span>
+                {(params.alphaPri_deg ?? 0) > 0 || (params.alphaSec_deg ?? 0) > 0 ? (
+                  <span className="rounded border border-amber-500/35 bg-amber-500/10 px-2 py-0.5 font-semibold text-amber-700 dark:text-amber-300">
+                    内移相 α_p={(params.alphaPri_deg ?? 0).toFixed(1)}° · α_s={(params.alphaSec_deg ?? 0).toFixed(1)}°
+                  </span>
+                ) : null}
                 <span className="rounded border border-slate-200 bg-white px-2 py-0.5 text-slate-700 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200">
                   i_Lr,pk = {hfWaveforms.iLrPeak_A.toFixed(2)} A · v_Cr,pk = {hfWaveforms.vCrPeak_V.toFixed(1)} V
                 </span>
@@ -1108,7 +1117,11 @@ export function CycloconverterResultView({
                 </tr>
                 <tr>
                   <td className="py-2 pr-2 font-sans font-medium text-slate-700 dark:text-slate-200">
-                    原边全桥 (Q1~Q4) 电流
+                    原边全桥 (Q1~Q4
+                    {Math.max(1, Math.round(params.nParallelPri ?? 1)) > 1
+                      ? `, ${Math.max(1, Math.round(params.nParallelPri ?? 1))}并`
+                      : ''}
+                    ) 电流
                   </td>
                   <td className="py-2 px-2 text-right text-slate-900 dark:text-slate-100">
                     {result.stress.iPriRmsTotal_A.toFixed(2)} A
@@ -1119,7 +1132,11 @@ export function CycloconverterResultView({
                 </tr>
                 <tr>
                   <td className="py-2 pr-2 font-sans font-medium text-slate-700 dark:text-slate-200">
-                    副边对顶全桥 (8 管, 2×R_ds)
+                    副边对顶全桥 ({8 * Math.max(1, Math.round(params.nParallelSec ?? 1))} 管
+                    {Math.max(1, Math.round(params.nParallelSec ?? 1)) > 1
+                      ? `, ${Math.max(1, Math.round(params.nParallelSec ?? 1))}并`
+                      : ', 2×R_ds'}
+                    )
                   </td>
                   <td className="py-2 px-2 text-right text-slate-900 dark:text-slate-100">
                     {result.stress.iLrRmsTotal_A.toFixed(2)} A
@@ -1195,6 +1212,9 @@ export function CycloconverterResultView({
           </div>
         </CollapsibleSection>
       </div>
+
+      {/* Detailed Loss Breakdown (matching Synchronous Half-Bridge / Full-Bridge style) */}
+      <CycloconverterDetailedLossBreakdown params={params} result={result} />
 
       {/* Load Efficiency & ZVS Coverage Sweep Section */}
       <CollapsibleSection

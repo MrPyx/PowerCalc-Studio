@@ -186,6 +186,7 @@ export function InductorForm({ params, onChange, loss }: InductorFormProps) {
                 unit="%"
                 step={1}
                 min={0}
+                max={100}
                 onChange={(v) =>
                   updateWinding({ ccaCopperWeightPct: Math.min(100, v) })
                 }

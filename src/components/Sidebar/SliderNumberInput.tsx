@@ -69,8 +69,9 @@ export function SliderNumberInput({
     !!defaultRange && (min !== defaultRange.min || max !== defaultRange.max);
 
   const commitDraft = () => {
-    const parsed = Number(draft);
-    if (Number.isFinite(parsed)) {
+    const trimmed = draft.trim();
+    const parsed = Number(trimmed);
+    if (trimmed !== '' && Number.isFinite(parsed)) {
       const clamped = Math.min(max, Math.max(min, parsed));
       onChange(clamped);
       setDraft(formatNumber(clamped, precision));
@@ -89,22 +90,30 @@ export function SliderNumberInput({
     }
   };
 
-  const applyMin = (raw: string) => {
-    setMinDraft(raw);
-    const parsed = Number(raw);
-    if (raw.trim() === '' || !Number.isFinite(parsed)) return;
+  const commitMin = () => {
+    const trimmed = minDraft.trim();
+    const parsed = Number(trimmed);
+    if (trimmed === '' || !Number.isFinite(parsed)) {
+      setMinDraft(trimBound(min));
+      return;
+    }
     let lo = round2(parsed);
     if (lo >= max) lo = round2(max - 0.01);
     onRangeChange?.(lo, max);
+    setMinDraft(trimBound(lo));
   };
 
-  const applyMax = (raw: string) => {
-    setMaxDraft(raw);
-    const parsed = Number(raw);
-    if (raw.trim() === '' || !Number.isFinite(parsed)) return;
+  const commitMax = () => {
+    const trimmed = maxDraft.trim();
+    const parsed = Number(trimmed);
+    if (trimmed === '' || !Number.isFinite(parsed)) {
+      setMaxDraft(trimBound(max));
+      return;
+    }
     let hi = round2(parsed);
     if (hi <= min) hi = round2(min + 0.01);
     onRangeChange?.(min, hi);
+    setMaxDraft(trimBound(hi));
   };
 
   const resetRange = () => {
@@ -136,8 +145,14 @@ export function SliderNumberInput({
             onChange={(e) => {
               const raw = e.target.value;
               setDraft(raw);
-              const parsed = Number(raw);
-              if (raw.trim() !== '' && Number.isFinite(parsed)) {
+              const trimmed = raw.trim();
+              const parsed = Number(trimmed);
+              if (
+                trimmed !== '' &&
+                Number.isFinite(parsed) &&
+                parsed >= min &&
+                parsed <= max
+              ) {
                 onChange(parsed);
               }
             }}
@@ -147,7 +162,6 @@ export function SliderNumberInput({
             }}
             onKeyDown={(e) => {
               if (e.key === 'Enter') {
-                commitDraft();
                 (e.target as HTMLInputElement).blur();
               }
             }}
@@ -214,8 +228,8 @@ export function SliderNumberInput({
               step={0.01}
               value={minDraft}
               aria-label={`${label} 滑块下限`}
-              onChange={(e) => applyMin(e.target.value)}
-              onBlur={() => setMinDraft(trimBound(min))}
+              onChange={(e) => setMinDraft(e.target.value)}
+              onBlur={commitMin}
               onKeyDown={(e) => {
                 if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
               }}
@@ -231,8 +245,8 @@ export function SliderNumberInput({
               step={0.01}
               value={maxDraft}
               aria-label={`${label} 滑块上限`}
-              onChange={(e) => applyMax(e.target.value)}
-              onBlur={() => setMaxDraft(trimBound(max))}
+              onChange={(e) => setMaxDraft(e.target.value)}
+              onBlur={commitMax}
               onKeyDown={(e) => {
                 if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
               }}

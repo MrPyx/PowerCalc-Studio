@@ -92,7 +92,7 @@ function LossRow({ name, sub, color, values, sharePct, detail }: LossRowProps) {
       timer.current = window.setTimeout(() => {
         timer.current = null;
         setArmed(true);
-      }, 2000);
+      }, 200);
     }
   };
 
@@ -456,7 +456,7 @@ export function DetailedLossBreakdown({
       subtitle={
         <>
           <Timer className="h-3 w-3" />
-          鼠标悬停损耗项 2 秒，点击「展开计算过程」查看公式与逐步代入
+          点击「展开计算过程」查看公式与逐步代入
         </>
       }
       actions={

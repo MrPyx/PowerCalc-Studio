@@ -81,6 +81,32 @@ export function FlybackDevicePanel({
 
   const [coreSeries, setCoreSeries] = useState<string>('all');
   const [coreSearch, setCoreSearch] = useState('');
+  const [primaryTurnsFocused, setPrimaryTurnsFocused] = useState(false);
+  const [primaryTurnsDraft, setPrimaryTurnsDraft] = useState(() =>
+    String(Number.isFinite(params.xfmrPrimaryTurns) ? params.xfmrPrimaryTurns : 1),
+  );
+
+  useEffect(() => {
+    if (!primaryTurnsFocused) {
+      setPrimaryTurnsDraft(
+        String(Number.isFinite(params.xfmrPrimaryTurns) ? params.xfmrPrimaryTurns : 1),
+      );
+    }
+  }, [params.xfmrPrimaryTurns, primaryTurnsFocused]);
+
+  const commitPrimaryTurns = () => {
+    const trimmed = primaryTurnsDraft.trim();
+    const parsed = Number(trimmed);
+    if (trimmed !== '' && Number.isFinite(parsed)) {
+      const clamped = Math.max(1, Math.round(parsed));
+      onChangeParams({ xfmrPrimaryTurns: clamped });
+      setPrimaryTurnsDraft(String(clamped));
+    } else {
+      setPrimaryTurnsDraft(
+        String(Number.isFinite(params.xfmrPrimaryTurns) ? params.xfmrPrimaryTurns : 1),
+      );
+    }
+  };
 
   const [presets, setPresets] = useState<MosfetPreset[]>(() =>
     loadMosfetPresetLibrary(),
@@ -733,15 +759,28 @@ export function FlybackDevicePanel({
                   <input
                     type="number"
                     aria-label="原边匝数 N_p"
-                    value={Number.isFinite(params.xfmrPrimaryTurns) ? params.xfmrPrimaryTurns : 1}
+                    value={primaryTurnsDraft}
                     min={1}
                     step={1}
+                    onFocus={() => setPrimaryTurnsFocused(true)}
                     onChange={(e) => {
-                      const v = Number(e.target.value);
-                      if (Number.isFinite(v)) {
+                      const raw = e.target.value;
+                      setPrimaryTurnsDraft(raw);
+                      const trimmed = raw.trim();
+                      const v = Number(trimmed);
+                      if (trimmed !== '' && Number.isFinite(v) && v >= 1) {
                         onChangeParams({
-                          xfmrPrimaryTurns: Math.max(1, Math.round(v)),
+                          xfmrPrimaryTurns: Math.round(v),
                         });
+                      }
+                    }}
+                    onBlur={() => {
+                      setPrimaryTurnsFocused(false);
+                      commitPrimaryTurns();
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        (e.target as HTMLInputElement).blur();
                       }
                     }}
                     className="w-full min-w-0 bg-transparent font-mono text-xs font-semibold tabular-nums text-slate-900 outline-none dark:text-slate-100"

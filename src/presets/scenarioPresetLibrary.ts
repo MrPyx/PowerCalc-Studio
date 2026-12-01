@@ -167,6 +167,16 @@ function writeSeededTopologies(ids: Iterable<string>): void {
   }
 }
 
+export function markSeededTopologies(topologyIds: Iterable<string>): void {
+  const merged = readSeededTopologies();
+  for (const id of topologyIds) {
+    if (typeof id === 'string' && id) {
+      merged.add(id);
+    }
+  }
+  writeSeededTopologies(merged);
+}
+
 export function loadScenarioPresetLibrary(): ScenarioPreset[] {
   const factory = factoryScenarioPresets();
   const factoryTopologyIds = new Set(factory.map((p) => p.topologyId));

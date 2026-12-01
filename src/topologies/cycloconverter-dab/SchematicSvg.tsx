@@ -1,12 +1,16 @@
+import type { CycloconverterDabParams, CycloconverterResult } from './engine';
+
 interface SchematicSvgProps {
   isDark?: boolean;
+  params?: Partial<CycloconverterDabParams>;
+  result?: CycloconverterResult;
 }
 
 /**
  * Built-in vector schematic for Resonant Cycloconverter-DAB (Single-Stage Isolated Bidirectional DC-AC).
  * Replaceable placeholder for user's refined local SVG.
  */
-export function SchematicSvg({ isDark = true }: SchematicSvgProps) {
+export function SchematicSvg({ isDark = true, params, result }: SchematicSvgProps) {
   const wire = isDark ? '#cbd5e1' : '#334155';
   const accent = isDark ? '#38bdf8' : '#0284c7';
   const secAccent = isDark ? '#34d399' : '#059669';
@@ -16,6 +20,30 @@ export function SchematicSvg({ isDark = true }: SchematicSvgProps) {
   const textMuted = isDark ? '#94a3b8' : '#475569';
   const boxFill = isDark ? 'rgba(15, 23, 42, 0.55)' : 'rgba(248, 250, 252, 0.85)';
   const boxStroke = isDark ? 'rgba(148, 163, 184, 0.25)' : 'rgba(100, 116, 139, 0.3)';
+  const resBadgeFill = isDark ? 'rgba(251, 191, 36, 0.08)' : 'rgba(217, 119, 6, 0.08)';
+  const resBadgeStroke = isDark ? 'rgba(251, 191, 36, 0.35)' : 'rgba(217, 119, 6, 0.35)';
+
+  // Live resonant frequency f_r = 1 / (2 * pi * sqrt(L_r * C_r)) [kHz]
+  const liveFRes_kHz = (() => {
+    if (result?.valid && Number.isFinite(result.fRes_kHz) && result.fRes_kHz > 0) {
+      return result.fRes_kHz;
+    }
+    const lr_uH = params?.lr_uH;
+    const cr_nF = params?.cr_nF;
+    if (
+      typeof lr_uH === 'number' &&
+      typeof cr_nF === 'number' &&
+      Number.isFinite(lr_uH) &&
+      Number.isFinite(cr_nF) &&
+      lr_uH > 0 &&
+      cr_nF > 0
+    ) {
+      return 1 / (2 * Math.PI * Math.sqrt(lr_uH * 1e-6 * cr_nF * 1e-9)) / 1e3;
+    }
+    return null;
+  })();
+
+  const fResText = liveFRes_kHz !== null ? `${liveFRes_kHz.toFixed(2)} kHz` : '-- kHz';
 
   // Helper to draw a compact MOSFET symbol centered at (x, y) vertical
   const renderMosfet = (x: number, y: number, label: string, color: string, labelSide: 'left' | 'right' = 'left') => (
@@ -206,6 +234,39 @@ export function SchematicSvg({ isDark = true }: SchematicSvgProps) {
         <line x1="454" y1="132" x2="500" y2="132" stroke={resAccent} strokeWidth="1.4" />
         <polygon points="500,128 508,132 500,136" fill={resAccent} />
         <text x="478" y="148" textAnchor="middle" fill={resAccent} fontSize="10" fontWeight="600" fontFamily="JetBrains Mono, monospace">i_Lr(t)</text>
+
+        {/* Live Resonant Frequency Badge */}
+        <rect
+          x="444"
+          y="200"
+          width="130"
+          height="48"
+          rx="6"
+          fill={resBadgeFill}
+          stroke={resBadgeStroke}
+          strokeWidth="1"
+        />
+        <text
+          x="509"
+          y="217"
+          textAnchor="middle"
+          fill={textMuted}
+          fontSize="9.5"
+          fontWeight="600"
+        >
+          谐振频率 f_r
+        </text>
+        <text
+          x="509"
+          y="237"
+          textAnchor="middle"
+          fill={resAccent}
+          fontSize="13"
+          fontWeight="700"
+          fontFamily="JetBrains Mono, monospace"
+        >
+          {fResText}
+        </text>
 
         {/* === 4. Secondary Back-to-Back Bidirectional Full Bridge (S11a/b ~ S14a/b) === */}
         <line x1="660" y1="68" x2="862" y2="68" stroke={wire} strokeWidth="1.8" />

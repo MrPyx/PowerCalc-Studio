@@ -18,21 +18,30 @@ import {
   createDefaultComponents,
   type ScenarioPreset,
 } from './presets/devicePresets';
+import { loadInductorPresetLibrary } from './presets/inductorPresetLibrary';
+import { loadMosfetPresetLibrary } from './presets/presetLibrary';
 import {
   cloneScenarioPreset,
   loadScenarioPresetLibrary,
+  markSeededTopologies,
   saveScenarioPresetLibrary,
 } from './presets/scenarioPresetLibrary';
 import { getTopology, listTopologies } from './topologies/registry';
 import type { ComponentConfig } from './types/components';
 import type { InputFieldSchema } from './types/topology';
-import { exportDesignJson, parseDesignJson } from './utils/configIO';
 import {
-  applyPresetBundle,
-  exportAllPresetLibraries,
-  parsePresetBundleJson,
-} from './utils/presetBundleIO';
+  buildConfigSnapshot,
+  downloadConfigSnapshot,
+  loadWorkspaceState,
+  mergeImportedSnapshotState,
+  parseConfigJson,
+  persistImportedLibraries,
+  saveWorkspaceState,
+  type ConfigSnapshotScope,
+} from './utils/configIO';
+import { applyPresetBundle } from './utils/presetBundleIO';
 import {
+  loadAllSliderRanges,
   loadSliderRanges,
   saveSliderRanges,
   type SliderRange,
@@ -61,34 +70,31 @@ export function App() {
   const topologies = useMemo(() => listTopologies(), []);
   const defaultTopology = topologies[0];
 
-  const [topologyId, setTopologyId] = useState<string>(defaultTopology.id);
-  const [paramsByTopology, setParamsByTopology] = useState<
-    Record<string, Record<string, number | string>>
-  >(() => {
-    const initial: Record<string, Record<string, number | string>> = {};
-    for (const topo of topologies) {
-      initial[topo.id] = { ...topo.defaultParams };
-    }
-    return initial;
-  });
-  const [components, setComponents] = useState<ComponentConfig>(() =>
-    createDefaultComponents(),
-  );
-  const [sliderRanges, setSliderRanges] = useState<Record<string, SliderRange>>(
-    () => loadSliderRanges(defaultTopology.id),
-  );
   const [scenarioPresets, setScenarioPresets] = useState<ScenarioPreset[]>(() =>
     loadScenarioPresetLibrary(),
   );
+  const initialWorkspace = useMemo(
+    () => loadWorkspaceState(topologies, scenarioPresets, defaultScenarioIdFor),
+    // Only compute initial workspace once on mount
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
+  );
+
+  const [topologyId, setTopologyId] = useState<string>(
+    initialWorkspace.topologyId,
+  );
+  const [paramsByTopology, setParamsByTopology] = useState<
+    Record<string, Record<string, number | string>>
+  >(initialWorkspace.paramsByTopology);
+  const [components, setComponents] = useState<ComponentConfig>(
+    initialWorkspace.components,
+  );
+  const [sliderRanges, setSliderRanges] = useState<Record<string, SliderRange>>(
+    () => loadSliderRanges(initialWorkspace.topologyId),
+  );
   const [activeScenarioByTopology, setActiveScenarioByTopology] = useState<
     Record<string, string>
-  >(() => {
-    const initial: Record<string, string> = {};
-    for (const topo of topologies) {
-      initial[topo.id] = defaultScenarioIdFor(topo.id, scenarioPresets);
-    }
-    return initial;
-  });
+  >(initialWorkspace.activeScenarioByTopology);
   const [isDark, setIsDark] = useState<boolean>(() => {
     if (typeof document !== 'undefined') {
       return document.documentElement.classList.contains('dark');
@@ -147,6 +153,15 @@ export function App() {
   useEffect(() => {
     saveScenarioPresetLibrary(scenarioPresets);
   }, [scenarioPresets]);
+
+  useEffect(() => {
+    saveWorkspaceState({
+      topologyId,
+      paramsByTopology,
+      components,
+      activeScenarioByTopology,
+    });
+  }, [topologyId, paramsByTopology, components, activeScenarioByTopology]);
 
   useEffect(() => {
     if (!toast) return;
@@ -264,65 +279,117 @@ export function App() {
     setToast({ kind: 'success', text: '已重置为默认工程参数' });
   };
 
-  const handleExportJson = () => {
-    exportDesignJson(activePlugin.id, topologyParams, components);
-    setToast({ kind: 'success', text: '已导出 JSON 设计方案文件' });
+  const handleExportConfig = (
+    scope: ConfigSnapshotScope,
+    selectedTopologyIds: string[],
+  ) => {
+    const snapshot = buildConfigSnapshot({
+      scope,
+      selectedTopologyIds,
+      activeTopologyId: activePlugin.id,
+      paramsByTopology,
+      activeScenarioByTopology,
+      components,
+      scenarios: scenarioPresets,
+      topologies,
+    });
+    downloadConfigSnapshot(snapshot);
+    const scopeLabel =
+      snapshot.scope === 'all'
+        ? '全部配置'
+        : `${snapshot.topologyIds.length} 个拓扑插件配置`;
+    const indPart =
+      snapshot.libraries.inductors !== undefined
+        ? ` · 电感 ${snapshot.libraries.inductors.length}`
+        : '';
+    setToast({
+      kind: 'success',
+      text: `已导出${scopeLabel}（工况 ${snapshot.libraries.scenarios.length} · MOSFET ${snapshot.libraries.mosfets.length}${indPart}）`,
+    });
   };
 
-  const handleImportJsonFile = (file: File) => {
+  const handleImportConfigFile = (file: File) => {
     const reader = new FileReader();
     reader.onload = () => {
       const content = typeof reader.result === 'string' ? reader.result : '';
-      const result = parseDesignJson(content);
+      const result = parseConfigJson(content, topologies);
       if (!result.ok) {
         setToast({ kind: 'error', text: result.error });
         return;
       }
+
+      if (result.format === 'snapshot') {
+        const merged = mergeImportedSnapshotState({
+          snapshot: result.data,
+          current: {
+            topologyId: activePlugin.id,
+            paramsByTopology,
+            activeScenarioByTopology,
+            components,
+            scenarios: scenarioPresets,
+            mosfets: loadMosfetPresetLibrary(),
+            inductors: loadInductorPresetLibrary(),
+            sliderRanges: loadAllSliderRanges(),
+          },
+          allTopologyIds: topologies.map((t) => t.id),
+        });
+
+        persistImportedLibraries({
+          scenarios: merged.scenarios,
+          mosfets: merged.mosfets,
+          inductors: merged.inductors,
+          sliderRanges: merged.sliderRanges,
+          seededTopologyIds: merged.seededTopologyIds,
+        });
+
+        setScenarioPresets(merged.scenarios);
+        setTopologyId(merged.topologyId);
+        setParamsByTopology(merged.paramsByTopology);
+        setComponents(merged.components);
+        setActiveScenarioByTopology(merged.activeScenarioByTopology);
+        setSliderRanges(merged.sliderRanges[merged.topologyId] ?? {});
+
+        const scopeLabel =
+          result.data.scope === 'all'
+            ? '全部配置'
+            : `${result.data.topologyIds.length} 个拓扑插件配置`;
+        setToast({
+          kind: 'success',
+          text: `已成功导入${scopeLabel}（工况 ${result.data.libraries.scenarios.length} · MOSFET ${result.data.libraries.mosfets.length}）`,
+        });
+        return;
+      }
+
+      if (result.format === 'legacy-preset-bundle') {
+        markSeededTopologies(topologies.map((t) => t.id));
+        applyPresetBundle(result.data);
+        handleScenarioLibraryChange(result.data.scenarios);
+        setSliderRanges(loadSliderRanges(activePlugin.id));
+        setToast({
+          kind: 'success',
+          text: `已兼容导入旧版预设库（工况 ${result.data.scenarios.length} · MOSFET ${result.data.mosfets.length} · 电感 ${result.data.inductors.length}）`,
+        });
+        return;
+      }
+
+      // legacy-design (v1)
+      const targetPlugin = getTopology(result.data.topologyId);
       setTopologyId(result.data.topologyId);
       setParamsByTopology((prev) => ({
         ...prev,
         [result.data.topologyId]: result.data.topologyParams,
       }));
-      setComponents(result.data.components);
+      if (targetPlugin?.usesSharedDevicePanel !== false) {
+        setComponents(result.data.components);
+      }
       setActiveScenarioFor(result.data.topologyId, '');
       setToast({
         kind: 'success',
-        text: `已成功导入配置：${file.name}`,
+        text: `已兼容导入旧版设计方案：${file.name}`,
       });
     };
     reader.onerror = () => {
       setToast({ kind: 'error', text: '读取本地文件失败，请重试。' });
-    };
-    reader.readAsText(file, 'utf-8');
-  };
-
-  const handleExportPresetBundle = () => {
-    const bundle = exportAllPresetLibraries(scenarioPresets);
-    setToast({
-      kind: 'success',
-      text: `已导出全部预设库（工况 ${bundle.scenarios.length} · MOSFET ${bundle.mosfets.length} · 电感 ${bundle.inductors.length}）`,
-    });
-  };
-
-  const handleImportPresetBundleFile = (file: File) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      const content = typeof reader.result === 'string' ? reader.result : '';
-      const result = parsePresetBundleJson(content);
-      if (!result.ok) {
-        setToast({ kind: 'error', text: result.error });
-        return;
-      }
-      applyPresetBundle(result.data);
-      handleScenarioLibraryChange(result.data.scenarios);
-      setSliderRanges(loadSliderRanges(activePlugin.id));
-      setToast({
-        kind: 'success',
-        text: `已恢复全部预设库（工况 ${result.data.scenarios.length} · MOSFET ${result.data.mosfets.length} · 电感 ${result.data.inductors.length}）`,
-      });
-    };
-    reader.onerror = () => {
-      setToast({ kind: 'error', text: '读取预设库备份文件失败，请重试。' });
     };
     reader.readAsText(file, 'utf-8');
   };
@@ -340,10 +407,8 @@ export function App() {
         seedScenarioParams={topologyParams}
         seedComponents={components}
         onReset={handleReset}
-        onExportJson={handleExportJson}
-        onImportJsonFile={handleImportJsonFile}
-        onExportPresetBundle={handleExportPresetBundle}
-        onImportPresetBundleFile={handleImportPresetBundleFile}
+        onExportConfig={handleExportConfig}
+        onImportConfigFile={handleImportConfigFile}
         isDark={isDark}
         onToggleTheme={() => setIsDark((d) => !d)}
       />

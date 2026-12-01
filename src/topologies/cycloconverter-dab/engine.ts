@@ -20,29 +20,32 @@ export interface CycloconverterDabParams extends Record<string, number | string>
   turnsRatio_n: number;   // Transformer turns ratio n = N_s / N_p
   lr_uH: number;          // Series resonant inductance L_r [µH]
   cr_nF: number;          // Series resonant capacitance C_r [nF]
+  alphaPri_deg: number;   // Primary bridge inner phase-shift angle α_p [deg] (0 = 50% square wave)
+  alphaSec_deg: number;   // Secondary bridge inner phase-shift angle α_s [deg] (0 = 50% square wave)
 
-  // MOSFET preset selection metadata
-  syncSameMosfet: number;    // 1 = primary & secondary share same MOSFET model, 0 = independent
+  // MOSFET preset selection metadata (primary & secondary are always configured independently)
   priMosfetPresetId: string; // Selected MOSFET preset id for primary full bridge (or 'custom')
   secMosfetPresetId: string; // Selected MOSFET preset id for secondary back-to-back bridge (or 'custom')
 
   // Primary MOSFET parameters (Q1 ~ Q4)
   vdsMaxPri_V: number;    // Primary MOSFET rated V_ds,max [V] (for voltage margin check)
-  rdsOnPri_mOhm: number;  // Primary R_ds(on),p [mΩ]
-  cossPri_pF: number;     // Primary C_oss,p [pF]
+  rdsOnPri_mOhm: number;  // Primary single-FET R_ds(on),p [mΩ]
+  cossPri_pF: number;     // Primary single-FET C_oss,p [pF]
   tSwPri_ns: number;      // Primary switching time t_sw,p [ns]
-  qgPri_nC: number;       // Primary gate charge Q_g,p [nC]
+  qgPri_nC: number;       // Primary single-FET gate charge Q_g,p [nC]
   vgsPri_V: number;       // Primary gate drive voltage V_gs,p [V]
+  nParallelPri: number;   // Number of parallel MOSFETs per primary switch position (>= 1)
 
-  // Secondary back-to-back MOSFET parameters (S11a/b ~ S14a/b, 8 FETs)
+  // Secondary back-to-back MOSFET parameters (S11a/b ~ S14a/b, 8 switch positions)
   vdsMaxSec_V: number;    // Secondary MOSFET rated V_ds,max [V] (for voltage margin check)
   rdsOnSec_mOhm: number;  // Secondary single-FET R_ds(on),s [mΩ] (2x per bidirectional arm)
-  cossSec_pF: number;     // Secondary C_oss,s [pF] (used for ZVS charge & hard-sw Coss loss)
+  cossSec_pF: number;     // Secondary single-FET C_oss,s [pF] (used for ZVS charge & hard-sw Coss loss)
   vfSec_V: number;        // Secondary body diode forward voltage V_f [V]
   tDead_ns: number;       // Dead time t_d [ns]
   tSwSec_ns: number;      // Secondary switching time t_sw,s [ns]
-  qgSec_nC: number;       // Secondary gate charge Q_g,s [nC]
+  qgSec_nC: number;       // Secondary single-FET gate charge Q_g,s [nC]
   vgsSec_V: number;       // Secondary gate drive voltage V_gs,s [V]
+  nParallelSec: number;   // Number of parallel MOSFETs per secondary switch position (>= 1)
 
   // Resonant tank & magnetics loss parameters
   tankEsr_mOhm: number;   // Equivalent series resistance of L_r + C_r + transformer windings [mΩ]
@@ -59,9 +62,10 @@ export const DEFAULT_CYCLOCONVERTER_PARAMS: CycloconverterDabParams = {
   turnsRatio_n: 1.0,
   lr_uH: 45,
   cr_nF: 150,
+  alphaPri_deg: 0,
+  alphaSec_deg: 0,
 
-  // Default to Infineon IMZA65R027M1H (650V / 27mΩ CoolSiC) from shared preset library
-  syncSameMosfet: 1,
+  // Primary & secondary MOSFETs are configured independently by default
   priMosfetPresetId: 'imza65r027m1h',
   secMosfetPresetId: 'imza65r027m1h',
 
@@ -71,6 +75,7 @@ export const DEFAULT_CYCLOCONVERTER_PARAMS: CycloconverterDabParams = {
   tSwPri_ns: 24,
   qgPri_nC: 55,
   vgsPri_V: 18,
+  nParallelPri: 1,
 
   vdsMaxSec_V: 650,
   rdsOnSec_mOhm: 27,
@@ -80,6 +85,7 @@ export const DEFAULT_CYCLOCONVERTER_PARAMS: CycloconverterDabParams = {
   tSwSec_ns: 24,
   qgSec_nC: 55,
   vgsSec_V: 18,
+  nParallelSec: 1,
 
   tankEsr_mOhm: 80,
   magCoreLoss_W: 12,
@@ -116,10 +122,18 @@ export interface LineCycleSlice {
   iLrPeak_A: number;      // HF peak resonant current envelope at this theta [A]
   vCrRms_V: number;       // HF RMS resonant capacitor voltage [V]
   vCrPeak_V: number;      // HF peak resonant capacitor voltage [V]
-  iPriTurnOn_A: number;   // Primary-referred current at primary turn-on (tau = 0) [A]
-  iSecTurnOn_A: number;   // Secondary resonant current at secondary turn-on (tau = phi) [A]
-  priZvs: boolean;        // Primary bridge ZVS achieved at this theta
-  secZvs: boolean;        // Secondary bridge ZVS achieved at this theta
+  iPriTurnOn_A: number;   // Worst-case primary-referred turn-on current across leading/lagging legs [A]
+  iSecTurnOn_A: number;   // Worst-case secondary turn-on current across leading/lagging legs [A]
+  iPriLeadTurnOn_A: number; // Primary leading leg turn-on current at tau = +alpha_p/2 [A]
+  iPriLagTurnOn_A: number;  // Primary lagging leg turn-on current at tau = -alpha_p/2 [A]
+  iSecLeadTurnOn_A: number; // Secondary leading leg turn-on current at tau = phi + alpha_s/2 [A]
+  iSecLagTurnOn_A: number;  // Secondary lagging leg turn-on current at tau = phi - alpha_s/2 [A]
+  priLeadZvs: boolean;    // Primary leading leg ZVS achieved
+  priLagZvs: boolean;     // Primary lagging leg ZVS achieved
+  secLeadZvs: boolean;    // Secondary leading leg ZVS achieved
+  secLagZvs: boolean;     // Secondary lagging leg ZVS achieved
+  priZvs: boolean;        // Primary bridge full ZVS achieved at this theta
+  secZvs: boolean;        // Secondary bridge full ZVS achieved at this theta
   anyHardSwitching: boolean;
 }
 
@@ -144,11 +158,15 @@ export interface CycloconverterStressSummary {
 
 export interface CycloconverterLossBreakdown {
   priConduction_W: number;
+  priTurnOff_W: number;
+  priHardOn_W: number;
   priSwitching_W: number;
   priGate_W: number;
   priTotal_W: number;
   secConduction_W: number;
   secDeadTime_W: number;
+  secTurnOff_W: number;
+  secHardOn_W: number;
   secSwitching_W: number;
   secGate_W: number;
   secTotal_W: number;
@@ -233,12 +251,17 @@ const HF_PEAK_SAMPLES = 64; // Half switching cycle samples for peak detection
 
 /**
  * Compute odd-harmonic (k = 1, 3, 5) Fourier coefficients for i_Lr(tau) and v_Cr(tau)
- * at a given line-cycle operating point (vGrid_V, phiRad).
+ * at a given line-cycle operating point (vGrid_V, phiRad) with inner phase-shift angles alphaPriRad, alphaSecRad.
+ *
+ * For a centered 3-level quasi-square wave with zero-voltage dwell angle alpha:
+ *   v_k(tau) = (4 * V / (k * pi)) * cos(k * alpha / 2) * sin(k * tau)
  */
 function solveHarmonicsAtSlice(
   vPriRef_V: number,
   vSec_V: number,
   phiRad: number,
+  alphaPriRad: number,
+  alphaSecRad: number,
   omegaS: number,
   lr_H: number,
   cr_F: number,
@@ -247,8 +270,8 @@ function solveHarmonicsAtSlice(
   const components: HarmonicComponent[] = [];
 
   for (const k of ODD_HARMONICS) {
-    const vpk = (4 * vPriRef_V) / (k * Math.PI);
-    const vsk = (4 * vSec_V) / (k * Math.PI);
+    const vpk = ((4 * vPriRef_V) / (k * Math.PI)) * Math.cos((k * alphaPriRad) / 2);
+    const vsk = ((4 * vSec_V) / (k * Math.PI)) * Math.cos((k * alphaSecRad) / 2);
 
     // v_tank,k(tau) = A_k sin(k*tau) + B_k cos(k*tau)
     const ak = vpk - vsk * Math.cos(k * phiRad);
@@ -339,11 +362,15 @@ function evaluateSingleSlice(
   const pInst_W = vGrid_V * iGrid_A;
 
   const vPriRef_V = params.turnsRatio_n * params.vDc_V;
+  const alphaPriRad = (Math.max(0, Math.min(150, params.alphaPri_deg)) * Math.PI) / 180;
+  const alphaSecRad = (Math.max(0, Math.min(150, params.alphaSec_deg)) * Math.PI) / 180;
+  const innerGain = Math.max(1e-4, Math.cos(alphaPriRad / 2) * Math.cos(alphaSecRad / 2));
 
-  // SPS modulation law: sin(phi(theta)) = (pi^2 * X_r * I_{g,pk}) / (8 * n * V_dc) * sin(theta)
+  // Fundamental phase-shift law with inner phase-shift (EPS/DPS/TPS):
+  // sin(phi(theta)) = (pi^2 * X_r * I_{g,pk}) / (8 * n * V_dc * cos(alpha_p/2) * cos(alpha_s/2)) * sin(theta)
   const sinPhiRaw =
     vPriRef_V > 0
-      ? ((Math.PI * Math.PI * xr_Ohm * iGridPeak_A) / (8 * vPriRef_V)) * sinTheta
+      ? ((Math.PI * Math.PI * xr_Ohm * iGridPeak_A) / (8 * vPriRef_V * innerGain)) * sinTheta
       : 0;
 
   const powerLimited = Math.abs(sinPhiRaw) > 1.0;
@@ -354,7 +381,7 @@ function evaluateSingleSlice(
   // Actual fundamental grid current delivered after sin(phi) saturation
   const iGridActual_A =
     Math.abs(xr_Ohm) > 1e-6
-      ? (8 * vPriRef_V * sinPhiClamped) / (Math.PI * Math.PI * xr_Ohm)
+      ? (8 * vPriRef_V * innerGain * sinPhiClamped) / (Math.PI * Math.PI * xr_Ohm)
       : iGrid_A;
   const pActual_W = vGrid_V * iGridActual_A;
 
@@ -362,6 +389,8 @@ function evaluateSingleSlice(
     vPriRef_V,
     vGrid_V,
     phiRad,
+    alphaPriRad,
+    alphaSecRad,
     omegaS,
     lr_H,
     cr_F,
@@ -376,7 +405,7 @@ function evaluateSingleSlice(
     iSqHalfSum += 0.5 * (h.iSin * h.iSin + h.iCos * h.iCos);
     vCrSqHalfSum += 0.5 * (h.vCrSin * h.vCrSin + h.vCrCos * h.vCrCos);
     // Power from primary source: 0.5 * V_pk * I_{sin,k}
-    const vpk = (4 * vPriRef_V) / (h.k * Math.PI);
+    const vpk = ((4 * vPriRef_V) / (h.k * Math.PI)) * Math.cos((h.k * alphaPriRad) / 2);
     pHarmonic_W += 0.5 * vpk * h.iSin;
   }
   const iLrRms_A = Math.sqrt(iSqHalfSum);
@@ -393,22 +422,36 @@ function evaluateSingleSlice(
     if (vVal > vCrPeak_V) vCrPeak_V = vVal;
   }
 
-  // Switching-instant currents for ZVS criteria:
-  // Primary turns ON Q1/Q4 at tau = 0 -> requires i_p(0) = n * i_Lr(0) < -I_zvs,p
-  // Secondary turns ON at tau = phi -> requires i_Lr(phi) > +I_zvs,s
-  const iLrAtZero = evalCurrent(harmonics, 0);
-  const iPriTurnOn_A = params.turnsRatio_n * iLrAtZero;
-  const iSecTurnOn_A = evalCurrent(harmonics, phiRad);
+  // Switching-instant currents for ZVS criteria across leading & lagging legs:
+  // Primary: leading leg turns ON at tau = +alpha_p/2, lagging leg at tau = -alpha_p/2 (requires i_p <= -I_zvs,p)
+  // Secondary: leading leg turns ON at tau = phi + alpha_s/2, lagging leg at tau = phi - alpha_s/2 (requires i_Lr >= +I_zvs,s)
+  const iPriLeadTurnOn_A = params.turnsRatio_n * evalCurrent(harmonics, alphaPriRad / 2);
+  const iPriLagTurnOn_A = params.turnsRatio_n * evalCurrent(harmonics, -alphaPriRad / 2);
+  const iSecLeadTurnOn_A = evalCurrent(harmonics, phiRad + alphaSecRad / 2);
+  const iSecLagTurnOn_A = evalCurrent(harmonics, phiRad - alphaSecRad / 2);
+
+  // Worst-case leg turn-on current (closest to losing ZVS)
+  const iPriTurnOn_A = Math.max(iPriLeadTurnOn_A, iPriLagTurnOn_A);
+  const iSecTurnOn_A = Math.min(iSecLeadTurnOn_A, iSecLagTurnOn_A);
 
   const tDead_s = Math.max(params.tDead_ns * 1e-9, 1e-12);
-  const cossPri_F = Math.max(0, params.cossPri_pF * 1e-12);
-  const cossSec_F = Math.max(0, params.cossSec_pF * 1e-12);
-  // Minimum charge current to swing leg C_oss during dead time
+  const nParPri = Math.max(1, Math.round(params.nParallelPri));
+  const nParSec = Math.max(1, Math.round(params.nParallelSec));
+  const cossPri_F = Math.max(0, params.cossPri_pF * 1e-12) * nParPri;
+  const cossSec_F = Math.max(0, params.cossSec_pF * 1e-12) * nParSec;
+  // Minimum charge current to swing leg C_oss during dead time (scales with N_par)
   const iZvsPriMin_A = (2 * cossPri_F * params.vDc_V) / tDead_s;
   const iZvsSecMin_A = (2 * cossSec_F * vGrid_V) / tDead_s;
-  // Polarity + minimum charge threshold for both primary and secondary bridges
-  const priZvs = iPriTurnOn_A <= -Math.max(0.05, iZvsPriMin_A);
-  const secZvs = iSecTurnOn_A >= Math.max(0.05, iZvsSecMin_A);
+  const priThresh = Math.max(0.05, iZvsPriMin_A);
+  const secThresh = Math.max(0.05, iZvsSecMin_A);
+
+  const priLeadZvs = iPriLeadTurnOn_A <= -priThresh;
+  const priLagZvs = iPriLagTurnOn_A <= -priThresh;
+  const secLeadZvs = iSecLeadTurnOn_A >= secThresh;
+  const secLagZvs = iSecLagTurnOn_A >= secThresh;
+
+  const priZvs = priLeadZvs && priLagZvs;
+  const secZvs = secLeadZvs && secLagZvs;
 
   const slice: LineCycleSlice = {
     index,
@@ -430,6 +473,14 @@ function evaluateSingleSlice(
     vCrPeak_V,
     iPriTurnOn_A,
     iSecTurnOn_A,
+    iPriLeadTurnOn_A,
+    iPriLagTurnOn_A,
+    iSecLeadTurnOn_A,
+    iSecLagTurnOn_A,
+    priLeadZvs,
+    priLagZvs,
+    secLeadZvs,
+    secLagZvs,
     priZvs,
     secZvs,
     anyHardSwitching: !priZvs || !secZvs,
@@ -460,7 +511,8 @@ function normalizeParams(
     turnsRatio_n: num('turnsRatio_n'),
     lr_uH: num('lr_uH'),
     cr_nF: num('cr_nF'),
-    syncSameMosfet: num('syncSameMosfet') ? 1 : 0,
+    alphaPri_deg: Math.max(0, Math.min(150, num('alphaPri_deg'))),
+    alphaSec_deg: Math.max(0, Math.min(150, num('alphaSec_deg'))),
     priMosfetPresetId: str('priMosfetPresetId'),
     secMosfetPresetId: str('secMosfetPresetId'),
     vdsMaxPri_V: num('vdsMaxPri_V'),
@@ -469,6 +521,7 @@ function normalizeParams(
     tSwPri_ns: num('tSwPri_ns'),
     qgPri_nC: num('qgPri_nC'),
     vgsPri_V: num('vgsPri_V'),
+    nParallelPri: Math.max(1, Math.round(num('nParallelPri'))),
     vdsMaxSec_V: num('vdsMaxSec_V'),
     rdsOnSec_mOhm: num('rdsOnSec_mOhm'),
     cossSec_pF: num('cossSec_pF'),
@@ -477,6 +530,7 @@ function normalizeParams(
     tSwSec_ns: num('tSwSec_ns'),
     qgSec_nC: num('qgSec_nC'),
     vgsSec_V: num('vgsSec_V'),
+    nParallelSec: Math.max(1, Math.round(num('nParallelSec'))),
     tankEsr_mOhm: num('tankEsr_mOhm'),
     magCoreLoss_W: num('magCoreLoss_W'),
   };
@@ -527,9 +581,13 @@ export function calculateCycloconverterDab(
   const iGridPeak_A = (2 * params.pRated_W) / vGridPeak_V; // Signed (+ inverter, - rectifier)
   const iGridRms_A = Math.abs(params.pRated_W) / params.vGridRms_V;
 
-  // Max power capability at |sin(phi)| = 1 (using |X_r| > 0)
+  // Max power capability at |sin(phi)| = 1 (accounting for inner phase-shift gain cos(alpha_p/2)*cos(alpha_s/2))
+  const alphaPriRad = (params.alphaPri_deg * Math.PI) / 180;
+  const alphaSecRad = (params.alphaSec_deg * Math.PI) / 180;
+  const innerGain = Math.max(1e-4, Math.cos(alphaPriRad / 2) * Math.cos(alphaSecRad / 2));
   const absXr = Math.max(Math.abs(xr_Ohm), 1e-6);
-  const maxIGridPeak_A = (8 * params.turnsRatio_n * params.vDc_V) / (Math.PI * Math.PI * absXr);
+  const maxIGridPeak_A =
+    (8 * params.turnsRatio_n * params.vDc_V * innerGain) / (Math.PI * Math.PI * absXr);
   const maxPowerCapability_W = 0.5 * vGridPeak_V * maxIGridPeak_A;
 
   const slices: LineCycleSlice[] = [];
@@ -544,19 +602,23 @@ export function calculateCycloconverterDab(
   let secZvsCount = 0;
   let fullZvsCount = 0;
 
-  // Loss accumulators across N slices
-  const rdsPri_Ohm = Math.max(0, params.rdsOnPri_mOhm * 1e-3);
-  const rdsSec_Ohm = Math.max(0, params.rdsOnSec_mOhm * 1e-3);
-  const cossPri_F = Math.max(0, params.cossPri_pF * 1e-12);
-  const cossSec_F = Math.max(0, params.cossSec_pF * 1e-12);
+  // Loss accumulators across N slices (accounting for parallel MOSFET counts)
+  const nParPri = Math.max(1, Math.round(params.nParallelPri));
+  const nParSec = Math.max(1, Math.round(params.nParallelSec));
+  const rdsPri_Ohm = Math.max(0, params.rdsOnPri_mOhm * 1e-3) / nParPri;
+  const rdsSec_Ohm = Math.max(0, params.rdsOnSec_mOhm * 1e-3) / nParSec;
+  const cossPri_F = Math.max(0, params.cossPri_pF * 1e-12) * nParPri;
+  const cossSec_F = Math.max(0, params.cossSec_pF * 1e-12) * nParSec;
   const tSwPri_s = Math.max(0, params.tSwPri_ns * 1e-9);
   const tSwSec_s = Math.max(0, params.tSwSec_ns * 1e-9);
   const tDead_s = Math.max(0, params.tDead_ns * 1e-9);
   const vfSec_V = Math.max(0, params.vfSec_V);
 
-  let sumPriSwLoss_W = 0;
+  let sumPriTurnOffLoss_W = 0;
+  let sumPriHardOnLoss_W = 0;
   let sumSecDtLoss_W = 0;
-  let sumSecSwLoss_W = 0;
+  let sumSecTurnOffLoss_W = 0;
+  let sumSecHardOnLoss_W = 0;
 
   for (let i = 0; i < LINE_CYCLE_SLICES; i++) {
     const thetaDeg = ((i + 0.5) * 180) / LINE_CYCLE_SLICES;
@@ -586,30 +648,48 @@ export function calculateCycloconverterDab(
     if (slice.secZvs) secZvsCount++;
     if (slice.priZvs && slice.secZvs) fullZvsCount++;
 
-    // Primary switching loss at this slice (4 switches, 4 turn-off events + hard turn-on if ZVS lost)
-    const absIPriSw = Math.abs(slice.iPriTurnOn_A);
-    const pPriTurnOff = 4 * (1 / 6) * params.vDc_V * absIPriSw * tSwPri_s * fSw_Hz;
-    const pPriHardOn = slice.priZvs
+    // Primary switching loss at this slice (leading leg: 2 switch positions, lagging leg: 2 switch positions)
+    const absIPriLead = Math.abs(slice.iPriLeadTurnOn_A);
+    const absIPriLag = Math.abs(slice.iPriLagTurnOn_A);
+    const pPriTurnOff =
+      2 * (1 / 6) * params.vDc_V * (absIPriLead + absIPriLag) * tSwPri_s * fSw_Hz;
+    const pPriHardOnLead = slice.priLeadZvs
       ? 0
-      : 4 *
-        (0.5 * params.vDc_V * absIPriSw * tSwPri_s +
+      : 2 *
+        (0.5 * params.vDc_V * absIPriLead * tSwPri_s +
           0.5 * cossPri_F * params.vDc_V * params.vDc_V) *
         fSw_Hz;
-    sumPriSwLoss_W += pPriTurnOff + pPriHardOn;
-
-    // Secondary dead-time / commutation body-diode loss & switching loss (with C_oss hard-sw loss)
-    const absISecSw = Math.abs(slice.iSecTurnOn_A);
-    // 2 commutation events per switching cycle * 2 arms in series = 4 diode drops * V_f * |i| * t_d * f_s
-    const pSecDt = 4 * vfSec_V * absISecSw * tDead_s * fSw_Hz;
-    const pSecTurnOff = 4 * (1 / 6) * slice.vGrid_V * absISecSw * tSwSec_s * fSw_Hz;
-    const pSecHardOn = slice.secZvs
+    const pPriHardOnLag = slice.priLagZvs
       ? 0
-      : 4 *
-        (0.5 * slice.vGrid_V * absISecSw * tSwSec_s +
+      : 2 *
+        (0.5 * params.vDc_V * absIPriLag * tSwPri_s +
+          0.5 * cossPri_F * params.vDc_V * params.vDc_V) *
+        fSw_Hz;
+    sumPriTurnOffLoss_W += pPriTurnOff;
+    sumPriHardOnLoss_W += pPriHardOnLead + pPriHardOnLag;
+
+    // Secondary dead-time / commutation body-diode loss & switching loss (leading leg + lagging leg)
+    const absISecLead = Math.abs(slice.iSecLeadTurnOn_A);
+    const absISecLag = Math.abs(slice.iSecLagTurnOn_A);
+    // 2 commutation events per leg * 2 legs * V_f * |i| * t_d * f_s
+    const pSecDt = 2 * vfSec_V * (absISecLead + absISecLag) * tDead_s * fSw_Hz;
+    const pSecTurnOff =
+      2 * (1 / 6) * slice.vGrid_V * (absISecLead + absISecLag) * tSwSec_s * fSw_Hz;
+    const pSecHardOnLead = slice.secLeadZvs
+      ? 0
+      : 2 *
+        (0.5 * slice.vGrid_V * absISecLead * tSwSec_s +
+          0.5 * cossSec_F * slice.vGrid_V * slice.vGrid_V) *
+        fSw_Hz;
+    const pSecHardOnLag = slice.secLagZvs
+      ? 0
+      : 2 *
+        (0.5 * slice.vGrid_V * absISecLag * tSwSec_s +
           0.5 * cossSec_F * slice.vGrid_V * slice.vGrid_V) *
         fSw_Hz;
     sumSecDtLoss_W += pSecDt;
-    sumSecSwLoss_W += pSecTurnOff + pSecHardOn;
+    sumSecTurnOffLoss_W += pSecTurnOff;
+    sumSecHardOnLoss_W += pSecHardOnLead + pSecHardOnLag;
   }
 
   const iLrRmsTotal_A = Math.sqrt(sumILrRmsSq / LINE_CYCLE_SLICES);
@@ -660,23 +740,29 @@ export function calculateCycloconverterDab(
     );
   }
 
-  // Gate drive losses (4 primary FETs + 8 secondary FETs)
-  const priGate_W = 4 * Math.max(0, params.qgPri_nC * 1e-9) * Math.max(0, params.vgsPri_V) * fSw_Hz;
-  const secGate_W = 8 * Math.max(0, params.qgSec_nC * 1e-9) * Math.max(0, params.vgsSec_V) * fSw_Hz;
+  // Gate drive losses (4 * nParPri primary FETs + 8 * nParSec secondary FETs)
+  const priGate_W =
+    4 * nParPri * Math.max(0, params.qgPri_nC * 1e-9) * Math.max(0, params.vgsPri_V) * fSw_Hz;
+  const secGate_W =
+    8 * nParSec * Math.max(0, params.qgSec_nC * 1e-9) * Math.max(0, params.vgsSec_V) * fSw_Hz;
   const gateDriveTotal_W = priGate_W + secGate_W;
 
   // Conduction losses:
-  // Primary: 4 FETs, 2 in series at any instant -> 2 * I_p,rms^2 * R_ds(on),p
+  // Primary: 4 switch positions, 2 in series at any instant -> 2 * I_p,rms^2 * R_ds(on),p / N_par,p
   const priConduction_W = 2 * iPriRmsTotal_A * iPriRmsTotal_A * rdsPri_Ohm;
-  const priSwitching_W = sumPriSwLoss_W / LINE_CYCLE_SLICES;
+  const priTurnOff_W = sumPriTurnOffLoss_W / LINE_CYCLE_SLICES;
+  const priHardOn_W = sumPriHardOnLoss_W / LINE_CYCLE_SLICES;
+  const priSwitching_W = priTurnOff_W + priHardOn_W;
   const priTotal_W = priConduction_W + priSwitching_W + priGate_W;
 
-  // Secondary back-to-back bidirectional full bridge (8 FETs):
-  // Each arm has 2 common-source FETs in series (2 * R_ds(on),s);
-  // 2 arms conduct in series at any instant -> 2 * (2 * R_ds(on),s) * I_Lr,rms^2 = 4 * I_Lr,rms^2 * R_ds(on),s
+  // Secondary back-to-back bidirectional full bridge (8 switch positions):
+  // Each arm has 2 common-source FETs in series (2 * R_ds(on),s / N_par,s);
+  // 2 arms conduct in series at any instant -> 4 * I_Lr,rms^2 * R_ds(on),s / N_par,s
   const secConduction_W = 2 * iLrRmsTotal_A * iLrRmsTotal_A * (2 * rdsSec_Ohm);
   const secDeadTime_W = sumSecDtLoss_W / LINE_CYCLE_SLICES;
-  const secSwitching_W = sumSecSwLoss_W / LINE_CYCLE_SLICES;
+  const secTurnOff_W = sumSecTurnOffLoss_W / LINE_CYCLE_SLICES;
+  const secHardOn_W = sumSecHardOnLoss_W / LINE_CYCLE_SLICES;
+  const secSwitching_W = secTurnOff_W + secHardOn_W;
   const secTotal_W = secConduction_W + secDeadTime_W + secSwitching_W + secGate_W;
 
   // Tank & magnetics losses
@@ -760,11 +846,15 @@ export function calculateCycloconverterDab(
     },
     losses: {
       priConduction_W,
+      priTurnOff_W,
+      priHardOn_W,
       priSwitching_W,
       priGate_W,
       priTotal_W,
       secConduction_W,
       secDeadTime_W,
+      secTurnOff_W,
+      secHardOn_W,
       secSwitching_W,
       secGate_W,
       secTotal_W,
@@ -823,17 +913,30 @@ export function synthesizeHighFreqWaveforms(
   const iLr_A: number[] = [];
   const vCr_V: number[] = [];
 
+  const alphaPriHalf = ((params.alphaPri_deg * Math.PI) / 180) / 2;
+  const alphaSecHalf = ((params.alphaSec_deg * Math.PI) / 180) / 2;
+
   for (let i = 0; i <= totalSamples; i++) {
     const frac = i / samplesPerCycle; // 0 .. 2
     const tau = frac * 2 * Math.PI;
     const t_us = frac * period_us;
 
-    // Exact ideal square waves for v_p'(t) and v_s(t)
+    // Exact ideal 3-level quasi-square waves for v_p'(t) and v_s(t) with inner phase-shift angles
     const tauMod = ((tau % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
-    const vp = tauMod < Math.PI ? vPriRef_V : -vPriRef_V;
+    let vp = 0;
+    if (tauMod >= alphaPriHalf && tauMod < Math.PI - alphaPriHalf) {
+      vp = vPriRef_V;
+    } else if (tauMod >= Math.PI + alphaPriHalf && tauMod < 2 * Math.PI - alphaPriHalf) {
+      vp = -vPriRef_V;
+    }
 
     const tauSecMod = (((tau - slice.phiRad) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
-    const vs = tauSecMod < Math.PI ? slice.vGrid_V : -slice.vGrid_V;
+    let vs = 0;
+    if (tauSecMod >= alphaSecHalf && tauSecMod < Math.PI - alphaSecHalf) {
+      vs = slice.vGrid_V;
+    } else if (tauSecMod >= Math.PI + alphaSecHalf && tauSecMod < 2 * Math.PI - alphaSecHalf) {
+      vs = -slice.vGrid_V;
+    }
 
     time_us.push(Number(t_us.toFixed(3)));
     vpRef_V.push(Number(vp.toFixed(2)));
@@ -987,7 +1090,6 @@ export const CYCLOCONVERTER_SCENARIOS: CycloconverterScenario[] = [
       cr_nF: 220,
       priMosfetPresetId: 'c3m0032120d',
       secMosfetPresetId: 'imza65r027m1h',
-      syncSameMosfet: 0,
       vdsMaxPri_V: 1200,
       rdsOnPri_mOhm: 32,
       cossPri_pF: 150,
@@ -1047,11 +1149,15 @@ function createInvalidResult(validationError: string): CycloconverterResult {
     },
     losses: {
       priConduction_W: 0,
+      priTurnOff_W: 0,
+      priHardOn_W: 0,
       priSwitching_W: 0,
       priGate_W: 0,
       priTotal_W: 0,
       secConduction_W: 0,
       secDeadTime_W: 0,
+      secTurnOff_W: 0,
+      secHardOn_W: 0,
       secSwitching_W: 0,
       secGate_W: 0,
       secTotal_W: 0,

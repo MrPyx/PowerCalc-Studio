@@ -82,11 +82,11 @@ export function CycloconverterDevicePanel({
     return () => window.removeEventListener(PRESET_LIBRARIES_UPDATED_EVENT, sync);
   }, []);
 
-  const isSynced = Boolean(params.syncSameMosfet);
-  const effectiveSide: 'pri' | 'sec' = isSynced ? 'pri' : activeSide;
   const activePresetId =
-    effectiveSide === 'pri' ? params.priMosfetPresetId : params.secMosfetPresetId;
+    activeSide === 'pri' ? params.priMosfetPresetId : params.secMosfetPresetId;
   const activePreset = presets.find((p) => p.id === activePresetId);
+  const nParallelPri = Math.max(1, Math.round(params.nParallelPri ?? 1));
+  const nParallelSec = Math.max(1, Math.round(params.nParallelSec ?? 1));
 
   const applyPreset = (presetId: string) => {
     const found = presets.find((p) => p.id === presetId);
@@ -96,12 +96,7 @@ export function CycloconverterDevicePanel({
       subtitle: '',
       params: cloneMosfetPreset(presetId),
     };
-    if (isSynced) {
-      onChangeParams({
-        ...presetToPriPatch(preset),
-        ...presetToSecPatch(preset),
-      });
-    } else if (effectiveSide === 'pri') {
+    if (activeSide === 'pri') {
       onChangeParams(presetToPriPatch(preset));
     } else {
       onChangeParams(presetToSecPatch(preset));
@@ -139,16 +134,20 @@ export function CycloconverterDevicePanel({
         ...cloneMosfetPreset('imza65r027m1h'),
         presetId: 'custom',
         name: '自定义 MOSFET',
+        vdsMax_V: activeSide === 'pri' ? params.vdsMaxPri_V : params.vdsMaxSec_V,
         rdsOn25_mOhm:
-          effectiveSide === 'pri' ? params.rdsOnPri_mOhm : params.rdsOnSec_mOhm,
-        coss_pF: params.cossPri_pF,
+          activeSide === 'pri' ? params.rdsOnPri_mOhm : params.rdsOnSec_mOhm,
+        coss_pF: activeSide === 'pri' ? params.cossPri_pF : params.cossSec_pF,
         tr_ns: Math.round(
-          (effectiveSide === 'pri' ? params.tSwPri_ns : params.tSwSec_ns) / 2,
+          (activeSide === 'pri' ? params.tSwPri_ns : params.tSwSec_ns) / 2,
         ),
         tf_ns: Math.round(
-          (effectiveSide === 'pri' ? params.tSwPri_ns : params.tSwSec_ns) / 2,
+          (activeSide === 'pri' ? params.tSwPri_ns : params.tSwSec_ns) / 2,
         ),
+        qg_nC: activeSide === 'pri' ? params.qgPri_nC : params.qgSec_nC,
+        vgs_V: activeSide === 'pri' ? params.vgsPri_V : params.vgsSec_V,
         vsd_V: params.vfSec_V,
+        nParallel: activeSide === 'pri' ? nParallelPri : nParallelSec,
       };
 
   return (
@@ -175,65 +174,31 @@ export function CycloconverterDevicePanel({
 
         {openSection.mosfet ? (
           <div className="space-y-3 border-t border-slate-100 p-3.5 dark:border-slate-800/80">
-            {/* Sync Checkbox */}
-            <label className="flex cursor-pointer items-center justify-between rounded-lg bg-slate-50 px-2.5 py-1.5 text-xs dark:bg-slate-900/80">
-              <span className="font-medium text-slate-700 dark:text-slate-300">
-                原副边同型号 (同步联动)
-              </span>
-              <input
-                type="checkbox"
-                checked={isSynced}
-                onChange={(e) => {
-                  const checked = e.target.checked;
-                  if (checked) {
-                    const priPreset = presets.find(
-                      (p) => p.id === params.priMosfetPresetId,
-                    );
-                    onChangeParams({
-                      syncSameMosfet: 1,
-                      ...(priPreset
-                        ? presetToSecPatch(priPreset)
-                        : {
-                            secMosfetPresetId: params.priMosfetPresetId,
-                            rdsOnSec_mOhm: params.rdsOnPri_mOhm,
-                            tSwSec_ns: params.tSwPri_ns,
-                          }),
-                    });
-                  } else {
-                    onChangeParams({ syncSameMosfet: 0 });
-                  }
-                }}
-                className="h-3.5 w-3.5 accent-cyan-500"
-              />
-            </label>
-
-            {/* Primary / Secondary Tabs when independent */}
-            {!isSynced ? (
-              <div className="grid grid-cols-2 gap-1 rounded-lg bg-slate-100 p-1 dark:bg-slate-900">
-                <button
-                  type="button"
-                  onClick={() => setActiveSide('pri')}
-                  className={`rounded-md py-1 text-xs font-semibold transition ${
-                    activeSide === 'pri'
-                      ? 'bg-white text-cyan-700 shadow-sm dark:bg-cyan-500/20 dark:text-cyan-300'
-                      : 'text-slate-500 hover:text-slate-800 dark:text-slate-400'
-                  }`}
-                >
-                  原边全桥 Q1~Q4
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setActiveSide('sec')}
-                  className={`rounded-md py-1 text-xs font-semibold transition ${
-                    activeSide === 'sec'
-                      ? 'bg-white text-cyan-700 shadow-sm dark:bg-cyan-500/20 dark:text-cyan-300'
-                      : 'text-slate-500 hover:text-slate-800 dark:text-slate-400'
-                  }`}
-                >
-                  副边对顶 8 管
-                </button>
-              </div>
-            ) : null}
+            {/* Primary / Secondary Independent Tabs */}
+            <div className="grid grid-cols-2 gap-1 rounded-lg bg-slate-100 p-1 dark:bg-slate-900">
+              <button
+                type="button"
+                onClick={() => setActiveSide('pri')}
+                className={`rounded-md py-1 text-xs font-semibold transition ${
+                  activeSide === 'pri'
+                    ? 'bg-white text-cyan-700 shadow-sm dark:bg-cyan-500/20 dark:text-cyan-300'
+                    : 'text-slate-500 hover:text-slate-800 dark:text-slate-400'
+                }`}
+              >
+                原边全桥 Q1~Q4
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveSide('sec')}
+                className={`rounded-md py-1 text-xs font-semibold transition ${
+                  activeSide === 'sec'
+                    ? 'bg-white text-cyan-700 shadow-sm dark:bg-cyan-500/20 dark:text-cyan-300'
+                    : 'text-slate-500 hover:text-slate-800 dark:text-slate-400'
+                }`}
+              >
+                副边对顶 8 管
+              </button>
+            </div>
 
             {/* Preset Dropdown + Manager Button */}
             <div className="space-y-1">
@@ -266,11 +231,9 @@ export function CycloconverterDevicePanel({
                   const v = e.target.value;
                   if (v === 'custom') {
                     onChangeParams(
-                      isSynced
-                        ? { priMosfetPresetId: 'custom', secMosfetPresetId: 'custom' }
-                        : effectiveSide === 'pri'
-                          ? { priMosfetPresetId: 'custom' }
-                          : { secMosfetPresetId: 'custom' },
+                      activeSide === 'pri'
+                        ? { priMosfetPresetId: 'custom' }
+                        : { secMosfetPresetId: 'custom' },
                     );
                   } else {
                     applyPreset(v);
@@ -290,77 +253,7 @@ export function CycloconverterDevicePanel({
             </div>
 
             {/* Parameter Inputs Grid */}
-            {isSynced ? (
-              <div className="grid grid-cols-2 gap-2.5">
-                <CompactNumericInput
-                  label="单管 R_ds(on)"
-                  value={params.rdsOnPri_mOhm}
-                  unit="mΩ"
-                  step={1}
-                  min={1}
-                  onChange={(v) =>
-                    onChangeParams({
-                      rdsOnPri_mOhm: v,
-                      rdsOnSec_mOhm: v,
-                      priMosfetPresetId: 'custom',
-                      secMosfetPresetId: 'custom',
-                    })
-                  }
-                />
-                <CompactNumericInput
-                  label="输出电容 C_oss"
-                  value={params.cossPri_pF}
-                  unit="pF"
-                  step={10}
-                  min={10}
-                  onChange={(v) =>
-                    onChangeParams({
-                      cossPri_pF: v,
-                      cossSec_pF: v,
-                      priMosfetPresetId: 'custom',
-                      secMosfetPresetId: 'custom',
-                    })
-                  }
-                />
-                <CompactNumericInput
-                  label="开关时间 t_sw"
-                  value={params.tSwPri_ns}
-                  unit="ns"
-                  step={1}
-                  min={1}
-                  onChange={(v) =>
-                    onChangeParams({
-                      tSwPri_ns: v,
-                      tSwSec_ns: v,
-                      priMosfetPresetId: 'custom',
-                      secMosfetPresetId: 'custom',
-                    })
-                  }
-                />
-                <CompactNumericInput
-                  label="体二极管 V_f"
-                  value={params.vfSec_V}
-                  unit="V"
-                  step={0.1}
-                  min={0.2}
-                  onChange={(v) =>
-                    onChangeParams({
-                      vfSec_V: v,
-                      priMosfetPresetId: 'custom',
-                      secMosfetPresetId: 'custom',
-                    })
-                  }
-                />
-                <CompactNumericInput
-                  label="死区时间 t_d"
-                  value={params.tDead_ns}
-                  unit="ns"
-                  step={5}
-                  min={10}
-                  onChange={(v) => onChangeParams({ tDead_ns: v })}
-                />
-              </div>
-            ) : effectiveSide === 'pri' ? (
+            {activeSide === 'pri' ? (
               <div className="grid grid-cols-2 gap-2.5">
                 <CompactNumericInput
                   label="原边 R_ds(on),p"
@@ -408,6 +301,18 @@ export function CycloconverterDevicePanel({
                   step={5}
                   min={10}
                   onChange={(v) => onChangeParams({ tDead_ns: v })}
+                />
+                <CompactNumericInput
+                  label="单管并联 N_par,p"
+                  value={nParallelPri}
+                  unit="颗"
+                  step={1}
+                  min={1}
+                  onChange={(v) =>
+                    onChangeParams({
+                      nParallelPri: Math.max(1, Math.round(v)),
+                    })
+                  }
                 />
               </div>
             ) : (
@@ -472,11 +377,49 @@ export function CycloconverterDevicePanel({
                   min={10}
                   onChange={(v) => onChangeParams({ tDead_ns: v })}
                 />
+                <CompactNumericInput
+                  label="单管并联 N_par,s"
+                  value={nParallelSec}
+                  unit="颗"
+                  step={1}
+                  min={1}
+                  onChange={(v) =>
+                    onChangeParams({
+                      nParallelSec: Math.max(1, Math.round(v)),
+                    })
+                  }
+                />
               </div>
             )}
 
             <div className="rounded-lg border border-cyan-500/20 bg-cyan-500/5 px-2.5 py-1.5 text-[10.5px] leading-relaxed text-slate-600 dark:text-slate-400">
-              副边对顶双向全桥共 8 颗管子，每桥臂按 <span className="font-mono font-semibold text-cyan-700 dark:text-cyan-300">2 × R_ds(on),s</span> 串联导通计算。
+              {activeSide === 'pri' ? (
+                <>
+                  原边全桥 4 开关位（共{' '}
+                  <span className="font-mono font-semibold text-cyan-700 dark:text-cyan-300">
+                    {4 * nParallelPri}
+                  </span>{' '}
+                  颗），每开关位 {nParallelPri} 管并联，等效{' '}
+                  <span className="font-mono font-semibold text-cyan-700 dark:text-cyan-300">
+                    R_ds(on),p / {nParallelPri}
+                  </span>
+                  ，C_oss 与 Q_g 按 {nParallelPri}× 计。
+                </>
+              ) : (
+                <>
+                  副边对顶双向全桥 8 开关位（共{' '}
+                  <span className="font-mono font-semibold text-cyan-700 dark:text-cyan-300">
+                    {8 * nParallelSec}
+                  </span>{' '}
+                  颗），每桥臂按{' '}
+                  <span className="font-mono font-semibold text-cyan-700 dark:text-cyan-300">
+                    {nParallelSec > 1
+                      ? `2 × R_ds(on),s / ${nParallelSec}`
+                      : '2 × R_ds(on),s'}
+                  </span>{' '}
+                  串联导通计算，C_oss 与 Q_g 按 {nParallelSec}× 计。
+                </>
+              )}
             </div>
           </div>
         ) : null}

@@ -1,9 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import {
   BookmarkPlus,
-  ChevronDown,
   Cpu,
-  Database,
   Download,
   Moon,
   RotateCcw,
@@ -16,6 +14,8 @@ import type { ScenarioPreset } from '../presets/devicePresets';
 import { PLANNED_TOPOLOGIES } from '../topologies/registry';
 import type { ComponentConfig } from '../types/components';
 import type { TopologyPlugin } from '../types/topology';
+import type { ConfigSnapshotScope } from '../utils/configIO';
+import { ExportConfigModal } from './ExportConfigModal';
 import { ScenarioPresetModal } from './ScenarioPresetModal';
 
 interface HeaderBarProps {
@@ -29,10 +29,11 @@ interface HeaderBarProps {
   seedScenarioParams: Record<string, number | string>;
   seedComponents: ComponentConfig;
   onReset: () => void;
-  onExportJson: () => void;
-  onImportJsonFile: (file: File) => void;
-  onExportPresetBundle: () => void;
-  onImportPresetBundleFile: (file: File) => void;
+  onExportConfig: (
+    scope: ConfigSnapshotScope,
+    selectedTopologyIds: string[],
+  ) => void;
+  onImportConfigFile: (file: File) => void;
   isDark: boolean;
   onToggleTheme: () => void;
 }
@@ -48,40 +49,15 @@ export function HeaderBar({
   seedScenarioParams,
   seedComponents,
   onReset,
-  onExportJson,
-  onImportJsonFile,
-  onExportPresetBundle,
-  onImportPresetBundleFile,
+  onExportConfig,
+  onImportConfigFile,
   isDark,
   onToggleTheme,
 }: HeaderBarProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const bundleInputRef = useRef<HTMLInputElement>(null);
-  const bundleMenuRef = useRef<HTMLDivElement>(null);
   const [scenarioManagerOpen, setScenarioManagerOpen] = useState(false);
   const [scenarioModalMode, setScenarioModalMode] = useState<'edit' | 'new'>('edit');
-  const [bundleMenuOpen, setBundleMenuOpen] = useState(false);
-
-  useEffect(() => {
-    if (!bundleMenuOpen) return;
-    const onPointerDown = (e: MouseEvent) => {
-      if (
-        bundleMenuRef.current &&
-        !bundleMenuRef.current.contains(e.target as Node)
-      ) {
-        setBundleMenuOpen(false);
-      }
-    };
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setBundleMenuOpen(false);
-    };
-    window.addEventListener('mousedown', onPointerDown);
-    window.addEventListener('keydown', onKeyDown);
-    return () => {
-      window.removeEventListener('mousedown', onPointerDown);
-      window.removeEventListener('keydown', onKeyDown);
-    };
-  }, [bundleMenuOpen]);
+  const [exportModalOpen, setExportModalOpen] = useState(false);
 
   return (
     <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur dark:border-slate-800/90 dark:bg-[#0b1220]/95">
@@ -214,8 +190,8 @@ export function HeaderBar({
 
           <button
             type="button"
-            onClick={onExportJson}
-            title="导出当前完整设计方案 JSON"
+            onClick={() => setExportModalOpen(true)}
+            title="导出全部配置或选择指定拓扑插件的完整配置 JSON（含实时参数、磁件、MOS 与预设库）"
             className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 transition hover:border-cyan-500/40 hover:text-cyan-600 dark:border-slate-700/80 dark:bg-slate-900 dark:text-slate-200 dark:hover:border-cyan-500/40 dark:hover:text-cyan-300"
           >
             <Download className="h-3.5 w-3.5" />
@@ -225,7 +201,7 @@ export function HeaderBar({
           <button
             type="button"
             onClick={() => fileInputRef.current?.click()}
-            title="导入本地 JSON 设计方案"
+            title="导入本地配置 JSON（自动识别全量备份、单拓扑配置及旧版文件）"
             className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 transition hover:border-cyan-500/40 hover:text-cyan-600 dark:border-slate-700/80 dark:bg-slate-900 dark:text-slate-200 dark:hover:border-cyan-500/40 dark:hover:text-cyan-300"
           >
             <Upload className="h-3.5 w-3.5" />
@@ -239,85 +215,11 @@ export function HeaderBar({
             onChange={(e) => {
               const file = e.target.files?.[0];
               if (file) {
-                onImportJsonFile(file);
+                onImportConfigFile(file);
               }
               e.target.value = '';
             }}
           />
-
-          {/* Full Preset Library Backup & Restore Menu */}
-          <div ref={bundleMenuRef} className="relative">
-            <button
-              type="button"
-              onClick={() => setBundleMenuOpen((open) => !open)}
-              aria-expanded={bundleMenuOpen}
-              aria-haspopup="menu"
-              title="导入或导出全部自定义预设库（典型工况、MOSFET、电感、滑块范围）"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 transition hover:border-amber-500/50 hover:text-amber-600 dark:border-slate-700/80 dark:bg-slate-900 dark:text-slate-200 dark:hover:border-amber-400/50 dark:hover:text-amber-300"
-            >
-              <Database className="h-3.5 w-3.5 text-amber-500 dark:text-amber-400" />
-              <span className="hidden sm:inline">预设库备份</span>
-              <ChevronDown className="h-3 w-3 opacity-70" />
-            </button>
-            {bundleMenuOpen ? (
-              <div
-                role="menu"
-                className="absolute right-0 z-40 mt-1.5 w-60 overflow-hidden rounded-xl border border-slate-200 bg-white p-1 shadow-xl dark:border-slate-700/90 dark:bg-[#0e1726]"
-              >
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    setBundleMenuOpen(false);
-                    onExportPresetBundle();
-                  }}
-                  className="flex w-full items-start gap-2.5 rounded-lg px-2.5 py-2 text-left transition hover:bg-slate-100 dark:hover:bg-slate-800/80"
-                >
-                  <Download className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-500 dark:text-amber-400" />
-                  <div>
-                    <div className="text-xs font-semibold text-slate-800 dark:text-slate-100">
-                      导出全部预设库
-                    </div>
-                    <div className="text-[10px] text-slate-500 dark:text-slate-400">
-                      典型工况 · MOSFET · 电感 · 滑块范围
-                    </div>
-                  </div>
-                </button>
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    setBundleMenuOpen(false);
-                    bundleInputRef.current?.click();
-                  }}
-                  className="flex w-full items-start gap-2.5 rounded-lg px-2.5 py-2 text-left transition hover:bg-slate-100 dark:hover:bg-slate-800/80"
-                >
-                  <Upload className="mt-0.5 h-3.5 w-3.5 shrink-0 text-cyan-600 dark:text-cyan-400" />
-                  <div>
-                    <div className="text-xs font-semibold text-slate-800 dark:text-slate-100">
-                      导入全部预设库
-                    </div>
-                    <div className="text-[10px] text-slate-500 dark:text-slate-400">
-                      从备份 JSON 恢复全部自定义预设库
-                    </div>
-                  </div>
-                </button>
-              </div>
-            ) : null}
-            <input
-              ref={bundleInputRef}
-              type="file"
-              accept=".json,application/json"
-              className="hidden"
-              onChange={(e) => {
-                const file = e.target.files?.[0];
-                if (file) {
-                  onImportPresetBundleFile(file);
-                }
-                e.target.value = '';
-              }}
-            />
-          </div>
 
           <button
             type="button"
@@ -330,6 +232,16 @@ export function HeaderBar({
           </button>
         </div>
       </div>
+
+      {exportModalOpen ? (
+        <ExportConfigModal
+          topologies={topologies}
+          activeTopologyId={activeTopologyId}
+          scenarios={scenarios}
+          onExport={onExportConfig}
+          onClose={() => setExportModalOpen(false)}
+        />
+      ) : null}
 
       {scenarioManagerOpen ? (
         <ScenarioPresetModal
