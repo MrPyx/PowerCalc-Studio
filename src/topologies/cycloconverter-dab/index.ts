@@ -20,9 +20,12 @@ export {
   analyzePhaseOptimization,
   calculateCycloconverterDab,
   DEFAULT_CYCLOCONVERTER_PARAMS,
+  evaluatePhasePointMetrics,
   optimizeCycloconverterEfficiency,
+  solvePhiForTargetPower,
   synthesizeHighFreqWaveforms,
 } from './engine';
+export * from './optimization';
 
 const EMPTY_STRESS_STUB: TopologyStressResult = {
   valid: false,
@@ -89,7 +92,7 @@ export const cycloconverterDabPlugin: TopologyPlugin<CycloconverterDabParams> = 
     {
       id: 'resonant',
       title: '高频与串联谐振腔参数',
-      description: '开关频率、变压器变比、串联谐振元件 L_r / C_r 与原/副边内移相角',
+      description: '开关频率、变压器变比、原边励磁电感 L_m、串联谐振元件 L_r / C_r 与原/副边内移相角',
     },
   ],
   inputSchema: [
@@ -168,6 +171,19 @@ export const cycloconverterDabPlugin: TopologyPlugin<CycloconverterDabParams> = 
       step: 0.05,
       precision: 2,
       tooltip: '高频隔离变压器副原边匝比 n = N_s / N_p。',
+    },
+    {
+      key: 'lm_uH',
+      label: '原边励磁电感 L_m',
+      shortLabel: 'L_m',
+      unit: 'µH',
+      type: 'number',
+      group: 'resonant',
+      min: 50,
+      max: 5000,
+      step: 10,
+      precision: 0,
+      tooltip: '变压器原边等效励磁电感 L_m（并联于原边绕组两端），提供励磁电流 i_Lm 辅助原边全桥实现 ZVS 软开关；取值过小会增加原边无功环流与导通损耗。',
     },
     {
       key: 'lr_uH',

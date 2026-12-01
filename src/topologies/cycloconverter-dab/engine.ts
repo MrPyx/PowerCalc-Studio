@@ -18,6 +18,7 @@ export interface CycloconverterDabParams extends Record<string, number | string>
   // High-frequency & resonant tank parameters
   fSw_kHz: number;        // Switching frequency f_s [kHz]
   turnsRatio_n: number;   // Transformer turns ratio n = N_s / N_p
+  lm_uH: number;          // Primary magnetizing inductance L_m [µH]
   lr_uH: number;          // Series resonant inductance L_r [µH]
   cr_nF: number;          // Series resonant capacitance C_r [nF]
   alphaPri_deg: number;   // Primary bridge inner phase-shift angle α_p [deg] (0 = 50% square wave)
@@ -62,6 +63,7 @@ export const DEFAULT_CYCLOCONVERTER_PARAMS: CycloconverterDabParams = {
 
   fSw_kHz: 80,
   turnsRatio_n: 1.0,
+  lm_uH: 500,
   lr_uH: 45,
   cr_nF: 150,
   alphaPri_deg: 0,
@@ -124,6 +126,10 @@ export interface LineCycleSlice {
   powerLimited: boolean;  // True when |sinPhiRaw| > 1
   iLrRms_A: number;       // HF RMS resonant current at this theta [A]
   iLrPeak_A: number;      // HF peak resonant current envelope at this theta [A]
+  iLmRms_A: number;       // HF RMS primary magnetizing current at this theta [A]
+  iLmPeak_A: number;      // HF peak primary magnetizing current at this theta [A]
+  iPriRms_A: number;      // HF RMS primary current i_p = n*i_Lr + i_Lm at this theta [A]
+  iPriPeak_A: number;     // HF peak primary current at this theta [A]
   vCrRms_V: number;       // HF RMS resonant capacitor voltage [V]
   vCrPeak_V: number;      // HF peak resonant capacitor voltage [V]
   iPriTurnOn_A: number;   // Worst-case primary-referred turn-on current across leading/lagging legs [A]
@@ -150,6 +156,8 @@ export interface LineCycleSlice {
 export interface CycloconverterStressSummary {
   iLrRmsTotal_A: number;
   iLrPeakMax_A: number;
+  iLmRmsTotal_A: number;
+  iLmPeakMax_A: number;
   iPriRmsTotal_A: number;
   iPriPeakMax_A: number;
   iCrRmsTotal_A: number;
@@ -245,6 +253,10 @@ export interface HighFreqWaveformResult {
   powerLimited: boolean;
   iLrRms_A: number;
   iLrPeak_A: number;
+  iPriRms_A: number;
+  iPriPeak_A: number;
+  iLmRms_A: number;
+  iLmPeak_A: number;
   vCrPeak_V: number;
   iPriTurnOn_A: number;
   iSecTurnOn_A: number;
@@ -253,6 +265,8 @@ export interface HighFreqWaveformResult {
   vpRef_V: number[];   // Primary bridge square wave referred to secondary (n * v_p) [V]
   vs_V: number[];      // Secondary bridge square wave v_s [V]
   iLr_A: number[];     // Resonant inductor current i_Lr(t) [A]
+  iPri_A: number[];    // Primary bridge/winding total current i_p(t) = n * i_Lr(t) + i_Lm(t) [A]
+  iLm_A: number[];     // Primary magnetizing current i_Lm(t) [A]
   vCr_V: number[];     // Resonant capacitor voltage v_Cr(t) [V]
 }
 
@@ -336,6 +350,90 @@ function evalVCr(harmonics: HarmonicComponent[], tau: number): number {
     sum += h.vCrSin * Math.sin(angle) + h.vCrCos * Math.cos(angle);
   }
   return sum;
+}
+
+/**
+ * Peak primary magnetizing current I_Lm,pk for a centered 3-level quasi-square wave v_p(tau)
+ * with zero-voltage dwell angle alphaPriRad:
+ *   I_Lm,pk = V_dc * (pi - alpha_p) / (2 * omega_s * L_m) = V_dc * (1 - alpha_p/pi) / (4 * f_s * L_m)
+ */
+function calcMagnetizingPeak(
+  vDc_V: number,
+  omegaS: number,
+  lm_H: number,
+  alphaPriRad: number,
+): number {
+  if (!Number.isFinite(lm_H) || lm_H <= 0 || omegaS <= 0) return 0;
+  return (vDc_V * Math.max(0, Math.PI - alphaPriRad)) / (2 * omegaS * lm_H);
+}
+
+/**
+ * Exact piecewise-linear steady-state primary magnetizing current i_Lm(tau)
+ * across L_m driven by primary bridge voltage v_p(tau).
+ */
+function evalMagnetizingCurrent(
+  tau: number,
+  vDc_V: number,
+  omegaS: number,
+  lm_H: number,
+  alphaPriRad: number,
+): number {
+  if (!Number.isFinite(lm_H) || lm_H <= 0 || omegaS <= 0) return 0;
+  const iPeak = calcMagnetizingPeak(vDc_V, omegaS, lm_H, alphaPriRad);
+  const halfAlpha = alphaPriRad / 2;
+  const slope = vDc_V / (omegaS * lm_H);
+  const twoPi = 2 * Math.PI;
+  const tMod = ((tau % twoPi) + twoPi) % twoPi;
+
+  if (tMod < halfAlpha) {
+    return -iPeak;
+  }
+  if (tMod < Math.PI - halfAlpha) {
+    return -iPeak + slope * (tMod - halfAlpha);
+  }
+  if (tMod < Math.PI + halfAlpha) {
+    return iPeak;
+  }
+  if (tMod < twoPi - halfAlpha) {
+    return iPeak - slope * (tMod - (Math.PI + halfAlpha));
+  }
+  return -iPeak;
+}
+
+function calcMagnetizingRmsSq(iLmPeak_A: number, alphaPriRad: number): number {
+  return iLmPeak_A * iLmPeak_A * ((Math.PI + 2 * alphaPriRad) / (3 * Math.PI));
+}
+
+function calcPrimaryRmsSq(
+  turnsRatio_n: number,
+  iLrRmsSq: number,
+  harmonics: HarmonicComponent[],
+  vDc_V: number,
+  omegaS: number,
+  lm_H: number,
+  alphaPriRad: number,
+): { iLmPeak_A: number; iLmRmsSq: number; iPriRmsSq: number } {
+  const iLmPeak_A = calcMagnetizingPeak(vDc_V, omegaS, lm_H, alphaPriRad);
+  if (iLmPeak_A <= 0) {
+    return {
+      iLmPeak_A: 0,
+      iLmRmsSq: 0,
+      iPriRmsSq: turnsRatio_n * turnsRatio_n * iLrRmsSq,
+    };
+  }
+  const iLmRmsSq = calcMagnetizingRmsSq(iLmPeak_A, alphaPriRad);
+  let crossSum = 0;
+  const scale = (-4 * vDc_V) / (Math.PI * omegaS * lm_H);
+  for (let idx = 0; idx < harmonics.length; idx++) {
+    const h = harmonics[idx];
+    const iLmCosK = (scale / (h.k * h.k)) * Math.cos((h.k * alphaPriRad) / 2);
+    crossSum += h.iCos * iLmCosK;
+  }
+  const iPriRmsSq = Math.max(
+    0,
+    turnsRatio_n * turnsRatio_n * iLrRmsSq + iLmRmsSq + turnsRatio_n * crossSum,
+  );
+  return { iLmPeak_A, iLmRmsSq, iPriRmsSq };
 }
 
 function extractContiguousIntervals(
@@ -439,23 +537,42 @@ function evaluateSingleSlice(
   }
   const iLrRms_A = Math.sqrt(iSqHalfSum);
   const vCrRms_V = Math.sqrt(vCrSqHalfSum);
+  const lm_H = params.lm_uH * 1e-6;
+  const { iLmPeak_A, iLmRmsSq, iPriRmsSq } = calcPrimaryRmsSq(
+    params.turnsRatio_n,
+    iSqHalfSum,
+    harmonics,
+    params.vDc_V,
+    omegaS,
+    lm_H,
+    alphaPriRad,
+  );
+  const iLmRms_A = Math.sqrt(iLmRmsSq);
+  const iPriRms_A = Math.sqrt(iPriRmsSq);
 
   // Sample half switching cycle [0, pi) for exact peak values (odd-harmonic half-wave symmetry)
   let iLrPeak_A = 0;
+  let iPriPeak_A = 0;
   let vCrPeak_V = 0;
   for (let m = 0; m < HF_PEAK_SAMPLES; m++) {
     const tau = (m * Math.PI) / HF_PEAK_SAMPLES;
-    const iVal = Math.abs(evalCurrent(harmonics, tau));
+    const iLrSigned = evalCurrent(harmonics, tau);
+    const iLmSigned = evalMagnetizingCurrent(tau, params.vDc_V, omegaS, lm_H, alphaPriRad);
+    const iPriSigned = params.turnsRatio_n * iLrSigned + iLmSigned;
+    const iVal = Math.abs(iLrSigned);
+    const iPriVal = Math.abs(iPriSigned);
     const vVal = Math.abs(evalVCr(harmonics, tau));
     if (iVal > iLrPeak_A) iLrPeak_A = iVal;
+    if (iPriVal > iPriPeak_A) iPriPeak_A = iPriVal;
     if (vVal > vCrPeak_V) vCrPeak_V = vVal;
   }
 
   // Switching-instant currents for ZVS criteria across leading & lagging legs:
   // Primary: leading leg turns ON at tau = +alpha_p/2, lagging leg at tau = -alpha_p/2 (requires i_p <= -I_zvs,p)
+  // Magnetizing current i_Lm(±alpha_p/2) = -I_Lm,pk assists both primary legs for ZVS.
   // Secondary: leading leg turns ON at tau = phi + alpha_s/2, lagging leg at tau = phi - alpha_s/2 (requires i_Lr >= +I_zvs,s)
-  const iPriLeadTurnOn_A = params.turnsRatio_n * evalCurrent(harmonics, alphaPriRad / 2);
-  const iPriLagTurnOn_A = params.turnsRatio_n * evalCurrent(harmonics, -alphaPriRad / 2);
+  const iPriLeadTurnOn_A = params.turnsRatio_n * evalCurrent(harmonics, alphaPriRad / 2) - iLmPeak_A;
+  const iPriLagTurnOn_A = params.turnsRatio_n * evalCurrent(harmonics, -alphaPriRad / 2) - iLmPeak_A;
   const iSecLeadTurnOn_A = evalCurrent(harmonics, phiRad + alphaSecRad / 2);
   const iSecLagTurnOn_A = evalCurrent(harmonics, phiRad - alphaSecRad / 2);
 
@@ -498,6 +615,10 @@ function evaluateSingleSlice(
     powerLimited,
     iLrRms_A,
     iLrPeak_A,
+    iLmRms_A,
+    iLmPeak_A,
+    iPriRms_A,
+    iPriPeak_A,
     vCrRms_V,
     vCrPeak_V,
     iPriTurnOn_A,
@@ -544,6 +665,7 @@ function normalizeParams(
     pRated_W: num('pRated_W'),
     fSw_kHz: num('fSw_kHz'),
     turnsRatio_n: num('turnsRatio_n'),
+    lm_uH: num('lm_uH'),
     lr_uH: num('lr_uH'),
     cr_nF: num('cr_nF'),
     alphaPri_deg: Math.max(0, Math.min(150, num('alphaPri_deg'))),
@@ -855,12 +977,335 @@ function buildDynamicTrackingSchedule(
   return { blocks, lookupAtTheta };
 }
 
+export interface ExternalControlSchedule {
+  lookupAtTheta: (thetaDeg: number) => {
+    fSw_kHz: number;
+    alphaPri_deg: number;
+    alphaSec_deg: number;
+    blockIndex?: number;
+  };
+  updateCount?: number;
+}
+
+export interface PhasePointPhysicsMetrics {
+  thetaDeg: number;
+  vGrid_V: number;
+  pRef_W: number;
+  pActual_W: number;
+  fSw_kHz: number;
+  alphaPri_deg: number;
+  alphaSec_deg: number;
+  phiDeg: number;
+  sinPhiRaw: number;
+  powerLimited: boolean;
+  isInductiveRegion: boolean;
+  iLrRms_A: number;
+  iLrPeak_A: number;
+  vCrPeak_V: number;
+  zvsPri: boolean;
+  zvsSec: boolean;
+  priLeadZvs: boolean;
+  priLagZvs: boolean;
+  secLeadZvs: boolean;
+  secLagZvs: boolean;
+  lossCond_W: number;
+  lossSw_W: number;
+  lossHard_W: number;
+  lossCore_W: number;
+  lossTotal_W: number;
+  instEfficiency_pct: number;
+}
+
+/**
+ * Shared single-source-of-truth power-balance inverse solver:
+ * Given (f_s, alpha_p, alpha_s) at grid phase theta, analytically solves the outer phase shift phi
+ * that tracks P_ref(theta) = 2 * P_rated * sin^2(theta) (fundamental power balance).
+ */
+export function solvePhiForTargetPower(
+  vPriRef_V: number,
+  vGrid_V: number,
+  iGridPeak_A: number,
+  sinTheta: number,
+  xr_Ohm: number,
+  alphaPri_deg: number,
+  alphaSec_deg: number,
+  phiMax_deg = 90,
+): {
+  sinPhiRaw: number;
+  phiRad: number;
+  phiDeg: number;
+  powerLimited: boolean;
+  iGridActual_A: number;
+  pActual_W: number;
+  innerGain: number;
+} {
+  const clampedAlphaPri = Math.max(0, Math.min(150, alphaPri_deg));
+  const clampedAlphaSec = Math.max(0, Math.min(150, alphaSec_deg));
+  const alphaPriRad = (clampedAlphaPri * Math.PI) / 180;
+  const alphaSecRad = (clampedAlphaSec * Math.PI) / 180;
+  const innerGain = Math.max(1e-4, Math.cos(alphaPriRad / 2) * Math.cos(alphaSecRad / 2));
+
+  const sinPhiRaw =
+    vPriRef_V > 0
+      ? ((Math.PI * Math.PI * xr_Ohm * iGridPeak_A) / (8 * vPriRef_V * innerGain)) * sinTheta
+      : 0;
+
+  const safePhiMaxRad = (Math.max(5, Math.min(90, phiMax_deg)) * Math.PI) / 180;
+  const sinPhiLimit = Math.sin(safePhiMaxRad);
+  const powerLimited = Math.abs(sinPhiRaw) > sinPhiLimit;
+  const sinPhiClamped = Math.max(-sinPhiLimit, Math.min(sinPhiLimit, sinPhiRaw));
+  const phiRad = Math.asin(sinPhiClamped);
+  const phiDeg = (phiRad * 180) / Math.PI;
+
+  const iGridActual_A =
+    Math.abs(xr_Ohm) > 1e-6
+      ? (8 * vPriRef_V * innerGain * sinPhiClamped) / (Math.PI * Math.PI * xr_Ohm)
+      : iGridPeak_A * sinTheta;
+  const pActual_W = vGrid_V * iGridActual_A;
+
+  return {
+    sinPhiRaw,
+    phiRad,
+    phiDeg,
+    powerLimited,
+    iGridActual_A,
+    pActual_W,
+    innerGain,
+  };
+}
+
+/**
+ * Evaluate full multi-harmonic (1st/3rd/5th) physics, ZVS criteria, and MOSFET/magnetics
+ * loss breakdown at a single line-cycle phase angle thetaDeg.
+ * Single source of truth reused by all optimization strategies.
+ */
+export function evaluatePhasePointMetrics(
+  rawParams: Partial<CycloconverterDabParams>,
+  thetaDeg: number,
+  fSw_kHz: number,
+  alphaPri_deg: number,
+  alphaSec_deg: number,
+  options?: { computePeak?: boolean; phiMax_deg?: number },
+): PhasePointPhysicsMetrics {
+  const params = normalizeParams(rawParams);
+  const lr_H = Math.max(1e-9, params.lr_uH * 1e-6);
+  const cr_F = Math.max(1e-12, params.cr_nF * 1e-9);
+  const rTank_Ohm = Math.max(0, params.tankEsr_mOhm * 1e-3);
+  const fRes_kHz = 1 / (2 * Math.PI * Math.sqrt(lr_H * cr_F)) / 1e3;
+  const safeFSw_kHz = Math.max(1, fSw_kHz);
+  const fSw_Hz = safeFSw_kHz * 1e3;
+  const omegaS = 2 * Math.PI * fSw_Hz;
+  const xr_Ohm = omegaS * lr_H - 1 / (omegaS * cr_F);
+  const vGridPeak_V = Math.SQRT2 * params.vGridRms_V;
+  const iGridPeak_A = (2 * params.pRated_W) / Math.max(1e-3, vGridPeak_V);
+
+  const clampedTheta = Math.max(0.05, Math.min(179.95, thetaDeg));
+  const thetaRad = (clampedTheta * Math.PI) / 180;
+  const sinTheta = Math.sin(thetaRad);
+  const vGrid_V = vGridPeak_V * sinTheta;
+  const pRef_W = vGrid_V * iGridPeak_A * sinTheta;
+  const vPriRef_V = params.turnsRatio_n * params.vDc_V;
+
+  const clampedAlphaPri = Math.max(0, Math.min(150, alphaPri_deg));
+  const clampedAlphaSec = Math.max(0, Math.min(150, alphaSec_deg));
+  const alphaPriRad = (clampedAlphaPri * Math.PI) / 180;
+  const alphaSecRad = (clampedAlphaSec * Math.PI) / 180;
+
+  const phiSol = solvePhiForTargetPower(
+    vPriRef_V,
+    vGrid_V,
+    iGridPeak_A,
+    sinTheta,
+    xr_Ohm,
+    clampedAlphaPri,
+    clampedAlphaSec,
+    options?.phiMax_deg ?? 90,
+  );
+
+  const harmonics = solveHarmonicsAtSlice(
+    vPriRef_V,
+    vGrid_V,
+    phiSol.phiRad,
+    alphaPriRad,
+    alphaSecRad,
+    omegaS,
+    lr_H,
+    cr_F,
+    rTank_Ohm,
+  );
+
+  let iSqHalfSum = 0;
+  for (let idx = 0; idx < harmonics.length; idx++) {
+    const h = harmonics[idx];
+    iSqHalfSum += 0.5 * (h.iSin * h.iSin + h.iCos * h.iCos);
+  }
+  const iLrRms_A = Math.sqrt(Math.max(0, iSqHalfSum));
+
+  let iLrPeak_A = iLrRms_A * Math.SQRT2;
+  let vCrPeak_V = 0;
+  if (options?.computePeak !== false) {
+    iLrPeak_A = 0;
+    for (let m = 0; m < HF_PEAK_SAMPLES; m++) {
+      const tau = (m * Math.PI) / HF_PEAK_SAMPLES;
+      const iVal = Math.abs(evalCurrent(harmonics, tau));
+      const vVal = Math.abs(evalVCr(harmonics, tau));
+      if (iVal > iLrPeak_A) iLrPeak_A = iVal;
+      if (vVal > vCrPeak_V) vCrPeak_V = vVal;
+    }
+  }
+
+  const lm_H = params.lm_uH * 1e-6;
+  const { iLmPeak_A, iPriRmsSq } = calcPrimaryRmsSq(
+    params.turnsRatio_n,
+    iSqHalfSum,
+    harmonics,
+    params.vDc_V,
+    omegaS,
+    lm_H,
+    alphaPriRad,
+  );
+
+  const iPriLeadTurnOn_A = params.turnsRatio_n * evalCurrent(harmonics, alphaPriRad / 2) - iLmPeak_A;
+  const iPriLagTurnOn_A = params.turnsRatio_n * evalCurrent(harmonics, -alphaPriRad / 2) - iLmPeak_A;
+  const iSecLeadTurnOn_A = evalCurrent(harmonics, phiSol.phiRad + alphaSecRad / 2);
+  const iSecLagTurnOn_A = evalCurrent(harmonics, phiSol.phiRad - alphaSecRad / 2);
+
+  const tDead_s = Math.max(0, params.tDead_ns * 1e-9);
+  const tDeadZvs_s = Math.max(tDead_s, 1e-12);
+  const nParPri = Math.max(1, Math.round(params.nParallelPri));
+  const nParSec = Math.max(1, Math.round(params.nParallelSec));
+  const rdsPri_Ohm = Math.max(0, params.rdsOnPri_mOhm * 1e-3) / nParPri;
+  const rdsSec_Ohm = Math.max(0, params.rdsOnSec_mOhm * 1e-3) / nParSec;
+  const cossPri_F = Math.max(0, params.cossPri_pF * 1e-12) * nParPri;
+  const cossSec_F = Math.max(0, params.cossSec_pF * 1e-12) * nParSec;
+  const tSwPri_s = Math.max(0, params.tSwPri_ns * 1e-9);
+  const tSwSec_s = Math.max(0, params.tSwSec_ns * 1e-9);
+  const vfSec_V = Math.max(0, params.vfSec_V);
+  const magCore_W = Math.max(0, params.magCoreLoss_W);
+
+  const priThresh = Math.max(0.05, (2 * cossPri_F * params.vDc_V) / tDeadZvs_s);
+  const secThresh = Math.max(0.05, (2 * cossSec_F * vGrid_V) / tDeadZvs_s);
+
+  const priLeadZvs = iPriLeadTurnOn_A <= -priThresh;
+  const priLagZvs = iPriLagTurnOn_A <= -priThresh;
+  const secLeadZvs = iSecLeadTurnOn_A >= secThresh;
+  const secLagZvs = iSecLagTurnOn_A >= secThresh;
+  const zvsPri = priLeadZvs && priLagZvs;
+  const zvsSec = secLeadZvs && secLagZvs;
+
+  const priCond = 2 * iPriRmsSq * rdsPri_Ohm;
+  const secCond = 4 * iSqHalfSum * rdsSec_Ohm;
+  const tankEsr = iSqHalfSum * rTank_Ohm;
+  const lossCond_W = priCond + secCond + tankEsr;
+
+  const absIPriLead = Math.abs(iPriLeadTurnOn_A);
+  const absIPriLag = Math.abs(iPriLagTurnOn_A);
+  const pPriTurnOff =
+    2 * (1 / 6) * params.vDc_V * (absIPriLead + absIPriLag) * tSwPri_s * fSw_Hz;
+  const pPriHardOnLead = priLeadZvs
+    ? 0
+    : 2 *
+      (0.5 * params.vDc_V * absIPriLead * tSwPri_s +
+        0.5 * cossPri_F * params.vDc_V * params.vDc_V) *
+      fSw_Hz;
+  const pPriHardOnLag = priLagZvs
+    ? 0
+    : 2 *
+      (0.5 * params.vDc_V * absIPriLag * tSwPri_s +
+        0.5 * cossPri_F * params.vDc_V * params.vDc_V) *
+      fSw_Hz;
+
+  const absISecLead = Math.abs(iSecLeadTurnOn_A);
+  const absISecLag = Math.abs(iSecLagTurnOn_A);
+  const pSecDt = 2 * vfSec_V * (absISecLead + absISecLag) * tDead_s * fSw_Hz;
+  const pSecTurnOff =
+    2 * (1 / 6) * vGrid_V * (absISecLead + absISecLag) * tSwSec_s * fSw_Hz;
+  const pSecHardOnLead = secLeadZvs
+    ? 0
+    : 2 *
+      (0.5 * vGrid_V * absISecLead * tSwSec_s +
+        0.5 * cossSec_F * vGrid_V * vGrid_V) *
+      fSw_Hz;
+  const pSecHardOnLag = secLagZvs
+    ? 0
+    : 2 *
+      (0.5 * vGrid_V * absISecLag * tSwSec_s +
+        0.5 * cossSec_F * vGrid_V * vGrid_V) *
+      fSw_Hz;
+
+  const priGate_W =
+    4 * nParPri * Math.max(0, params.qgPri_nC * 1e-9) * Math.max(0, params.vgsPri_V) * fSw_Hz;
+  const secGate_W =
+    8 * nParSec * Math.max(0, params.qgSec_nC * 1e-9) * Math.max(0, params.vgsSec_V) * fSw_Hz;
+
+  const lossHard_W = pPriHardOnLead + pPriHardOnLag + pSecHardOnLead + pSecHardOnLag;
+  const lossSw_W = pPriTurnOff + pSecTurnOff + pSecDt + priGate_W + secGate_W + lossHard_W;
+  const lossTotal_W = lossCond_W + lossSw_W + magCore_W;
+  const absInstP = Math.abs(phiSol.pActual_W);
+  const instEfficiency_pct =
+    absInstP > 1e-3 ? (absInstP / (absInstP + lossTotal_W)) * 100 : 0;
+
+  return {
+    thetaDeg: clampedTheta,
+    vGrid_V,
+    pRef_W,
+    pActual_W: phiSol.pActual_W,
+    fSw_kHz: safeFSw_kHz,
+    alphaPri_deg: clampedAlphaPri,
+    alphaSec_deg: clampedAlphaSec,
+    phiDeg: phiSol.phiDeg,
+    sinPhiRaw: phiSol.sinPhiRaw,
+    powerLimited: phiSol.powerLimited,
+    isInductiveRegion: safeFSw_kHz > fRes_kHz,
+    iLrRms_A,
+    iLrPeak_A,
+    vCrPeak_V,
+    zvsPri,
+    zvsSec,
+    priLeadZvs,
+    priLagZvs,
+    secLeadZvs,
+    secLagZvs,
+    lossCond_W,
+    lossSw_W,
+    lossHard_W,
+    lossCore_W: magCore_W,
+    lossTotal_W,
+    instEfficiency_pct,
+  };
+}
+
+export function normalizeCycloconverterParams(
+  rawParams: Partial<CycloconverterDabParams>,
+): CycloconverterDabParams {
+  return normalizeParams(rawParams);
+}
+
+export function resolveCycloconverterBounds(
+  fRes_kHz: number,
+  bounds?: EfficiencyOptimizationBounds,
+) {
+  return resolveOptimizationBounds(fRes_kHz, bounds);
+}
+
+export function optimizeSinglePhasePointLegacy(
+  params: CycloconverterDabParams,
+  sinTheta: number,
+  sinThetaMaxInBlock: number,
+  fRes_kHz: number,
+  bounds?: EfficiencyOptimizationBounds,
+): { fSw_kHz: number; alphaPri_deg: number; alphaSec_deg: number } {
+  const resolved = resolveOptimizationBounds(fRes_kHz, bounds);
+  return optimizeSinglePhasePoint(params, sinTheta, sinThetaMaxInBlock, fRes_kHz, resolved);
+}
+
 /**
  * Main pure calculation entry point for Cycloconverter-DAB.
  */
 export function calculateCycloconverterDab(
   rawParams: Partial<CycloconverterDabParams>,
   bounds?: EfficiencyOptimizationBounds,
+  externalSchedule?: ExternalControlSchedule | null,
 ): CycloconverterResult {
   const params = normalizeParams(rawParams);
 
@@ -870,8 +1315,14 @@ export function calculateCycloconverterDab(
   if (params.vDc_V <= 0 || params.vGridRms_V <= 0) {
     return createInvalidResult('直流侧电压 V_dc 与电网电压有效值 V_g,rms 必须大于 0。');
   }
-  if (params.fSw_kHz <= 0 || params.lr_uH <= 0 || params.cr_nF <= 0 || params.turnsRatio_n <= 0) {
-    return createInvalidResult('开关频率 f_s、变压器变比 n、谐振电感 L_r 与谐振电容 C_r 必须大于 0。');
+  if (
+    params.fSw_kHz <= 0 ||
+    params.lm_uH <= 0 ||
+    params.lr_uH <= 0 ||
+    params.cr_nF <= 0 ||
+    params.turnsRatio_n <= 0
+  ) {
+    return createInvalidResult('开关频率 f_s、变压器变比 n、原边励磁电感 L_m、谐振电感 L_r 与谐振电容 C_r 必须大于 0。');
   }
 
   const lr_H = params.lr_uH * 1e-6;
@@ -882,17 +1333,22 @@ export function calculateCycloconverterDab(
   const fRes_kHz = fRes_Hz / 1e3;
   const zChar_Ohm = Math.sqrt(lr_H / cr_F);
 
-  const isDynamicTracking = Boolean(params.autoTrackEfficiency);
-  const trackingSchedule = isDynamicTracking
-    ? buildDynamicTrackingSchedule(params, bounds, fRes_kHz)
-    : null;
+  const isDynamicTracking = Boolean(params.autoTrackEfficiency) || Boolean(externalSchedule);
+  const trackingSchedule =
+    !externalSchedule && params.autoTrackEfficiency
+      ? buildDynamicTrackingSchedule(params, bounds, fRes_kHz)
+      : null;
 
   const vGridPeak_V = Math.SQRT2 * params.vGridRms_V;
   const iGridPeak_A = (2 * params.pRated_W) / vGridPeak_V; // Signed (+ inverter, - rectifier)
   const iGridRms_A = Math.abs(params.pRated_W) / params.vGridRms_V;
 
   // Nominal/peak-phase frequency & reactance for summary reporting
-  const refBlock = trackingSchedule ? trackingSchedule.lookupAtTheta(90) : null;
+  const refBlock = externalSchedule
+    ? externalSchedule.lookupAtTheta(90)
+    : trackingSchedule
+      ? trackingSchedule.lookupAtTheta(90)
+      : null;
   const refFSw_kHz = refBlock ? refBlock.fSw_kHz : params.fSw_kHz;
   const refAlphaPri_deg = refBlock ? refBlock.alphaPri_deg : params.alphaPri_deg;
   const refAlphaSec_deg = refBlock ? refBlock.alphaSec_deg : params.alphaSec_deg;
@@ -908,7 +1364,11 @@ export function calculateCycloconverterDab(
 
   const slices: LineCycleSlice[] = [];
   let sumILrRmsSq = 0;
+  let sumILmRmsSq = 0;
+  let sumIPriRmsSq = 0;
   let maxILrPeak = 0;
+  let maxILmPeak = 0;
+  let maxIPriPeak = 0;
   let maxVCrPeak = 0;
   let maxPhiDeg = 0;
   let sumPActual = 0;
@@ -963,7 +1423,13 @@ export function calculateCycloconverterDab(
     let sliceAlphaSec_deg = params.alphaSec_deg;
     let sliceBlockIndex = 0;
 
-    if (blocks && blocks.length > 0) {
+    if (externalSchedule) {
+      const ext = externalSchedule.lookupAtTheta(thetaDeg);
+      sliceFSw_kHz = ext.fSw_kHz;
+      sliceAlphaPri_deg = ext.alphaPri_deg;
+      sliceAlphaSec_deg = ext.alphaSec_deg;
+      sliceBlockIndex = ext.blockIndex ?? i;
+    } else if (blocks && blocks.length > 0) {
       while (blockPtr < blocks.length - 1 && blocks[blockPtr].endDeg < thetaDeg) {
         blockPtr++;
       }
@@ -1005,8 +1471,14 @@ export function calculateCycloconverterDab(
     );
 
     const iLrSq = slice.iLrRms_A * slice.iLrRms_A;
+    const iLmSq = slice.iLmRms_A * slice.iLmRms_A;
+    const iPriSq = slice.iPriRms_A * slice.iPriRms_A;
     sumILrRmsSq += iLrSq;
+    sumILmRmsSq += iLmSq;
+    sumIPriRmsSq += iPriSq;
     if (slice.iLrPeak_A > maxILrPeak) maxILrPeak = slice.iLrPeak_A;
+    if (slice.iLmPeak_A > maxILmPeak) maxILmPeak = slice.iLmPeak_A;
+    if (slice.iPriPeak_A > maxIPriPeak) maxIPriPeak = slice.iPriPeak_A;
     if (slice.vCrPeak_V > maxVCrPeak) maxVCrPeak = slice.vCrPeak_V;
     if (Math.abs(slice.phiDeg) > maxPhiDeg) maxPhiDeg = Math.abs(slice.phiDeg);
     sumPActual += slice.pActual_W;
@@ -1064,7 +1536,7 @@ export function calculateCycloconverterDab(
     sumSecGateLoss_W += pSecGate;
 
     // Instantaneous total loss & efficiency at this grid phase slice
-    const instPriCond = 2 * (params.turnsRatio_n * params.turnsRatio_n * iLrSq) * rdsPri_Ohm;
+    const instPriCond = 2 * iPriSq * rdsPri_Ohm;
     const instSecCond = 4 * iLrSq * rdsSec_Ohm;
     const instTankEsr = iLrSq * rTank_Ohm;
     const instLoss_W =
@@ -1104,8 +1576,9 @@ export function calculateCycloconverterDab(
   }
 
   const iLrRmsTotal_A = Math.sqrt(sumILrRmsSq / LINE_CYCLE_SLICES);
-  const iPriRmsTotal_A = params.turnsRatio_n * iLrRmsTotal_A;
-  const iPriPeakMax_A = params.turnsRatio_n * maxILrPeak;
+  const iLmRmsTotal_A = Math.sqrt(sumILmRmsSq / LINE_CYCLE_SLICES);
+  const iPriRmsTotal_A = Math.sqrt(sumIPriRmsSq / LINE_CYCLE_SLICES);
+  const iPriPeakMax_A = maxIPriPeak;
   const pAvgDelivered_W = sumPActual / LINE_CYCLE_SLICES;
   const iDcAvg_A = Math.abs(pAvgDelivered_W) / params.vDc_V;
   const iCin2fRms_A = iDcAvg_A / Math.SQRT2;
@@ -1218,7 +1691,11 @@ export function calculateCycloconverterDab(
     hasPowerLimitViolation,
     isDynamicTracking,
     trackUpdateCycles: params.trackUpdateCycles,
-    trackUpdateCount: blocks ? blocks.length : 1,
+    trackUpdateCount: externalSchedule
+      ? (externalSchedule.updateCount ?? LINE_CYCLE_SLICES)
+      : blocks
+        ? blocks.length
+        : 1,
     fSwMinTracked_kHz,
     fSwMaxTracked_kHz,
     fSwAvgTracked_kHz,
@@ -1244,6 +1721,8 @@ export function calculateCycloconverterDab(
     stress: {
       iLrRmsTotal_A,
       iLrPeakMax_A: maxILrPeak,
+      iLmRmsTotal_A,
+      iLmPeakMax_A: maxILmPeak,
       iPriRmsTotal_A,
       iPriPeakMax_A,
       iCrRmsTotal_A: iLrRmsTotal_A,
@@ -1292,6 +1771,7 @@ export function synthesizeHighFreqWaveforms(
   thetaDeg: number,
   samplesPerCycle = 120,
   bounds?: EfficiencyOptimizationBounds,
+  externalSchedule?: ExternalControlSchedule | null,
 ): HighFreqWaveformResult {
   const params = normalizeParams(rawParams);
   const clampedTheta = Math.max(0.5, Math.min(179.5, thetaDeg));
@@ -1306,7 +1786,13 @@ export function synthesizeHighFreqWaveforms(
   let activeAlphaSec_deg = params.alphaSec_deg;
   let activeBlockIndex = 0;
 
-  if (params.autoTrackEfficiency) {
+  if (externalSchedule) {
+    const ext = externalSchedule.lookupAtTheta(clampedTheta);
+    activeFSw_kHz = ext.fSw_kHz;
+    activeAlphaPri_deg = ext.alphaPri_deg;
+    activeAlphaSec_deg = ext.alphaSec_deg;
+    activeBlockIndex = ext.blockIndex ?? 0;
+  } else if (params.autoTrackEfficiency) {
     const schedule = buildDynamicTrackingSchedule(params, bounds, fRes_kHz);
     const blk = schedule.lookupAtTheta(clampedTheta);
     activeFSw_kHz = blk.fSw_kHz;
@@ -1347,9 +1833,13 @@ export function synthesizeHighFreqWaveforms(
   const vpRef_V: number[] = [];
   const vs_V: number[] = [];
   const iLr_A: number[] = [];
+  const iPri_A: number[] = [];
+  const iLm_A: number[] = [];
   const vCr_V: number[] = [];
 
-  const alphaPriHalf = ((activeAlphaPri_deg * Math.PI) / 180) / 2;
+  const lm_H = params.lm_uH * 1e-6;
+  const alphaPriRad = (activeAlphaPri_deg * Math.PI) / 180;
+  const alphaPriHalf = alphaPriRad / 2;
   const alphaSecHalf = ((activeAlphaSec_deg * Math.PI) / 180) / 2;
 
   for (let i = 0; i <= totalSamples; i++) {
@@ -1374,10 +1864,16 @@ export function synthesizeHighFreqWaveforms(
       vs = -slice.vGrid_V;
     }
 
+    const iLrVal = evalCurrent(harmonics, tau);
+    const iLmVal = evalMagnetizingCurrent(tau, params.vDc_V, omegaS, lm_H, alphaPriRad);
+    const iPriVal = params.turnsRatio_n * iLrVal + iLmVal;
+
     time_us.push(Number(t_us.toFixed(3)));
     vpRef_V.push(Number(vp.toFixed(2)));
     vs_V.push(Number(vs.toFixed(2)));
-    iLr_A.push(Number(evalCurrent(harmonics, tau).toFixed(3)));
+    iLr_A.push(Number(iLrVal.toFixed(3)));
+    iPri_A.push(Number(iPriVal.toFixed(3)));
+    iLm_A.push(Number(iLmVal.toFixed(3)));
     vCr_V.push(Number(evalVCr(harmonics, tau).toFixed(2)));
   }
 
@@ -1413,6 +1909,10 @@ export function synthesizeHighFreqWaveforms(
     powerLimited: slice.powerLimited,
     iLrRms_A: slice.iLrRms_A,
     iLrPeak_A: slice.iLrPeak_A,
+    iPriRms_A: slice.iPriRms_A,
+    iPriPeak_A: slice.iPriPeak_A,
+    iLmRms_A: slice.iLmRms_A,
+    iLmPeak_A: slice.iLmPeak_A,
     vCrPeak_V: slice.vCrPeak_V,
     iPriTurnOn_A: slice.iPriTurnOn_A,
     iSecTurnOn_A: slice.iSecTurnOn_A,
@@ -1421,6 +1921,8 @@ export function synthesizeHighFreqWaveforms(
     vpRef_V,
     vs_V,
     iLr_A,
+    iPri_A,
+    iLm_A,
     vCr_V,
   };
 }
@@ -1507,6 +2009,7 @@ function evaluateLossFast(
 ): FastEvalMetrics {
   const fSw_Hz = fSw_kHz * 1e3;
   const omegaS = 2 * Math.PI * fSw_Hz;
+  const lm_H = params.lm_uH * 1e-6;
   const lr_H = params.lr_uH * 1e-6;
   const cr_F = params.cr_nF * 1e-9;
   const rTank_Ohm = Math.max(0, params.tankEsr_mOhm * 1e-3);
@@ -1551,6 +2054,11 @@ function evaluateLossFast(
   const denomArr = [0, 0, 0];
   const cosKHalfAlphaPri = [0, 0, 0];
   const sinKHalfAlphaPri = [0, 0, 0];
+  const iLmCosArr = [0, 0, 0];
+
+  const iLmPeak_A = calcMagnetizingPeak(params.vDc_V, omegaS, lm_H, alphaPriRad);
+  const iLmRmsSq = iLmPeak_A > 0 ? calcMagnetizingRmsSq(iLmPeak_A, alphaPriRad) : 0;
+  const iLmCosScale = iLmPeak_A > 0 ? (-4 * params.vDc_V) / (Math.PI * omegaS * lm_H) : 0;
 
   for (let idx = 0; idx < 3; idx++) {
     const k = kList[idx];
@@ -1562,9 +2070,11 @@ function evaluateLossFast(
     denomArr[idx] = Math.max(rTank_Ohm * rTank_Ohm + xk * xk, 1e-6);
     cosKHalfAlphaPri[idx] = Math.cos(k * halfAlphaPri);
     sinKHalfAlphaPri[idx] = Math.sin(k * halfAlphaPri);
+    iLmCosArr[idx] = iLmPeak_A > 0 ? (iLmCosScale / (k * k)) * cosKHalfAlphaPri[idx] : 0;
   }
 
   let sumILrRmsSq = 0;
+  let sumIPriRmsSq = 0;
   let sumPActual = 0;
   let sumPriSw_W = 0;
   let sumSecDtSw_W = 0;
@@ -1584,6 +2094,7 @@ function evaluateLossFast(
     sumPActual += vGrid_V * iGridActual_A;
 
     let iSqHalfSum = 0;
+    let iLmCrossSum = 0;
     let iPriLeadRaw = 0;
     let iPriLagRaw = 0;
     let iSecLead = 0;
@@ -1606,6 +2117,7 @@ function evaluateLossFast(
       const iCos = (-xk * ak + rTank_Ohm * bk) * invDenom;
 
       iSqHalfSum += 0.5 * (iSin * iSin + iCos * iCos);
+      iLmCrossSum += iCos * iLmCosArr[idx];
 
       // tau = +halfAlphaPri and -halfAlphaPri
       const sP = sinKHalfAlphaPri[idx];
@@ -1621,9 +2133,15 @@ function evaluateLossFast(
     }
 
     sumILrRmsSq += iSqHalfSum;
+    sumIPriRmsSq += Math.max(
+      0,
+      params.turnsRatio_n * params.turnsRatio_n * iSqHalfSum +
+        iLmRmsSq +
+        params.turnsRatio_n * iLmCrossSum,
+    );
 
-    const iPriLead = params.turnsRatio_n * iPriLeadRaw;
-    const iPriLag = params.turnsRatio_n * iPriLagRaw;
+    const iPriLead = params.turnsRatio_n * iPriLeadRaw - iLmPeak_A;
+    const iPriLag = params.turnsRatio_n * iPriLagRaw - iLmPeak_A;
     const priLeadZvs = iPriLead <= -priThresh;
     const priLagZvs = iPriLag <= -priThresh;
 
@@ -1658,7 +2176,7 @@ function evaluateLossFast(
   }
 
   const iLrRmsSqMean = sumILrRmsSq / nSlices;
-  const iPriRmsSqMean = params.turnsRatio_n * params.turnsRatio_n * iLrRmsSqMean;
+  const iPriRmsSqMean = sumIPriRmsSq / nSlices;
 
   const priGate_W =
     4 * nParPri * Math.max(0, params.qgPri_nC * 1e-9) * Math.max(0, params.vgsPri_V) * fSw_Hz;
@@ -2072,7 +2590,8 @@ function evaluatePhasePointBreakdown(
     8 * nParSec * Math.max(0, params.qgSec_nC * 1e-9) * Math.max(0, params.vgsSec_V) * fSw_Hz;
 
   const iLrSq = slice.iLrRms_A * slice.iLrRms_A;
-  const priCond = 2 * (params.turnsRatio_n * params.turnsRatio_n * iLrSq) * rdsPri_Ohm;
+  const iPriSq = slice.iPriRms_A * slice.iPriRms_A;
+  const priCond = 2 * iPriSq * rdsPri_Ohm;
   const secCond = 4 * iLrSq * rdsSec_Ohm;
   const tankEsr = iLrSq * rTank_Ohm;
   const conduction_W = priCond + secCond + tankEsr;
@@ -2485,6 +3004,8 @@ function createInvalidResult(validationError: string): CycloconverterResult {
     stress: {
       iLrRmsTotal_A: 0,
       iLrPeakMax_A: 0,
+      iLmRmsTotal_A: 0,
+      iLmPeakMax_A: 0,
       iPriRmsTotal_A: 0,
       iPriPeakMax_A: 0,
       iCrRmsTotal_A: 0,

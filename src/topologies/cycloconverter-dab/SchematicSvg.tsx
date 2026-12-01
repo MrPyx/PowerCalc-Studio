@@ -13,6 +13,7 @@ interface SchematicSvgProps {
 export function SchematicSvg({ isDark = true, params, result }: SchematicSvgProps) {
   const wire = isDark ? '#cbd5e1' : '#334155';
   const accent = isDark ? '#38bdf8' : '#0284c7';
+  const lmAccent = isDark ? '#fb7185' : '#e11d48';
   const secAccent = isDark ? '#34d399' : '#059669';
   const resAccent = isDark ? '#fbbf24' : '#d97706';
   const filterAccent = isDark ? '#a78bfa' : '#7c3aed';
@@ -141,7 +142,7 @@ export function SchematicSvg({ isDark = true, params, result }: SchematicSvgProp
         <text x="24" y="34" fill={accent} fontSize="11" fontWeight="700">1. 原边 DC 全桥 (Q1~Q4)</text>
 
         <rect x="292" y="14" width="128" height="252" rx="10" fill={boxFill} stroke={boxStroke} strokeDasharray="4 3" />
-        <text x="304" y="34" fill={textMuted} fontSize="11" fontWeight="700">2. 高频隔离变 (1:n)</text>
+        <text x="304" y="34" fill={textMuted} fontSize="11" fontWeight="700">2. 高频变 (L_m, 1:n)</text>
 
         <rect x="432" y="14" width="154" height="252" rx="10" fill={boxFill} stroke={boxStroke} strokeDasharray="4 3" />
         <text x="444" y="34" fill={resAccent} fontSize="11" fontWeight="700">3. 副边串联谐振腔</text>
@@ -188,33 +189,51 @@ export function SchematicSvg({ isDark = true, params, result }: SchematicSvgProp
         {/* Bridge Midpoints to Transformer Primary */}
         <circle cx="166" cy="142" r="3" fill={accent} />
         <circle cx="236" cy="158" r="3" fill={accent} />
-        <polyline points="166,142 276,142 276,112 332,112" fill="none" stroke={wire} strokeWidth="1.8" />
-        <polyline points="236,158 276,158 276,184 332,184" fill="none" stroke={wire} strokeWidth="1.8" />
+        <polyline points="166,142 276,142 276,112 346,112" fill="none" stroke={wire} strokeWidth="1.8" />
+        <polyline points="236,158 276,158 276,184 346,184" fill="none" stroke={wire} strokeWidth="1.8" />
 
-        {/* === 2. High-Frequency Isolation Transformer 1:n === */}
+        {/* === 2. High-Frequency Isolation Transformer 1:n with Primary Magnetizing Inductance L_m === */}
+        {/* Primary Magnetizing Inductance L_m in parallel with primary winding */}
+        <circle cx="314" cy="112" r="2.6" fill={lmAccent} />
+        <circle cx="314" cy="184" r="2.6" fill={lmAccent} />
+        <line x1="314" y1="112" x2="314" y2="124" stroke={wire} strokeWidth="1.6" />
+        <path
+          d="M 314 124 C 304 124, 304 136, 314 136 C 304 136, 304 148, 314 148 C 304 148, 304 160, 314 160 C 304 160, 304 172, 314 172"
+          fill="none"
+          stroke={lmAccent}
+          strokeWidth="2"
+        />
+        <line x1="314" y1="172" x2="314" y2="184" stroke={wire} strokeWidth="1.6" />
+        <text x="314" y="102" textAnchor="middle" fill={lmAccent} fontSize="10.5" fontWeight="700" fontFamily="JetBrains Mono, monospace">L_m</text>
+        {typeof params?.lm_uH === 'number' && Number.isFinite(params.lm_uH) && params.lm_uH > 0 ? (
+          <text x="314" y="200" textAnchor="middle" fill={textMuted} fontSize="9" fontWeight="600" fontFamily="JetBrains Mono, monospace">
+            {params.lm_uH.toFixed(0)}µH
+          </text>
+        ) : null}
+
         {/* Primary winding */}
         <path
-          d="M 332 112 C 344 112, 344 130, 332 130 C 344 130, 344 148, 332 148 C 344 148, 344 166, 332 166 C 344 166, 344 184, 332 184"
+          d="M 346 112 C 358 112, 358 130, 346 130 C 358 130, 358 148, 346 148 C 358 148, 358 166, 346 166 C 358 166, 358 184, 346 184"
           fill="none"
           stroke={accent}
           strokeWidth="2"
         />
-        <circle cx="326" cy="118" r="2.5" fill={accent} />
+        <circle cx="340" cy="118" r="2.5" fill={accent} />
         {/* Core bars */}
-        <line x1="353" y1="106" x2="353" y2="190" stroke={textMuted} strokeWidth="2.2" />
-        <line x1="360" y1="106" x2="360" y2="190" stroke={textMuted} strokeWidth="2.2" />
+        <line x1="367" y1="106" x2="367" y2="190" stroke={textMuted} strokeWidth="2.2" />
+        <line x1="374" y1="106" x2="374" y2="190" stroke={textMuted} strokeWidth="2.2" />
         {/* Secondary winding */}
         <path
-          d="M 381 112 C 369 112, 369 130, 381 130 C 369 130, 369 148, 381 148 C 369 148, 369 166, 381 166 C 369 166, 369 184, 381 184"
+          d="M 395 112 C 383 112, 383 130, 395 130 C 383 130, 383 148, 395 148 C 383 148, 383 166, 395 166 C 383 166, 383 184, 395 184"
           fill="none"
           stroke={secAccent}
           strokeWidth="2"
         />
-        <circle cx="387" cy="118" r="2.5" fill={secAccent} />
-        <text x="356" y="212" textAnchor="middle" fill={textMain} fontSize="11" fontWeight="700" fontFamily="JetBrains Mono, monospace">T_hf (1 : n)</text>
+        <circle cx="401" cy="118" r="2.5" fill={secAccent} />
+        <text x="370" y="218" textAnchor="middle" fill={textMain} fontSize="11" fontWeight="700" fontFamily="JetBrains Mono, monospace">T_hf (1 : n)</text>
 
         {/* === 3. Secondary Series Resonant Tank (L_r + C_r) === */}
-        <line x1="381" y1="112" x2="446" y2="112" stroke={wire} strokeWidth="1.8" />
+        <line x1="395" y1="112" x2="446" y2="112" stroke={wire} strokeWidth="1.8" />
         {/* L_r inductor */}
         <path
           d="M 446 112 C 446 98, 461 98, 461 112 C 461 98, 476 98, 476 112 C 476 98, 491 98, 491 112 C 491 98, 506 98, 506 112"
@@ -231,7 +250,7 @@ export function SchematicSvg({ isDark = true, params, result }: SchematicSvgProp
         {/* Tank output to secondary bridge left midpoint */}
         <polyline points="540,112 612,112 612,140 660,140" fill="none" stroke={wire} strokeWidth="1.8" />
         {/* Return path from secondary bottom winding to secondary bridge right midpoint */}
-        <polyline points="381,184 618,184 618,158 752,158" fill="none" stroke={wire} strokeWidth="1.8" />
+        <polyline points="395,184 618,184 618,158 752,158" fill="none" stroke={wire} strokeWidth="1.8" />
 
         {/* Current direction arrow i_Lr */}
         {isRectifier ? (

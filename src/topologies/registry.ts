@@ -27,15 +27,3 @@ registerTopology(cycloconverterDabPlugin);
 registerTopology(flybackPlugin);
 registerTopology(hericPlugin);
 registerTopology(srdabPlugin);
-
-export interface PlannedTopologyStub {
-  id: string;
-  name: string;
-  statusText: string;
-}
-
-export const PLANNED_TOPOLOGIES: PlannedTopologyStub[] = [
-  { id: 'llc-resonant', name: 'LLC 谐振变换器', statusText: '待扩展' },
-  { id: 'psfb', name: '移相全桥 PSFB', statusText: '待扩展' },
-  { id: 'totem-pole-pfc', name: '图腾柱无桥 PFC', statusText: '待扩展' },
-];

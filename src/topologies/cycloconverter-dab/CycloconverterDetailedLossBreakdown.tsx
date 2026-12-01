@@ -319,7 +319,7 @@ export function CycloconverterDetailedLossBreakdown({
             expr: `P_cond,single = ${fmt(losses.priConduction_W)} W / ${priFetCount} = ${fmt(losses.priConduction_W / priFetCount)} W`,
           },
         ],
-        note: '原边全桥 4 个开关位（每桥臂 2 位），任意时刻 2 个开关位串联导通；多管并联按理想均流将导通电阻降至 1/N_par,p。',
+        note: '原边全桥 4 个开关位（每桥臂 2 位），任意时刻 2 个开关位串联导通，流过原边总电流 i_p = n·i_Lr + i_Lm（含励磁电感 L_m 电流）；多管并联按理想均流将导通电阻降至 1/N_par,p。',
       } satisfies CalcDetail,
     },
     {

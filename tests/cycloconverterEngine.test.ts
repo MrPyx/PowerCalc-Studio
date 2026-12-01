@@ -8,6 +8,13 @@ import {
   sweepLoadPower,
   synthesizeHighFreqWaveforms,
 } from '../src/topologies/cycloconverter-dab/engine.ts';
+import {
+  OPTIMIZATION_STRATEGIES,
+  runOptimizationStrategy,
+  trajectoryToControlSchedule,
+  type OptimizationRunResult,
+  type OptimizationStrategyId,
+} from '../src/topologies/cycloconverter-dab/optimization/index.ts';
 
 describe('Cycloconverter-DAB Physics Engine', () => {
   it('computes default 3kW / 400V DC / 220Vrms / 80kHz operating point with power conservation', () => {
@@ -137,9 +144,87 @@ describe('Cycloconverter-DAB Physics Engine', () => {
     assert.ok(Math.abs(wf.time_us[wf.time_us.length - 1] - 2 * wf.period_us) < 1e-2);
     assert.ok(wf.iLrPeak_A > 0);
     assert.ok(wf.vCrPeak_V > 0);
+    // High-frequency microscope waveform includes primary & magnetizing currents
+    assert.equal(wf.iPri_A.length, wf.time_us.length);
+    assert.equal(wf.iLm_A.length, wf.time_us.length);
+    assert.ok(wf.iLmPeak_A > 0);
+    assert.ok(wf.iPriPeak_A > 0);
+    for (let idx = 0; idx < wf.time_us.length; idx++) {
+      const expectedPri = DEFAULT_CYCLOCONVERTER_PARAMS.turnsRatio_n * wf.iLr_A[idx] + wf.iLm_A[idx];
+      assert.ok(
+        Math.abs(wf.iPri_A[idx] - expectedPri) < 0.005,
+        `Sample ${idx}: i_p (${wf.iPri_A[idx]}) != n*i_Lr + i_Lm (${expectedPri})`,
+      );
+    }
     // Near zero crossing (15 deg), v_g is much lower than n*V_dc, so secondary typically loses ZVS
     const wfLow = synthesizeHighFreqWaveforms(DEFAULT_CYCLOCONVERTER_PARAMS, 15, 100);
     assert.equal(wfLow.secZvs, false);
+  });
+
+  it('models primary magnetizing inductance L_m accurately for peak/RMS, ZVS assistance, and large-Lm limit', () => {
+    // 1. Exact triangular magnetizing current at alpha_p = 0: I_Lm,pk = V_dc / (4 * f_s * L_m)
+    const lm_uH = 400;
+    const resZeroAlpha = calculateCycloconverterDab({
+      ...DEFAULT_CYCLOCONVERTER_PARAMS,
+      lm_uH,
+      alphaPri_deg: 0,
+    });
+    assert.equal(resZeroAlpha.valid, true);
+    const expectedILmPk0 =
+      DEFAULT_CYCLOCONVERTER_PARAMS.vDc_V /
+      (4 * DEFAULT_CYCLOCONVERTER_PARAMS.fSw_kHz * 1e3 * lm_uH * 1e-6);
+    const expectedILmRms0 = expectedILmPk0 / Math.sqrt(3);
+    assert.ok(
+      Math.abs(resZeroAlpha.stress.iLmPeakMax_A - expectedILmPk0) < 1e-6,
+      `Expected I_Lm,pk=${expectedILmPk0}, got ${resZeroAlpha.stress.iLmPeakMax_A}`,
+    );
+    assert.ok(
+      Math.abs(resZeroAlpha.stress.iLmRmsTotal_A - expectedILmRms0) < 1e-6,
+      `Expected I_Lm,rms=${expectedILmRms0}, got ${resZeroAlpha.stress.iLmRmsTotal_A}`,
+    );
+
+    // 2. Exact trapezoidal magnetizing current at alpha_p = 60 deg
+    const alphaDeg = 60;
+    const alphaRad = (alphaDeg * Math.PI) / 180;
+    const resTrapezoid = calculateCycloconverterDab({
+      ...DEFAULT_CYCLOCONVERTER_PARAMS,
+      lm_uH,
+      alphaPri_deg: alphaDeg,
+    });
+    const expectedILmPk60 = expectedILmPk0 * (1 - alphaRad / Math.PI);
+    const expectedILmRms60 = expectedILmPk60 * Math.sqrt((Math.PI + 2 * alphaRad) / (3 * Math.PI));
+    assert.ok(Math.abs(resTrapezoid.stress.iLmPeakMax_A - expectedILmPk60) < 1e-6);
+    assert.ok(Math.abs(resTrapezoid.stress.iLmRmsTotal_A - expectedILmRms60) < 1e-6);
+
+    // 3. Smaller L_m increases magnetizing current, makes primary turn-on current more negative (assists ZVS),
+    //    leaves secondary i_Lr unchanged, and increases primary RMS current
+    const resSmallLm = calculateCycloconverterDab({
+      ...DEFAULT_CYCLOCONVERTER_PARAMS,
+      lm_uH: 150,
+    });
+    const resLargeLm = calculateCycloconverterDab({
+      ...DEFAULT_CYCLOCONVERTER_PARAMS,
+      lm_uH: 1e7,
+    });
+    assert.ok(Math.abs(resSmallLm.stress.iLrRmsTotal_A - resLargeLm.stress.iLrRmsTotal_A) < 1e-9);
+    assert.ok(resSmallLm.stress.iLmPeakMax_A > resLargeLm.stress.iLmPeakMax_A);
+    assert.ok(resSmallLm.slices[90].iPriTurnOn_A < resLargeLm.slices[90].iPriTurnOn_A);
+    assert.ok(resSmallLm.stress.iPriRmsTotal_A > resLargeLm.stress.iPriRmsTotal_A);
+
+    // 4. Very large L_m converges to ideal I_p,rms = n * I_Lr,rms
+    assert.ok(
+      Math.abs(
+        resLargeLm.stress.iPriRmsTotal_A -
+          DEFAULT_CYCLOCONVERTER_PARAMS.turnsRatio_n * resLargeLm.stress.iLrRmsTotal_A,
+      ) < 1e-3,
+    );
+
+    // 5. Rejects non-positive L_m
+    const invalidLm = calculateCycloconverterDab({
+      ...DEFAULT_CYCLOCONVERTER_PARAMS,
+      lm_uH: 0,
+    });
+    assert.equal(invalidLm.valid, false);
   });
 
   it('optimizes (f_s, alpha_p, alpha_s) for higher efficiency while staying inductive and unclipped', () => {
@@ -325,6 +410,183 @@ describe('Cycloconverter-DAB Physics Engine', () => {
     assert.ok(
       analysis.optimal.totalLoss_W <= analysis.baselineSps.totalLoss_W + 1e-6,
       `Expected optimal loss (${analysis.optimal.totalLoss_W}) <= SPS baseline (${analysis.baselineSps.totalLoss_W})`,
+    );
+  });
+});
+
+function assertFiniteTrajectory(res: OptimizationRunResult, label: string) {
+  assert.equal(res.valid, true, `${label}: expected valid result`);
+  assert.equal(res.trajectory.length, 180, `${label}: expected 180 trajectory points`);
+
+  const numericSummaryFields: Array<keyof typeof res.summary> = [
+    'avgEfficiency',
+    'totalLoss_W',
+    'maxIrms',
+    'rmsILrTotal',
+    'maxIpeak',
+    'zvsCoveragePri',
+    'zvsCoverageSec',
+    'zvsCoverageFull',
+    'maxPhiDeg',
+    'powerTrackingErrorPct',
+    'solveTimeMs',
+  ];
+  for (const field of numericSummaryFields) {
+    const val = res.summary[field];
+    assert.equal(Number.isFinite(val), true, `${label}: summary.${field} must be finite, got ${val}`);
+  }
+
+  for (let i = 0; i < res.trajectory.length; i++) {
+    const pt = res.trajectory[i];
+    for (const key of [
+      'theta',
+      'v_ac',
+      'p_ref',
+      'p_actual',
+      'D1',
+      'D2',
+      'phi',
+      'fs',
+      'I_rms',
+      'I_peak',
+      'loss_total',
+      'loss_cond',
+      'loss_sw',
+      'loss_core',
+    ] as const) {
+      assert.equal(
+        Number.isFinite(pt[key]),
+        true,
+        `${label}: point[${i}].${key} must be finite, got ${pt[key]}`,
+      );
+    }
+    // Quarter-cycle exact symmetry check
+    const mirror = res.trajectory[res.trajectory.length - 1 - i];
+    assert.ok(Math.abs(pt.fs - mirror.fs) < 1e-9, `${label}: fs symmetry mismatch at i=${i}`);
+    assert.ok(Math.abs(pt.D1 - mirror.D1) < 1e-9, `${label}: D1 symmetry mismatch at i=${i}`);
+    assert.ok(Math.abs(pt.D2 - mirror.D2) < 1e-9, `${label}: D2 symmetry mismatch at i=${i}`);
+    assert.ok(Math.abs(pt.I_rms - mirror.I_rms) < 1e-9, `${label}: I_rms symmetry mismatch at i=${i}`);
+  }
+}
+
+describe('Cycloconverter-DAB Multi-Strategy Optimization Architecture', () => {
+  const testConditions = [
+    {
+      name: '轻载 15% (450W)',
+      params: { ...DEFAULT_CYCLOCONVERTER_PARAMS, pRated_W: 450 },
+    },
+    {
+      name: '重载 100% (3000W)',
+      params: { ...DEFAULT_CYCLOCONVERTER_PARAMS, pRated_W: 3000 },
+    },
+    {
+      name: '宽压高母线 (550V DC, 2000W)',
+      params: { ...DEFAULT_CYCLOCONVERTER_PARAMS, vDc_V: 550, pRated_W: 2000 },
+    },
+    {
+      name: '宽压低母线 (320V DC, 1800W)',
+      params: { ...DEFAULT_CYCLOCONVERTER_PARAMS, vDc_V: 320, pRated_W: 1800 },
+    },
+  ];
+
+  const allIds: OptimizationStrategyId[] = OPTIMIZATION_STRATEGIES.map((s) => s.id);
+
+  for (const cond of testConditions) {
+    it(`verifies all 5 strategies under ${cond.name}: finite, symmetric, power-tracking, and Strategy 3/4 >= Fixed-Freq`, () => {
+      const resultsById = new Map<OptimizationStrategyId, OptimizationRunResult>();
+
+      for (const id of allIds) {
+        const res = runOptimizationStrategy(id, {
+          params: cond.params,
+          objective: 'min_loss',
+          samplePoints: 180,
+        });
+        assertFiniteTrajectory(res, `${cond.name} / ${id}`);
+
+        // Power curve strictly tracks P_ref(theta) = 2 * P_avg * sin^2(theta)
+        assert.equal(
+          res.summary.hasPowerLimitViolation,
+          false,
+          `${cond.name} / ${id}: unexpected power limit violation`,
+        );
+        assert.ok(
+          res.summary.powerTrackingErrorPct < 0.1,
+          `${cond.name} / ${id}: power tracking error too high (${res.summary.powerTrackingErrorPct.toFixed(3)}%)`,
+        );
+
+        // Verify exact reference formula p_ref(theta) = 2 * P_avg * sin^2(theta)
+        const midPt = res.trajectory[90];
+        const expectedMidP = 2 * cond.params.pRated_W * Math.sin((midPt.theta * Math.PI) / 180) ** 2;
+        assert.ok(
+          Math.abs(midPt.p_ref - expectedMidP) < 1e-3 && Math.abs(midPt.p_actual - expectedMidP) < 1.0,
+          `${cond.name} / ${id}: mid-cycle power mismatch`,
+        );
+
+        resultsById.set(id, res);
+      }
+
+      const fixedLoss = resultsById.get('fixed_freq_kkt')!.summary.totalLoss_W;
+      const gridLoss = resultsById.get('adaptive_grid_coord')!.summary.totalLoss_W;
+      const psoLoss = resultsById.get('coupled_pso')!.summary.totalLoss_W;
+
+      // Strategy 3 & Strategy 4 must not be worse than fixed-frequency KKT (allowing tiny smoothness margin)
+      assert.ok(
+        gridLoss <= fixedLoss + 0.5,
+        `${cond.name}: Strategy 3 loss (${gridLoss.toFixed(2)}W) should be <= Fixed-Freq (${fixedLoss.toFixed(2)}W)`,
+      );
+      assert.ok(
+        psoLoss <= fixedLoss + 1.0,
+        `${cond.name}: Strategy 4 PSO loss (${psoLoss.toFixed(2)}W) should be <= Fixed-Freq (${fixedLoss.toFixed(2)}W)`,
+      );
+
+      // Verify single-source-of-truth physics consistency with calculateCycloconverterDab()
+      const pfmRes = resultsById.get('pfm_tps_decoupled')!;
+      const fullEngineRes = calculateCycloconverterDab(
+        cond.params,
+        undefined,
+        trajectoryToControlSchedule(pfmRes.trajectory),
+      );
+      assert.ok(
+        Math.abs(fullEngineRes.losses.totalLoss_W - pfmRes.summary.totalLoss_W) < 1e-4,
+        `${cond.name}: engine vs strategy loss mismatch (${fullEngineRes.losses.totalLoss_W} vs ${pfmRes.summary.totalLoss_W})`,
+      );
+      assert.ok(
+        Math.abs(fullEngineRes.losses.efficiency_pct - pfmRes.summary.avgEfficiency) < 1e-4,
+        `${cond.name}: engine vs strategy efficiency mismatch`,
+      );
+    });
+  }
+
+  it('supports min_current and zvs_priority objectives on Strategy 3 & 4 without NaN', () => {
+    const lightHighBus = {
+      ...DEFAULT_CYCLOCONVERTER_PARAMS,
+      vDc_V: 500,
+      pRated_W: 600,
+    };
+
+    const fixedMinI = runOptimizationStrategy('fixed_freq_kkt', {
+      params: lightHighBus,
+      objective: 'min_current',
+      samplePoints: 180,
+    });
+    const gridMinI = runOptimizationStrategy('adaptive_grid_coord', {
+      params: lightHighBus,
+      objective: 'min_current',
+      samplePoints: 180,
+    });
+    const psoZvs = runOptimizationStrategy('coupled_pso', {
+      params: lightHighBus,
+      objective: 'zvs_priority',
+      samplePoints: 180,
+    });
+
+    assertFiniteTrajectory(fixedMinI, 'fixed_freq_kkt/min_current');
+    assertFiniteTrajectory(gridMinI, 'adaptive_grid_coord/min_current');
+    assertFiniteTrajectory(psoZvs, 'coupled_pso/zvs_priority');
+
+    assert.ok(
+      gridMinI.summary.rmsILrTotal <= fixedMinI.summary.rmsILrTotal + 0.15,
+      `Expected Strategy 3 RMS current (${gridMinI.summary.rmsILrTotal.toFixed(2)}A) <= Fixed-Freq (${fixedMinI.summary.rmsILrTotal.toFixed(2)}A)`,
     );
   });
 });

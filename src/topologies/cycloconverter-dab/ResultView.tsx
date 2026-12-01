@@ -25,6 +25,11 @@ import {
 } from './engine';
 import { ControlOptimizationDrawer } from './ControlOptimizationDrawer';
 import { CycloconverterDetailedLossBreakdown } from './CycloconverterDetailedLossBreakdown';
+import { MultiStrategyOptimizerPanel } from './MultiStrategyOptimizerPanel';
+import {
+  trajectoryToControlSchedule,
+  type OptimizationRunResult,
+} from './optimization';
 import { SchematicSvg } from './SchematicSvg';
 
 interface CycloconverterResultViewProps {
@@ -63,6 +68,21 @@ export function CycloconverterResultView({
   const [lossChartType, setLossChartType] = useState<'pie' | 'bar'>('pie');
   const [drawerOpen, setDrawerOpen] = useState<boolean>(false);
   const [drawerInitialTab, setDrawerInitialTab] = useState<'calc' | 'optimality'>('calc');
+  const [appliedStrategyResult, setAppliedStrategyResult] =
+    useState<OptimizationRunResult | null>(null);
+
+  const circuitFingerprint = `${params.vDc_V}|${params.vGridRms_V}|${params.fGrid_Hz}|${params.pRated_W}|${params.turnsRatio_n}|${params.lm_uH}|${params.lr_uH}|${params.cr_nF}`;
+  useEffect(() => {
+    setAppliedStrategyResult(null);
+  }, [circuitFingerprint]);
+
+  const appliedControlSchedule = useMemo(
+    () =>
+      appliedStrategyResult?.valid
+        ? trajectoryToControlSchedule(appliedStrategyResult.trajectory)
+        : null,
+    [appliedStrategyResult],
+  );
 
   const openControlDrawer = (tab: 'calc' | 'optimality') => {
     setDrawerInitialTab(tab);
@@ -101,16 +121,22 @@ export function CycloconverterResultView({
   );
 
   const result = useMemo(
-    () => calculateCycloconverterDab(calcParams, trackingBounds),
-    [calcParams, trackingBounds],
+    () => calculateCycloconverterDab(calcParams, trackingBounds, appliedControlSchedule),
+    [calcParams, trackingBounds, appliedControlSchedule],
   );
 
   const hfWaveforms = useMemo(
     () =>
       result.valid
-        ? synthesizeHighFreqWaveforms(calcParams, thetaDeg, 120, trackingBounds)
+        ? synthesizeHighFreqWaveforms(
+            calcParams,
+            thetaDeg,
+            120,
+            trackingBounds,
+            appliedControlSchedule,
+          )
         : null,
-    [calcParams, thetaDeg, result.valid, trackingBounds],
+    [calcParams, thetaDeg, result.valid, trackingBounds, appliedControlSchedule],
   );
 
   // Sync left-sidebar (f_s, alpha_p, alpha_s) sliders to the dynamically tracked values at thetaDeg
@@ -437,6 +463,7 @@ export function CycloconverterResultView({
       },
       legend: {
         top: 0,
+        type: 'scroll',
         textStyle: { color: textColor, fontSize: 11 },
       },
       grid: {
@@ -578,6 +605,7 @@ export function CycloconverterResultView({
       },
       legend: {
         top: 0,
+        type: 'scroll',
         textStyle: { color: textColor, fontSize: 11 },
       },
       grid: {
@@ -612,7 +640,7 @@ export function CycloconverterResultView({
         },
         {
           type: 'value',
-          name: '谐振电流 i_Lr (A)',
+          name: '电流 (A)',
           position: 'right',
           nameTextStyle: { color: '#fbbf24', fontSize: 11 },
           axisLabel: { color: '#fbbf24', fontSize: 11, fontFamily: 'JetBrains Mono, monospace' },
@@ -684,6 +712,24 @@ export function CycloconverterResultView({
               },
             ],
           },
+        },
+        {
+          name: '原边电流 i_p(t)',
+          type: 'line',
+          yAxisIndex: 1,
+          showSymbol: false,
+          lineStyle: { width: 2.2, color: '#a78bfa' },
+          itemStyle: { color: '#a78bfa' },
+          data: hfWaveforms.iPri_A,
+        },
+        {
+          name: '励磁电流 i_Lm(t)',
+          type: 'line',
+          yAxisIndex: 1,
+          showSymbol: false,
+          lineStyle: { width: 1.8, type: 'dashed', color: '#fb7185' },
+          itemStyle: { color: '#fb7185' },
+          data: hfWaveforms.iLm_A,
         },
       ],
     };
@@ -875,6 +921,7 @@ export function CycloconverterResultView({
       },
       legend: {
         top: 0,
+        type: 'scroll',
         textStyle: { color: textColor, fontSize: 11 },
       },
       grid: { left: 56, right: 56, top: 36, bottom: 32 },
@@ -1033,7 +1080,7 @@ export function CycloconverterResultView({
             <span>拓扑原理图 · 谐振型周波变换器 (Cycloconverter-DAB)</span>
           </>
         }
-        subtitle="原边 DC 全桥 (Q1~Q4) → 高频隔离变 (1:n) → 副边串联谐振腔 (L_r, C_r) → 副边对顶双向全桥 (8 管) → C_bus / EMI 滤波 → 交流电网"
+        subtitle="原边 DC 全桥 (Q1~Q4) → 原边励磁电感 L_m & 高频隔离变 (1:n) → 副边串联谐振腔 (L_r, C_r) → 副边对顶双向全桥 (8 管) → C_bus / EMI 滤波 → 交流电网"
         actions={
           <span className="rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 font-mono text-[10px] text-slate-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-400">
             内置矢量 SVG · 支持本地精修版替换
@@ -1275,6 +1322,12 @@ export function CycloconverterResultView({
                 <span className="rounded border border-slate-200 bg-white px-2 py-0.5 text-slate-700 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200">
                   i_Lr,pk = {hfWaveforms.iLrPeak_A.toFixed(2)} A · v_Cr,pk = {hfWaveforms.vCrPeak_V.toFixed(1)} V
                 </span>
+                <span className="rounded border border-violet-500/25 bg-violet-500/10 px-2 py-0.5 text-violet-700 dark:text-violet-300">
+                  i_p,pk = {hfWaveforms.iPriPeak_A.toFixed(2)} A (RMS {hfWaveforms.iPriRms_A.toFixed(2)} A)
+                </span>
+                <span className="rounded border border-rose-500/25 bg-rose-500/10 px-2 py-0.5 text-rose-700 dark:text-rose-300">
+                  i_Lm,pk = {hfWaveforms.iLmPeak_A.toFixed(2)} A (RMS {hfWaveforms.iLmRms_A.toFixed(2)} A)
+                </span>
                 <span
                   className={`rounded border px-2 py-0.5 font-semibold ${
                     hfWaveforms.priZvs
@@ -1309,6 +1362,16 @@ export function CycloconverterResultView({
           </div>
         </div>
       </CollapsibleSection>
+
+      {/* Multi-Strategy Optimization & Comparison Center */}
+      <MultiStrategyOptimizerPanel
+        params={calcParams}
+        isDark={isDark}
+        ranges={ranges}
+        appliedResult={appliedStrategyResult}
+        onApplyResult={setAppliedStrategyResult}
+        onSelectTheta={setThetaDeg}
+      />
 
       {/* Dynamic Per-Phase Optimal Efficiency Tracking Trajectory */}
       {result.valid && result.isDynamicTracking ? (
@@ -1436,6 +1499,17 @@ export function CycloconverterResultView({
                 </tr>
                 <tr>
                   <td className="py-2 pr-2 font-sans font-medium text-slate-700 dark:text-slate-200">
+                    原边励磁电感 L_m 电流
+                  </td>
+                  <td className="py-2 px-2 text-right text-slate-900 dark:text-slate-100">
+                    {result.stress.iLmRmsTotal_A.toFixed(2)} A
+                  </td>
+                  <td className="py-2 pl-2 text-right text-rose-600 dark:text-rose-300">
+                    Peak {result.stress.iLmPeakMax_A.toFixed(2)} A
+                  </td>
+                </tr>
+                <tr>
+                  <td className="py-2 pr-2 font-sans font-medium text-slate-700 dark:text-slate-200">
                     原边全桥 (Q1~Q4
                     {Math.max(1, Math.round(params.nParallelPri ?? 1)) > 1
                       ? `, ${Math.max(1, Math.round(params.nParallelPri ?? 1))}并`
@@ -1446,7 +1520,7 @@ export function CycloconverterResultView({
                     {result.stress.iPriRmsTotal_A.toFixed(2)} A
                   </td>
                   <td className="py-2 pl-2 text-right text-slate-500 dark:text-slate-400">
-                    ZVS {result.priZvsCoverage_pct.toFixed(1)}% · 损耗 {result.losses.priTotal_W.toFixed(1)} W
+                    Peak {result.stress.iPriPeakMax_A.toFixed(2)} A · ZVS {result.priZvsCoverage_pct.toFixed(1)}% · {result.losses.priTotal_W.toFixed(1)} W
                   </td>
                 </tr>
                 <tr>

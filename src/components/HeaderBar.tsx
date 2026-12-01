@@ -11,7 +11,6 @@ import {
   Upload,
 } from 'lucide-react';
 import type { ScenarioPreset } from '../presets/devicePresets';
-import { PLANNED_TOPOLOGIES } from '../topologies/registry';
 import type { ComponentConfig } from '../types/components';
 import type { TopologyPlugin } from '../types/topology';
 import type { ConfigSnapshotScope } from '../utils/configIO';
@@ -102,16 +101,6 @@ export function HeaderBar({
                   className="bg-white text-slate-900 dark:bg-slate-900 dark:text-slate-100"
                 >
                   {t.name}
-                </option>
-              ))}
-              {PLANNED_TOPOLOGIES.map((stub) => (
-                <option
-                  key={stub.id}
-                  value={stub.id}
-                  disabled
-                  className="bg-white text-slate-400 dark:bg-slate-900 dark:text-slate-500"
-                >
-                  {stub.name} ({stub.statusText})
                 </option>
               ))}
             </select>
