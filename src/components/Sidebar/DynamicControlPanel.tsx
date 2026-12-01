@@ -22,7 +22,16 @@ export function DynamicControlPanel({
   return (
     <div className="space-y-3">
       {plugin.groups.map((group) => {
-        const fields = plugin.inputSchema.filter((f) => f.group === group.id);
+        const fields = plugin.inputSchema.filter((f) => {
+          if (f.group !== group.id) return false;
+          if (f.visibleWhen) {
+            const rawVal =
+              params[f.visibleWhen.key] ??
+              plugin.defaultParams[f.visibleWhen.key];
+            if (Boolean(Number(rawVal)) !== f.visibleWhen.truthy) return false;
+          }
+          return true;
+        });
         if (fields.length === 0) return null;
 
         return (

@@ -1,4 +1,5 @@
 import type { TopologyPlugin } from '../../types/topology';
+import { findOptimalFsw_kHz } from './frequencyTracker';
 import {
   calculateInterleavedHalfBridgeStress,
   type InterleavedHalfBridgeParams,
@@ -6,6 +7,7 @@ import {
 import { InterleavedHalfBridgeSchematicSvg } from './SchematicSvg';
 
 export type { InterleavedHalfBridgeParams, OperatingMode } from './physics';
+export { findOptimalFsw_kHz } from './frequencyTracker';
 
 export const interleavedBidirHalfBridgePlugin: TopologyPlugin<InterleavedHalfBridgeParams> = {
   id: 'interleaved-bidir-half-bridge',
@@ -19,12 +21,28 @@ export const interleavedBidirHalfBridgePlugin: TopologyPlugin<InterleavedHalfBri
   defaultParams: {
     mode: 'buck',
     phaseCount: 2,
+    enableDcm: 0,
+    dcmSyncRect: 1,
     vHigh_V: 48,
     vLow_V: 24,
     pOut_W: 1000,
     fsw_kHz: 100,
+    autoTrackEfficiency: 0,
     inductance_uH: 10,
     deadTime_ns: 50,
+  },
+  onManualParamChange: (prev, key) => {
+    if (Number(prev.autoTrackEfficiency) && key === 'fsw_kHz') {
+      return { autoTrackEfficiency: 0 };
+    }
+    return {};
+  },
+  resolveDerivedParams: (params, { components, ranges }) => {
+    if (!Number(params.autoTrackEfficiency)) return null;
+    const fswRange = ranges.fsw_kHz ?? { min: 10, max: 500 };
+    const result = findOptimalFsw_kHz(params, components, fswRange);
+    if (!result.valid) return null;
+    return { fsw_kHz: result.fsw_kHz };
   },
   groups: [
     {
@@ -65,6 +83,28 @@ export const interleavedBidirHalfBridgePlugin: TopologyPlugin<InterleavedHalfBri
         { label: '4 相', value: 4, hint: '90°' },
       ],
       tooltip: '支持 1~4 相快捷切换及更高相数扩展，各相脉冲均匀相移 360°/N。',
+    },
+    {
+      key: 'enableDcm',
+      label: '使能DCM模式',
+      type: 'toggle',
+      group: 'mode',
+      toggleTone: 'violet',
+      toggleActiveBadge: 'DCM 已使能',
+      toggleDescription: '开启后在轻载电流过零时自动进入断续导通模式 (DCM)，防止电感电流倒灌',
+      tooltip: '开启后当电感电流存在过零时进入断续导通模式 (DCM)，关闭时维持强迫连续模式 (FCCM)。',
+    },
+    {
+      key: 'dcmSyncRect',
+      label: '同步开关',
+      type: 'toggle',
+      group: 'mode',
+      nested: true,
+      visibleWhen: { key: 'enableDcm', truthy: true },
+      toggleTone: 'cyan',
+      toggleActiveBadge: '同步续流',
+      toggleDescription: '开启时由续流管同步导通并在过零时关断；关闭后续流管不开，单纯由体二极管续流（无续流管驱动损耗）',
+      tooltip: 'DCM 模式下的续流方式：开启为同步整流 (DEM)，关闭则关断续流管驱动、纯体二极管自然续流。',
     },
     {
       key: 'vHigh_V',
@@ -117,6 +157,16 @@ export const interleavedBidirHalfBridgePlugin: TopologyPlugin<InterleavedHalfBri
       step: 0.01,
       precision: 2,
       tooltip: '单相开关频率，有效输出等效纹波频率可达 N · f_sw。',
+    },
+    {
+      key: 'autoTrackEfficiency',
+      label: '最优效率跟踪',
+      type: 'toggle',
+      group: 'electrical',
+      toggleTone: 'emerald',
+      toggleActiveBadge: '自动寻优中',
+      toggleDescription: '开启后调节功率或工况时自动在滑块频率范围内定位效率最优的开关频率 f_sw',
+      tooltip: '开启后在调节功率等参数时自动追踪效率最优的开关频率；手动调节频率滑块将自动关闭跟踪。',
     },
     {
       key: 'inductance_uH',

@@ -44,6 +44,9 @@ export function SchematicSvg({ isDark = true, params, result }: SchematicSvgProp
   })();
 
   const fResText = liveFRes_kHz !== null ? `${liveFRes_kHz.toFixed(2)} kHz` : '-- kHz';
+  const pSigned = params?.pRated_W ?? 0;
+  const isRectifier = result?.valid ? result.operatingMode === 'rectifier' : pSigned < 0;
+  const flowColor = isRectifier ? '#a78bfa' : '#f59e0b';
 
   // Helper to draw a compact MOSFET symbol centered at (x, y) vertical
   const renderMosfet = (x: number, y: number, label: string, color: string, labelSide: 'left' | 'right' = 'left') => (
@@ -231,9 +234,20 @@ export function SchematicSvg({ isDark = true, params, result }: SchematicSvgProp
         <polyline points="381,184 618,184 618,158 752,158" fill="none" stroke={wire} strokeWidth="1.8" />
 
         {/* Current direction arrow i_Lr */}
-        <line x1="454" y1="132" x2="500" y2="132" stroke={resAccent} strokeWidth="1.4" />
-        <polygon points="500,128 508,132 500,136" fill={resAccent} />
-        <text x="478" y="148" textAnchor="middle" fill={resAccent} fontSize="10" fontWeight="600" fontFamily="JetBrains Mono, monospace">i_Lr(t)</text>
+        {isRectifier ? (
+          <>
+            <line x1="462" y1="132" x2="508" y2="132" stroke={flowColor} strokeWidth="1.8" />
+            <polygon points="462,127.5 453,132 462,136.5" fill={flowColor} />
+          </>
+        ) : (
+          <>
+            <line x1="454" y1="132" x2="500" y2="132" stroke={flowColor} strokeWidth="1.8" />
+            <polygon points="500,127.5 509,132 500,136.5" fill={flowColor} />
+          </>
+        )}
+        <text x="480" y="148" textAnchor="middle" fill={flowColor} fontSize="10" fontWeight="600" fontFamily="JetBrains Mono, monospace">
+          {isRectifier ? '← i_Lr (整流)' : 'i_Lr (逆变) →'}
+        </text>
 
         {/* Live Resonant Frequency Badge */}
         <rect

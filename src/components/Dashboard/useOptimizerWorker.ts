@@ -42,12 +42,15 @@ export function useOptimizerWorker() {
   const [optLoading, setOptLoading] = useState(false);
 
   const workerRef = useRef<Worker | null>(null);
+  const workerFailedRef = useRef(false);
   const jobSeq = useRef(0);
   const latestGrid = useRef(0);
   const latestParallel = useRef(0);
   const latestOpt = useRef(0);
+  const pendingFallbackRef = useRef<(() => void) | null>(null);
 
   const ensureWorker = useCallback((): Worker | null => {
+    if (workerFailedRef.current) return null;
     if (workerRef.current) return workerRef.current;
     try {
       const worker = new OptimizerWorker();
@@ -60,6 +63,7 @@ export function useOptimizerWorker() {
           return;
         }
         if (msg.kind === 'grid' && msg.jobId === latestGrid.current) {
+          pendingFallbackRef.current = null;
           setGridLoading(false);
           setProgress(null);
           if (msg.result) setGridResult(msg.result);
@@ -67,16 +71,36 @@ export function useOptimizerWorker() {
           msg.kind === 'parallel' &&
           msg.jobId === latestParallel.current
         ) {
+          pendingFallbackRef.current = null;
           setParallelLoading(false);
           if (msg.result) setParallelResult(msg.result);
         } else if (msg.kind === 'optimize' && msg.jobId === latestOpt.current) {
+          pendingFallbackRef.current = null;
           setOptLoading(false);
           setOptResult(msg.result ?? null);
+        }
+      };
+      worker.onerror = () => {
+        workerFailedRef.current = true;
+        worker.terminate();
+        if (workerRef.current === worker) {
+          workerRef.current = null;
+        }
+        const fallback = pendingFallbackRef.current;
+        pendingFallbackRef.current = null;
+        if (fallback) {
+          fallback();
+        } else {
+          setGridLoading(false);
+          setParallelLoading(false);
+          setOptLoading(false);
+          setProgress(null);
         }
       };
       workerRef.current = worker;
       return worker;
     } catch {
+      workerFailedRef.current = true;
       return null;
     }
   }, []);
@@ -92,16 +116,7 @@ export function useOptimizerWorker() {
       const jobId = ++jobSeq.current;
       latestGrid.current = jobId;
       setGridLoading(true);
-      if (worker) {
-        worker.postMessage({
-          jobId,
-          kind: 'grid',
-          pluginId,
-          params,
-          components,
-          req,
-        });
-      } else {
+      const runSyncFallback = () => {
         window.setTimeout(() => {
           if (jobId !== latestGrid.current) return;
           const plugin = getTopology(pluginId);
@@ -111,6 +126,19 @@ export function useOptimizerWorker() {
           setGridLoading(false);
           setProgress(null);
         }, 0);
+      };
+      if (worker) {
+        pendingFallbackRef.current = runSyncFallback;
+        worker.postMessage({
+          jobId,
+          kind: 'grid',
+          pluginId,
+          params,
+          components,
+          req,
+        });
+      } else {
+        runSyncFallback();
       }
     },
     [ensureWorker],
@@ -127,7 +155,18 @@ export function useOptimizerWorker() {
       const jobId = ++jobSeq.current;
       latestParallel.current = jobId;
       setParallelLoading(true);
+      const runSyncFallback = () => {
+        window.setTimeout(() => {
+          if (jobId !== latestParallel.current) return;
+          const plugin = getTopology(pluginId);
+          if (plugin) {
+            setParallelResult(sampleParallel(plugin, params, components, req));
+          }
+          setParallelLoading(false);
+        }, 0);
+      };
       if (worker) {
+        pendingFallbackRef.current = runSyncFallback;
         worker.postMessage({
           jobId,
           kind: 'parallel',
@@ -137,14 +176,7 @@ export function useOptimizerWorker() {
           req,
         });
       } else {
-        window.setTimeout(() => {
-          if (jobId !== latestParallel.current) return;
-          const plugin = getTopology(pluginId);
-          if (plugin) {
-            setParallelResult(sampleParallel(plugin, params, components, req));
-          }
-          setParallelLoading(false);
-        }, 0);
+        runSyncFallback();
       }
     },
     [ensureWorker],
@@ -161,7 +193,18 @@ export function useOptimizerWorker() {
       const jobId = ++jobSeq.current;
       latestOpt.current = jobId;
       setOptLoading(true);
+      const runSyncFallback = () => {
+        window.setTimeout(() => {
+          if (jobId !== latestOpt.current) return;
+          const plugin = getTopology(pluginId);
+          if (plugin) {
+            setOptResult(optimize(plugin, params, components, req) ?? null);
+          }
+          setOptLoading(false);
+        }, 0);
+      };
       if (worker) {
+        pendingFallbackRef.current = runSyncFallback;
         worker.postMessage({
           jobId,
           kind: 'optimize',
@@ -171,14 +214,7 @@ export function useOptimizerWorker() {
           req,
         });
       } else {
-        window.setTimeout(() => {
-          if (jobId !== latestOpt.current) return;
-          const plugin = getTopology(pluginId);
-          if (plugin) {
-            setOptResult(optimize(plugin, params, components, req) ?? null);
-          }
-          setOptLoading(false);
-        }, 0);
+        runSyncFallback();
       }
     },
     [ensureWorker],

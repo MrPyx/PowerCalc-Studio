@@ -28,6 +28,7 @@ export function solveWithLossFeedback<
   options?: { includeWaveforms?: boolean },
 ): { stress: TopologyStressResult; et: ElectroThermalOutput | null } {
   let lossFeedback_W = 0;
+  let prevDelta = 0;
   for (let iter = 0; ; iter++) {
     const stress = plugin.calculateStress(params, {
       ...options,
@@ -35,14 +36,21 @@ export function solveWithLossFeedback<
     });
     if (!stress.valid) return { stress, et: null };
     const et = solveElectroThermal(stress, components);
+    const delta = et.totalLoss_W - lossFeedback_W;
     if (
       iter >= LOSS_FEEDBACK_MAX_ITER - 1 ||
       !Number.isFinite(et.totalLoss_W) ||
-      Math.abs(et.totalLoss_W - lossFeedback_W) <= LOSS_FEEDBACK_TOL_W
+      Math.abs(delta) <= LOSS_FEEDBACK_TOL_W
     ) {
       return { stress, et };
     }
-    lossFeedback_W = et.totalLoss_W;
+    // Damp 2-cycle oscillation if a mode boundary (e.g. async DCM <-> CCM in Boost) causes sign reversal
+    if (iter >= 2 && prevDelta * delta < 0) {
+      lossFeedback_W = 0.5 * lossFeedback_W + 0.5 * et.totalLoss_W;
+    } else {
+      lossFeedback_W = et.totalLoss_W;
+    }
+    prevDelta = delta;
   }
 }
 

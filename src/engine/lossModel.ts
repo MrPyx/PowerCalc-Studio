@@ -63,12 +63,16 @@ export function calcSwitchLossAtTj(
 
   // Per-device currents (equal sharing among N_par parallel MOSFETs per phase)
   const iRmsDev = stress.iRms_A / nPar;
+  const iAvgDev = Math.abs(stress.iAvg_A) / nPar;
   const iOnDev = stress.iOn_A / nPar;
   const iOffDev = stress.iOff_A / nPar;
   const iDtOnDev = stress.iDtOn_A / nPar;
   const iDtOffDev = stress.iDtOff_A / nPar;
 
-  const pCondDev = iRmsDev * iRmsDev * rdsHot_Ohm;
+  const isDiodeOnly = Boolean(stress.diodeOnly);
+  const pCondDev = isDiodeOnly
+    ? Math.max(0, mosfet.vsd_V) * iAvgDev
+    : iRmsDev * iRmsDev * rdsHot_Ohm;
   const pOnDev =
     0.5 * stress.vds_V * iOnDev * nsToS(Math.max(0, mosfet.tr_ns)) * fsw_Hz;
   const pOffDev =
@@ -83,13 +87,15 @@ export function calcSwitchLossAtTj(
           fsw_Hz) /
         nPar
       : 0;
-  const pGateDev =
-    nCToC(Math.max(0, mosfet.qg_nC)) * Math.max(0, mosfet.vgs_V) * fsw_Hz;
-  const pDtDev =
-    Math.max(0, mosfet.vsd_V) *
-    (iDtOnDev * nsToS(Math.max(0, stress.tDtOn_ns)) +
-      iDtOffDev * nsToS(Math.max(0, stress.tDtOff_ns))) *
-    fsw_Hz;
+  const pGateDev = isDiodeOnly
+    ? 0
+    : nCToC(Math.max(0, mosfet.qg_nC)) * Math.max(0, mosfet.vgs_V) * fsw_Hz;
+  const pDtDev = isDiodeOnly
+    ? 0
+    : Math.max(0, mosfet.vsd_V) *
+      (iDtOnDev * nsToS(Math.max(0, stress.tDtOn_ns)) +
+        iDtOffDev * nsToS(Math.max(0, stress.tDtOff_ns))) *
+      fsw_Hz;
   const pCossDev =
     0.5 *
     pFToF(Math.max(0, mosfet.coss_pF)) *

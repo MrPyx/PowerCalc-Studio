@@ -1,4 +1,4 @@
-import { getTopology } from '../topologies/registry';
+import { getPhysicsTopology } from '../topologies/physicsRegistry';
 import type { ComponentConfig } from '../types/components';
 import {
   computeGrid,
@@ -23,7 +23,7 @@ type Job =
 
 self.addEventListener('message', (e: MessageEvent<Job>) => {
   const { jobId, kind, pluginId, params, components } = e.data;
-  const plugin = getTopology(pluginId);
+  const plugin = getPhysicsTopology(pluginId);
   if (!plugin) {
     postMessage({ jobId, kind, error: `unknown topology: ${pluginId}` });
     return;

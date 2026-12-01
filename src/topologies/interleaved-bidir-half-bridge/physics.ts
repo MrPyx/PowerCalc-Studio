@@ -118,6 +118,9 @@ export function calculateInterleavedHalfBridgeStress(
   const fsw_kHz = Number(params.fsw_kHz);
   const inductance_uH = Number(params.inductance_uH);
   const deadTime_ns = Math.max(0, Number(params.deadTime_ns));
+  const enableDcm = Boolean(Number(params.enableDcm));
+  const dcmSyncRect =
+    params.dcmSyncRect === undefined ? true : Boolean(Number(params.dcmSyncRect));
 
   if (
     !Number.isFinite(N) ||
@@ -156,9 +159,9 @@ export function calculateInterleavedHalfBridgeStress(
   const Tsw_s = 1 / fsw_Hz;
   const Tsw_us = Tsw_s * 1e6;
 
-  // Synchronous half-bridge ideal duty cycles
-  const dutyHS = vLow_V / vHigh_V;
-  const dutyLS = 1 - dutyHS;
+  // Synchronous half-bridge ideal CCM duty cycles
+  const dutyHS_ccm = vLow_V / vHigh_V;
+  const dutyLS_ccm = 1 - dutyHS_ccm;
 
   // Port and phase currents (positive along active power flow)
   const vIn_V = mode === 'buck' ? vHigh_V : vLow_V;
@@ -172,31 +175,77 @@ export function calculateInterleavedHalfBridgeStress(
   const iLowAvgTotal = (mode === 'boost' ? pIn_W : pOut_W) / vLow_V;
   const iLAvg = iLowAvgTotal / N;
 
-  // Single-phase peak-to-peak inductor current ripple
-  const deltaIL = (vLow_V * (vHigh_V - vLow_V)) / (vHigh_V * L_H * fsw_Hz);
-  const iLPk = iLAvg + deltaIL / 2;
-  const iLVal = iLAvg - deltaIL / 2;
+  // Single-phase peak-to-peak inductor current ripple in CCM/FCCM
+  const deltaIL_ccm = (vLow_V * (vHigh_V - vLow_V)) / (vHigh_V * L_H * fsw_Hz);
+  const iLPk_ccm = iLAvg + deltaIL_ccm / 2;
+  const iLVal_ccm = iLAvg - deltaIL_ccm / 2;
 
-  // Conduction mode classification
-  const eps = Math.max(1e-4, deltaIL * 1e-4);
+  // Conduction mode classification & effective duty / current extrema
+  const eps = Math.max(1e-4, deltaIL_ccm * 1e-4);
   let conductionMode: ConductionMode;
   let conductionDetail: string;
-  if (iLVal > eps) {
+  let dutyHS = dutyHS_ccm;
+  let dutyLS = dutyLS_ccm;
+  let dUp = mode === 'buck' ? dutyHS_ccm : dutyLS_ccm;
+  let dDown = 1 - dUp;
+  let deltaIL = deltaIL_ccm;
+  let iLPk = iLPk_ccm;
+  let iLVal = iLVal_ccm;
+
+  if (iLVal_ccm > eps) {
     conductionMode = 'CCM';
     conductionDetail = `连续导通模式 (CCM)：单相谷值电流 I_L,val = ${iLVal.toFixed(2)} A > 0，电感电流全程不反向。`;
-  } else if (Math.abs(iLVal) <= eps) {
+  } else if (Math.abs(iLVal_ccm) <= eps) {
     conductionMode = 'BCM';
-    conductionDetail = `临界导通模式 (BCM)：单相谷值电流 I_L,val ≈ 0 A，处于 CCM 与反向电流边界。`;
+    iLVal = 0;
+    conductionDetail = `临界导通模式 (BCM)：单相谷值电流 I_L,val ≈ 0 A，处于 CCM 与过零边界。`;
+  } else if (enableDcm) {
+    conductionMode = 'DCM';
+    if (iLAvg <= 0) {
+      dUp = 0;
+      dDown = 0;
+      iLPk = 0;
+    } else if (mode === 'buck') {
+      dUp = Math.sqrt(
+        (2 * L_H * fsw_Hz * iLAvg * vLow_V) / (vHigh_V * (vHigh_V - vLow_V)),
+      );
+      dDown = dUp * ((vHigh_V - vLow_V) / vLow_V);
+      if (dUp + dDown > 1) {
+        const s = 1 / (dUp + dDown);
+        dUp *= s;
+        dDown *= s;
+      }
+      iLPk = ((vHigh_V - vLow_V) / (L_H * fsw_Hz)) * dUp;
+    } else {
+      dUp = Math.sqrt(
+        (2 * L_H * fsw_Hz * iLAvg * (vHigh_V - vLow_V)) / (vLow_V * vHigh_V),
+      );
+      dDown = dUp * (vLow_V / (vHigh_V - vLow_V));
+      if (dUp + dDown > 1) {
+        const s = 1 / (dUp + dDown);
+        dUp *= s;
+        dDown *= s;
+      }
+      iLPk = (vLow_V / (L_H * fsw_Hz)) * dUp;
+    }
+    dutyHS = mode === 'buck' ? dUp : dDown;
+    dutyLS = mode === 'buck' ? dDown : dUp;
+    iLVal = 0;
+    deltaIL = iLPk;
+    const dIdle = Math.max(0, 1 - dUp - dDown);
+    conductionDetail = dcmSyncRect
+      ? `同步断续导通模式 (DCM)：单相峰值 I_pk = ${iLPk.toFixed(2)} A，导通占空比 D_on = ${(dUp * 100).toFixed(1)}% / D_sync = ${(dDown * 100).toFixed(1)}%，断流空闲 ${(dIdle * 100).toFixed(1)}%（同步管过零关断防倒灌，主控管实现 ZCS 零电流开通）。`
+      : `非同步断续导通模式 (DCM · 二极管续流)：单相峰值 I_pk = ${iLPk.toFixed(2)} A，导通占空比 D_on = ${(dUp * 100).toFixed(1)}% / D_diode = ${(dDown * 100).toFixed(1)}%，断流空闲 ${(dIdle * 100).toFixed(1)}%（续流管关闭驱动，全程由体二极管自然续流，无续流管栅极驱动损耗，主控管实现 ZCS 开通）。`;
   } else {
     conductionMode = 'FCCM';
-    conductionDetail = `强迫连续模式 (FCCM)：单相谷值电流 I_L,val = ${iLVal.toFixed(2)} A < 0，同步整流下电感出现反向电流（主开关管实现 ZVS 开通，非同步模式下将进入 DCM）。`;
+    conductionDetail = `强迫连续模式 (FCCM)：单相谷值电流 I_L,val = ${iLVal.toFixed(2)} A < 0，同步整流下电感出现反向电流（主开关管实现 ZVS 开通，开启 DCM 使能后将进入同步 DCM）。`;
   }
 
   // Warnings for extreme operating boundaries
   const warnings: string[] = [];
-  if (dutyHS < 0.05 || dutyHS > 0.95) {
+  if (dutyHS_ccm < 0.05 || dutyHS_ccm > 0.95) {
     warnings.push(
-      `占空比处于极端区间 (D_HS = ${(dutyHS * 100).toFixed(1)}%)，请注意驱动最小导通/关断脉宽限制。`,
+      `占空比处于极端区间 (V_L/V_H = ${(dutyHS_ccm * 100).toFixed(1)}%)，请注意驱动最小导通/关断脉宽限制。`,
     );
   }
   if (2 * deadTime_ns * 1e-9 * fsw_Hz > 0.2) {
@@ -211,31 +260,52 @@ export function calculateInterleavedHalfBridgeStress(
   const iHS0 = new Float64Array(M);
   const iLS0 = new Float64Array(M);
 
-  const dUp = mode === 'buck' ? dutyHS : dutyLS;
-  const dDown = 1 - dUp;
-
-  for (let i = 0; i < M; i++) {
-    const u = i / M;
-    let iLValAtU: number;
-    if (u < dUp) {
-      iLValAtU = iLVal + deltaIL * (u / dUp);
-      iL0[i] = iLValAtU;
-      if (mode === 'buck') {
-        iHS0[i] = iLValAtU;
-        iLS0[i] = 0;
-      } else {
-        iLS0[i] = iLValAtU;
-        iHS0[i] = 0;
+  if (conductionMode === 'DCM') {
+    const dCond = dUp + dDown;
+    for (let i = 0; i < M; i++) {
+      const u = i / M;
+      if (dUp > 0 && u < dUp) {
+        const iLValAtU = iLPk * (u / dUp);
+        iL0[i] = iLValAtU;
+        if (mode === 'buck') {
+          iHS0[i] = iLValAtU;
+        } else {
+          iLS0[i] = iLValAtU;
+        }
+      } else if (dDown > 0 && u < dCond) {
+        const iLValAtU = iLPk * (1 - (u - dUp) / dDown);
+        iL0[i] = iLValAtU;
+        if (mode === 'buck') {
+          iLS0[i] = iLValAtU;
+        } else {
+          iHS0[i] = iLValAtU;
+        }
       }
-    } else {
-      iLValAtU = iLPk - deltaIL * ((u - dUp) / dDown);
-      iL0[i] = iLValAtU;
-      if (mode === 'buck') {
-        iHS0[i] = 0;
-        iLS0[i] = iLValAtU;
+    }
+  } else {
+    for (let i = 0; i < M; i++) {
+      const u = i / M;
+      let iLValAtU: number;
+      if (u < dUp) {
+        iLValAtU = iLVal + deltaIL * (u / dUp);
+        iL0[i] = iLValAtU;
+        if (mode === 'buck') {
+          iHS0[i] = iLValAtU;
+          iLS0[i] = 0;
+        } else {
+          iLS0[i] = iLValAtU;
+          iHS0[i] = 0;
+        }
       } else {
-        iLS0[i] = 0;
-        iHS0[i] = iLValAtU;
+        iLValAtU = iLPk - deltaIL * ((u - dUp) / dDown);
+        iL0[i] = iLValAtU;
+        if (mode === 'buck') {
+          iHS0[i] = 0;
+          iLS0[i] = iLValAtU;
+        } else {
+          iLS0[i] = 0;
+          iHS0[i] = iLValAtU;
+        }
       }
     }
   }
@@ -255,28 +325,45 @@ export function calculateInterleavedHalfBridgeStress(
     }
   }
 
-  // Numerical integration / RMS from synthesized waveforms
-  const iL_rms = calcRms(iL0);
-  const iHS_rms = calcRms(iHS0);
-  const iLS_rms = calcRms(iLS0);
-  const iHS_avg = calcMean(iHS0);
-  const iLS_avg = calcMean(iLS0);
+  // Numerical integration / RMS (with exact analytical formulas in DCM to prevent narrow-pulse aliasing)
+  const dCond = dUp + dDown;
+  const iL_rms =
+    conductionMode === 'DCM' ? iLPk * Math.sqrt(dCond / 3) : calcRms(iL0);
+  const iHS_rms =
+    conductionMode === 'DCM' ? iLPk * Math.sqrt(dutyHS / 3) : calcRms(iHS0);
+  const iLS_rms =
+    conductionMode === 'DCM' ? iLPk * Math.sqrt(dutyLS / 3) : calcRms(iLS0);
+  const iHS_avg =
+    conductionMode === 'DCM' ? 0.5 * iLPk * dutyHS : calcMean(iHS0);
+  const iLS_avg =
+    conductionMode === 'DCM' ? 0.5 * iLPk * dutyLS : calcMean(iLS0);
 
   const phaseStats = calcMinMax(iL0);
   const totalStats = calcMinMax(iL_total);
 
-  const phaseDeltaI = phaseStats.p2p;
-  const totalDeltaI = totalStats.p2p;
+  const phaseDeltaI = conductionMode === 'DCM' ? iLPk : phaseStats.p2p;
+  const dcmDisjointLow = conductionMode === 'DCM' && N * dCond <= 1 + 1e-9;
+  const dcmDisjointHigh = conductionMode === 'DCM' && N * dutyHS <= 1 + 1e-9;
+
+  const totalDeltaI = dcmDisjointLow ? iLPk : totalStats.p2p;
 
   const rippleCancelPct =
     phaseDeltaI > 1e-9 ? Math.max(0, (1 - totalDeltaI / phaseDeltaI) * 100) : 0;
   const rippleCancelVsInPhasePct =
     phaseDeltaI > 1e-9 ? Math.max(0, (1 - totalDeltaI / (N * phaseDeltaI)) * 100) : 0;
 
-  const { mean: meanHTotal, acRms: iHighCapRms } = calcAcRms(iH_total);
-  const { mean: meanLTotal, acRms: iLowCapRms } = calcAcRms(iL_total);
+  const highAc = calcAcRms(iH_total);
+  const lowAc = calcAcRms(iL_total);
+  const meanHTotal = dcmDisjointHigh ? N * iHS_avg : highAc.mean;
+  const iHighCapRms = dcmDisjointHigh
+    ? Math.sqrt(Math.max(0, N * iHS_rms * iHS_rms - meanHTotal * meanHTotal))
+    : highAc.acRms;
+  const meanLTotal = dcmDisjointLow ? N * iLAvg : lowAc.mean;
+  const iLowCapRms = dcmDisjointLow
+    ? Math.sqrt(Math.max(0, N * iL_rms * iL_rms - meanLTotal * meanLTotal))
+    : lowAc.acRms;
 
-  // Switching & dead-time stresses for CCM/BCM vs FCCM
+  // Switching & dead-time stresses for CCM/BCM vs DCM vs FCCM
   let hsIOn = 0;
   let hsIOff = 0;
   let hsIDtOn = 0;
@@ -287,21 +374,24 @@ export function calculateInterleavedHalfBridgeStress(
   let lsIDtOn = 0;
   let lsIDtOff = 0;
 
+  const isAsyncDcm = conductionMode === 'DCM' && !dcmSyncRect;
+
   if (mode === 'buck') {
-    if (iLVal >= 0) {
+    if (conductionMode === 'DCM') {
+      // Buck DCM: HS turns on at ZCS (iL=0), hard turns off at iLPk.
+      // Sync DCM: LS body diode conducts during HS turn-off dead-time (iLPk), LS turns on at ZVS and off at ZCD.
+      // Async DCM (dcmSyncRect=0): LS gate stays OFF; entire D2 freewheeling flows through LS body diode (modeled via diodeOnly, no separate dead-time double counting).
+      hsIOn = 0;
+      hsIOff = iLPk;
+      lsIDtOff = isAsyncDcm ? 0 : iLPk;
+    } else if (iLVal >= 0) {
       // Buck CCM/BCM: HS hard-switches on & off; LS body diode conducts both dead times
       hsIOn = iLVal;
       hsIOff = iLPk;
       lsIDtOn = iLVal;
       lsIDtOff = iLPk;
     } else {
-      // Buck FCCM: negative valley gives HS ZVS turn-on; LS body diode conducts after LS turn-off,
-      // and HS body diode conducts after HS turn-off? Wait:
-      // Let's trace current direction carefully:
-      // When iLVal < 0 (toward HS node): at end of LS on-time, LS turns off while iL < 0,
-      // charging SW node up to V_H and forward-biasing HS body diode (HS dead-time on-interval, |iLVal|) -> HS turns on at ZVS!
-      // At peak iLPk > 0: HS turns off while iL > 0, discharging SW node and forward-biasing LS body diode (LS dead-time off-interval, iLPk).
-      // Meanwhile LS turns on at ZVS after HS turn-off, and turns off at |iLVal|? Wait: LS carries iLVal < 0 at turn-off!
+      // Buck FCCM: negative valley gives HS ZVS turn-on; LS turns off at |iLVal|
       hsIOn = 0;
       hsIOff = iLPk;
       hsIDtOn = Math.abs(iLVal);
@@ -314,7 +404,14 @@ export function calculateInterleavedHalfBridgeStress(
     }
   } else {
     // Boost mode: LS is active control switch, HS is synchronous rectifier
-    if (iLVal >= 0) {
+    if (conductionMode === 'DCM') {
+      // Boost DCM: LS turns on at ZCS (iL=0), hard turns off at iLPk.
+      // Sync DCM: HS body diode conducts during LS turn-off dead-time (iLPk), HS turns on at ZVS and off at ZCD.
+      // Async DCM (dcmSyncRect=0): HS gate stays OFF; entire D2 freewheeling flows through HS body diode.
+      lsIOn = 0;
+      lsIOff = iLPk;
+      hsIDtOff = isAsyncDcm ? 0 : iLPk;
+    } else if (iLVal >= 0) {
       // Boost CCM/BCM: LS hard-switches on & off; HS body diode conducts both dead times
       lsIOn = iLVal;
       lsIOff = iLPk;
@@ -334,11 +431,19 @@ export function calculateInterleavedHalfBridgeStress(
     }
   }
 
+  const hsDiodeOnly = isAsyncDcm && mode === 'boost';
+  const lsDiodeOnly = isAsyncDcm && mode === 'buck';
+
   const switches: SwitchPositionStress[] = [
     {
       id: 'hs',
       role: 'high-side',
-      label: mode === 'buck' ? '上管 Q_HS (主控管)' : '上管 Q_HS (同步整流)',
+      label:
+        mode === 'buck'
+          ? '上管 Q_HS (主控管)'
+          : hsDiodeOnly
+            ? '上管 Q_HS (体二极管续流)'
+            : '上管 Q_HS (同步整流)',
       isActiveSwitch: mode === 'buck',
       phaseCount: N,
       vds_V: vHigh_V,
@@ -352,11 +457,17 @@ export function calculateInterleavedHalfBridgeStress(
       tDtOff_ns: deadTime_ns,
       fsw_kHz,
       cossLossFactor: 1,
+      diodeOnly: hsDiodeOnly,
     },
     {
       id: 'ls',
       role: 'low-side',
-      label: mode === 'boost' ? '下管 Q_LS (主控管)' : '下管 Q_LS (同步整流)',
+      label:
+        mode === 'boost'
+          ? '下管 Q_LS (主控管)'
+          : lsDiodeOnly
+            ? '下管 Q_LS (体二极管续流)'
+            : '下管 Q_LS (同步整流)',
       isActiveSwitch: mode === 'boost',
       phaseCount: N,
       vds_V: vHigh_V,
@@ -370,6 +481,7 @@ export function calculateInterleavedHalfBridgeStress(
       tDtOff_ns: deadTime_ns,
       fsw_kHz,
       cossLossFactor: 1,
+      diodeOnly: lsDiodeOnly,
     },
   ];
 

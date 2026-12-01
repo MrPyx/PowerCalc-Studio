@@ -145,6 +145,91 @@ export function SchemaFieldRenderer({
     );
   }
 
+  if (field.type === 'toggle') {
+    const enabled = Boolean(Number(value));
+    const tone = field.toggleTone ?? 'cyan';
+    const activeContainerCls =
+      tone === 'emerald'
+        ? 'border-emerald-500/50 bg-emerald-500/10 text-emerald-800 shadow-sm dark:border-emerald-400/50 dark:bg-emerald-500/15 dark:text-emerald-200'
+        : tone === 'violet'
+          ? 'border-violet-500/50 bg-violet-500/10 text-violet-800 shadow-sm dark:border-violet-400/50 dark:bg-violet-500/15 dark:text-violet-200'
+          : 'border-cyan-500/50 bg-cyan-500/10 text-cyan-800 shadow-sm dark:border-cyan-400/50 dark:bg-cyan-500/15 dark:text-cyan-200';
+    const activeBadgeCls =
+      tone === 'emerald'
+        ? 'bg-emerald-500/20 text-emerald-700 dark:text-emerald-300'
+        : tone === 'violet'
+          ? 'bg-violet-500/20 text-violet-700 dark:text-violet-300'
+          : 'bg-cyan-500/20 text-cyan-700 dark:text-cyan-300';
+    const activeDotCls =
+      tone === 'emerald'
+        ? 'bg-emerald-500'
+        : tone === 'violet'
+          ? 'bg-violet-500'
+          : 'bg-cyan-500';
+    const activeSwitchCls =
+      tone === 'emerald'
+        ? 'bg-emerald-500'
+        : tone === 'violet'
+          ? 'bg-violet-500'
+          : 'bg-cyan-500';
+
+    const button = (
+      <button
+        type="button"
+        role="switch"
+        aria-checked={enabled}
+        title={field.tooltip}
+        onClick={() => onChange(field.key, enabled ? 0 : 1)}
+        className={`group flex w-full items-center justify-between gap-2.5 rounded-lg border px-3 py-2 text-left transition ${
+          enabled
+            ? activeContainerCls
+            : 'border-slate-200 bg-slate-50/80 text-slate-700 hover:border-cyan-400/60 hover:bg-cyan-50/50 dark:border-slate-700/80 dark:bg-slate-900/70 dark:text-slate-200 dark:hover:border-cyan-500/50 dark:hover:bg-cyan-950/30'
+        }`}
+      >
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-1.5 text-xs font-bold">
+            <span>{field.label}</span>
+            {enabled && field.toggleActiveBadge ? (
+              <span
+                className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-semibold ${activeBadgeCls}`}
+              >
+                <span className={`h-1.5 w-1.5 rounded-full ${activeDotCls}`} />
+                {field.toggleActiveBadge}
+              </span>
+            ) : null}
+          </div>
+          {field.toggleDescription ? (
+            <p className="mt-0.5 text-[10px] leading-snug text-slate-500 dark:text-slate-400">
+              {field.toggleDescription}
+            </p>
+          ) : null}
+        </div>
+
+        <span
+          className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${
+            enabled ? activeSwitchCls : 'bg-slate-300 dark:bg-slate-700'
+          }`}
+        >
+          <span
+            className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow transition-transform ${
+              enabled ? 'translate-x-4' : 'translate-x-1'
+            }`}
+          />
+        </span>
+      </button>
+    );
+
+    if (field.nested) {
+      return (
+        <div className="ml-3 border-l-2 border-violet-500/35 pl-2.5">
+          {button}
+        </div>
+      );
+    }
+
+    return button;
+  }
+
   return (
     <SliderNumberInput
       label={field.label}

@@ -75,9 +75,22 @@ export function AlertBanner({ result }: AlertBannerProps) {
         </div>
       ) : null}
 
-      {stress.valid && stress.conductionMode === 'FCCM' ? (
-        <div className="flex items-start gap-2.5 rounded-xl border border-cyan-500/35 bg-cyan-500/10 px-4 py-2.5 text-xs text-cyan-800 dark:text-cyan-200">
-          <Info className="mt-0.5 h-4 w-4 shrink-0 text-cyan-500" />
+      {stress.valid &&
+      (stress.conductionMode === 'FCCM' || stress.conductionMode === 'DCM') ? (
+        <div
+          className={`flex items-start gap-2.5 rounded-xl border px-4 py-2.5 text-xs ${
+            stress.conductionMode === 'DCM'
+              ? 'border-violet-500/35 bg-violet-500/10 text-violet-800 dark:text-violet-200'
+              : 'border-cyan-500/35 bg-cyan-500/10 text-cyan-800 dark:text-cyan-200'
+          }`}
+        >
+          <Info
+            className={`mt-0.5 h-4 w-4 shrink-0 ${
+              stress.conductionMode === 'DCM'
+                ? 'text-violet-500'
+                : 'text-cyan-500'
+            }`}
+          />
           <div>{stress.conductionDetail}</div>
         </div>
       ) : null}

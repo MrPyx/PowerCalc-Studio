@@ -227,6 +227,9 @@ export function FlybackSchematicSvg({
         {/* === 1. Primary DC Input & C_in === */}
         <line x1="56" y1="64" x2="704" y2="64" stroke={wire} strokeWidth="2" />
         <line x1="56" y1="336" x2="500" y2="336" stroke={wire} strokeWidth="2" />
+        {/* Primary input current direction arrow */}
+        <line x1="418" y1="53" x2="452" y2="53" stroke={accent} strokeWidth="1.8" strokeLinecap="round" />
+        <polygon points="458,53 449,49 449,57" fill={accent} />
 
         <line x1="56" y1="64" x2="56" y2="168" stroke={wire} strokeWidth="1.8" />
         <circle cx="56" cy="196" r="26" fill={surface} stroke={accent} strokeWidth="2" />
@@ -544,6 +547,24 @@ export function FlybackSchematicSvg({
                 stroke={wire}
                 strokeWidth="1.8"
               />
+              {/* Secondary output current direction arrow */}
+              {w.iOut_A > 0 ? (
+                <g>
+                  <line
+                    x1="964"
+                    y1={topRailY - 10}
+                    x2="994"
+                    y2={topRailY - 10}
+                    stroke={color}
+                    strokeWidth="1.8"
+                    strokeLinecap="round"
+                  />
+                  <polygon
+                    points={`1000,${topRailY - 10} 991,${topRailY - 14} 991,${topRailY - 6}`}
+                    fill={color}
+                  />
+                </g>
+              ) : null}
 
               {/* Rectifier (Diode or SR) on top rail */}
               {isSR ? (

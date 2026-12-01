@@ -56,6 +56,8 @@ const DEFAULT_SCENARIO_ID_BY_TOPOLOGY: Record<string, string> = {
   'interleaved-bidir-half-bridge': 'buck-48-24-1kw-2ph',
   'cycloconverter-dab': 'cyclo-inv-3kw-400-220',
   'flyback-converter': 'flyback-hv-800v-2s1p',
+  heric: 'heric-3kw-400-220',
+  srdab: 'srdab-2kw-400-48-fwd',
 };
 
 function defaultScenarioIdFor(
@@ -201,6 +203,16 @@ export function App() {
           if (v !== undefined) next[k] = v;
         }
       }
+      const derived = activePlugin.resolveDerivedParams?.(next, {
+        components,
+        ranges: sliderRanges,
+        changedKey: key,
+      });
+      if (derived) {
+        for (const [k, v] of Object.entries(derived)) {
+          if (v !== undefined) next[k] = v;
+        }
+      }
       return next;
     });
     setActiveScenarioFor(activePlugin.id, '');
@@ -213,33 +225,89 @@ export function App() {
   ) => {
     const defaultMin = field.min ?? 0;
     const defaultMax = field.max ?? 1000;
-    setSliderRanges((prev) => {
-      const next = { ...prev };
-      if (min === defaultMin && max === defaultMax) {
-        delete next[field.key];
-      } else {
-        next[field.key] = { min, max };
-      }
-      saveSliderRanges(topologyId, next);
-      return next;
-    });
-    const current = Number(topologyParams[field.key]);
-    if (Number.isFinite(current)) {
-      const clamped = Math.min(max, Math.max(min, current));
-      if (clamped !== current) {
-        setTopologyParams((prev) => ({ ...prev, [field.key]: clamped }));
-        setActiveScenarioFor(activePlugin.id, '');
-      }
+    const nextRanges = { ...sliderRanges };
+    if (min === defaultMin && max === defaultMax) {
+      delete nextRanges[field.key];
+    } else {
+      nextRanges[field.key] = { min, max };
     }
+    setSliderRanges(nextRanges);
+    saveSliderRanges(topologyId, nextRanges);
+
+    setTopologyParams((prev) => {
+      const next: Record<string, number | string> = { ...prev };
+      let changed = false;
+      const current = Number(prev[field.key]);
+      if (Number.isFinite(current)) {
+        const clamped = Math.min(max, Math.max(min, current));
+        if (clamped !== current) {
+          next[field.key] = clamped;
+          changed = true;
+        }
+      }
+      const derived = activePlugin.resolveDerivedParams?.(next, {
+        components,
+        ranges: nextRanges,
+        changedKey: field.key,
+      });
+      if (derived) {
+        for (const [k, v] of Object.entries(derived)) {
+          if (v !== undefined && next[k] !== v) {
+            next[k] = v;
+            changed = true;
+          }
+        }
+      }
+      return changed ? next : prev;
+    });
+    setActiveScenarioFor(activePlugin.id, '');
   };
 
   const handleChangeComponents = (next: ComponentConfig) => {
     setComponents(next);
+    if (activePlugin.resolveDerivedParams) {
+      setTopologyParams((prev) => {
+        const derived = activePlugin.resolveDerivedParams?.(prev, {
+          components: next,
+          ranges: sliderRanges,
+        });
+        if (!derived) return prev;
+        let changed = false;
+        const updated = { ...prev };
+        for (const [k, v] of Object.entries(derived)) {
+          if (v !== undefined && updated[k] !== v) {
+            updated[k] = v;
+            changed = true;
+          }
+        }
+        return changed ? updated : prev;
+      });
+    }
     setActiveScenarioFor(activePlugin.id, '');
   };
 
   const handleApplyParams = (values: Record<string, number | string>) => {
-    setTopologyParams((prev) => ({ ...prev, ...values }));
+    setTopologyParams((prev) => {
+      const next: Record<string, number | string> = { ...prev, ...values };
+      for (const [k, v] of Object.entries(values)) {
+        const extra = activePlugin.onManualParamChange?.(prev, k, v);
+        if (extra) {
+          for (const [ek, ev] of Object.entries(extra)) {
+            if (ev !== undefined) next[ek] = ev;
+          }
+        }
+      }
+      const derived = activePlugin.resolveDerivedParams?.(next, {
+        components,
+        ranges: sliderRanges,
+      });
+      if (derived) {
+        for (const [k, v] of Object.entries(derived)) {
+          if (v !== undefined) next[k] = v;
+        }
+      }
+      return next;
+    });
     setActiveScenarioFor(activePlugin.id, '');
     setToast({ kind: 'success', text: '已应用寻优参数组合到当前设计' });
   };

@@ -45,7 +45,9 @@ export function KpiCards({ result }: KpiCardsProps) {
       ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 border-emerald-500/30'
       : stress.conductionMode === 'BCM'
         ? 'bg-amber-500/15 text-amber-600 dark:text-amber-300 border-amber-500/30'
-        : 'bg-cyan-500/15 text-cyan-700 dark:text-cyan-300 border-cyan-500/30';
+        : stress.conductionMode === 'DCM'
+          ? 'bg-violet-500/15 text-violet-700 dark:text-violet-300 border-violet-500/30'
+          : 'bg-cyan-500/15 text-cyan-700 dark:text-cyan-300 border-cyan-500/30';
 
   return (
     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-5">
@@ -74,10 +76,22 @@ export function KpiCards({ result }: KpiCardsProps) {
         <div className="mt-1.5 font-mono text-2xl font-bold tabular-nums tracking-tight text-slate-900 dark:text-slate-100">
           {valid ? `${totalLoss_W.toFixed(2)} W` : '--'}
         </div>
-        <div className="mt-1 truncate font-mono text-[11px] tabular-nums text-slate-500 dark:text-slate-400">
-          {valid
-            ? `FET ${fetLossTotal.toFixed(1)}W · 电感 ${breakdown.inductorTotal_W.toFixed(1)}W · 电容 ${breakdown.capacitorEsr_W.toFixed(2)}W`
-            : '--'}
+        <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 font-mono text-[11px] leading-snug tabular-nums text-slate-500 dark:text-slate-400">
+          {valid ? (
+            <>
+              <span className="whitespace-nowrap">
+                FET {fetLossTotal.toFixed(1)}W
+              </span>
+              <span className="whitespace-nowrap">
+                电感 {breakdown.inductorTotal_W.toFixed(1)}W
+              </span>
+              <span className="whitespace-nowrap">
+                电容 {breakdown.capacitorEsr_W.toFixed(2)}W
+              </span>
+            </>
+          ) : (
+            '--'
+          )}
         </div>
       </div>
 

@@ -165,6 +165,7 @@ export function CycloconverterResultView({
     const iGridData = result.slices.map((s) => [Number(s.thetaDeg.toFixed(1)), Number(s.iGridActual_A.toFixed(2))]);
     const iGridTargetData = result.slices.map((s) => [Number(s.thetaDeg.toFixed(1)), Number(s.iGrid_A.toFixed(2))]);
     const iLrPkData = result.slices.map((s) => [Number(s.thetaDeg.toFixed(1)), Number(s.iLrPeak_A.toFixed(2))]);
+    const pOutData = result.slices.map((s) => [Number(s.thetaDeg.toFixed(1)), Number((s.pActual_W / 1000).toFixed(3))]);
     const phiData = result.slices.map((s) => [Number(s.thetaDeg.toFixed(1)), Number(s.phiDeg.toFixed(2))]);
 
     const hardMarkAreas = result.anyHardIntervals.map((iv) => [
@@ -216,6 +217,7 @@ export function CycloconverterResultView({
             `<b>工频相位 θ = ${sl.thetaDeg.toFixed(1)}°</b> · ${zvsStr}${limStr}`,
             `v_g(θ): <b>${sl.vGrid_V.toFixed(1)} V</b>`,
             `i_g(θ): <b>${sl.iGrid_A.toFixed(2)} A</b>`,
+            `p_o(θ): <b>${(sl.pActual_W / 1000).toFixed(2)} kW</b> (${sl.pActual_W.toFixed(0)} W)`,
             `i_Lr,pk(θ): <b>${sl.iLrPeak_A.toFixed(2)} A</b> (RMS ${sl.iLrRms_A.toFixed(2)} A)`,
             `外移相角 φ(θ): <b>${sl.phiDeg.toFixed(1)}°</b>`,
           ];
@@ -232,12 +234,13 @@ export function CycloconverterResultView({
       },
       legend: {
         top: 0,
+        type: 'scroll',
         textStyle: { color: textColor, fontSize: 11 },
       },
       grid: {
-        left: 56,
+        left: 140,
         right: 136,
-        top: 44,
+        top: 48,
         bottom: 34,
       },
       xAxis: {
@@ -262,7 +265,7 @@ export function CycloconverterResultView({
           type: 'value',
           name: '电流 (A)',
           position: 'left',
-          nameTextStyle: { color: textColor, fontSize: 11 },
+          nameTextStyle: { color: textColor, fontSize: 11, align: 'left', padding: [0, 0, 0, 4] },
           axisLabel: { color: textColor, fontSize: 11, fontFamily: 'JetBrains Mono, monospace' },
           splitLine: { lineStyle: { color: gridColor } },
         },
@@ -287,6 +290,20 @@ export function CycloconverterResultView({
             fontSize: 10,
             fontFamily: 'JetBrains Mono, monospace',
             formatter: '{value}°',
+          },
+          splitLine: { show: false },
+        },
+        {
+          type: 'value',
+          name: '输出功率 (kW)',
+          position: 'left',
+          offset: 56,
+          nameTextStyle: { color: '#f97316', fontSize: 11, align: 'right', padding: [0, 4, 0, 0] },
+          axisLine: { show: true, lineStyle: { color: '#f97316' } },
+          axisLabel: {
+            color: '#f97316',
+            fontSize: 10,
+            fontFamily: 'JetBrains Mono, monospace',
           },
           splitLine: { show: false },
         },
@@ -355,6 +372,15 @@ export function CycloconverterResultView({
             color: isDark ? 'rgba(251, 191, 36, 0.10)' : 'rgba(245, 158, 11, 0.12)',
           },
           data: iLrPkData,
+        },
+        {
+          name: '输出功率 p_o(θ)',
+          type: 'line',
+          yAxisIndex: 3,
+          showSymbol: false,
+          lineStyle: { width: 2, color: '#f97316' },
+          itemStyle: { color: '#f97316' },
+          data: pOutData,
         },
         {
           name: '外移相角 φ(θ)',
@@ -1048,10 +1074,22 @@ export function CycloconverterResultView({
           <div className="mt-1.5 font-mono text-2xl font-bold tabular-nums tracking-tight text-slate-900 dark:text-slate-100">
             {result.valid ? `${result.losses.totalLoss_W.toFixed(1)} W` : '--'}
           </div>
-          <div className="mt-1 truncate font-mono text-[11px] tabular-nums text-slate-500 dark:text-slate-400">
-            {result.valid
-              ? `原边 ${result.losses.priTotal_W.toFixed(1)}W · 副边 ${result.losses.secTotal_W.toFixed(1)}W · 磁 ${result.losses.magTankTotal_W.toFixed(1)}W`
-              : '--'}
+          <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 font-mono text-[11px] leading-snug tabular-nums text-slate-500 dark:text-slate-400">
+            {result.valid ? (
+              <>
+                <span className="whitespace-nowrap">
+                  原边 {result.losses.priTotal_W.toFixed(1)}W
+                </span>
+                <span className="whitespace-nowrap">
+                  副边 {result.losses.secTotal_W.toFixed(1)}W
+                </span>
+                <span className="whitespace-nowrap">
+                  磁腔 {result.losses.magTankTotal_W.toFixed(1)}W
+                </span>
+              </>
+            ) : (
+              '--'
+            )}
           </div>
         </div>
 

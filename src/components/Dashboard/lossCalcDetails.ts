@@ -77,25 +77,44 @@ export function buildMosfetDetails(
         : `P_合计 = ${f(pDev)} W × ${phases} 相 = ${f(total)} W`,
   });
 
-  const cond: CalcDetail = {
-    formula: 'P_cond = I_rms,dev² × R_ds(on)(T_j)',
-    steps: [
-      {
-        label: '并联均流后的单管有效值电流',
-        expr: `I_rms,dev = ${f(stress.iRms_A)} A ÷ ${nPar} = ${f(iRmsDev)} A`,
-      },
-      {
-        label: `热态导通电阻修正 (T_j = ${f(loss.tj_C, 1)}°C)`,
-        expr: `R_ds(on) = ${f(fet.rdsOn25_mOhm)} mΩ × (1 + ${f(fet.alpha_pctPerC)}%/°C × (${f(loss.tj_C, 1)} − 25)) = ${f(loss.rdsOnHot_mOhm)} mΩ`,
-      },
-      {
-        label: '单管导通损耗',
-        expr: `P_cond,dev = ${f(iRmsDev)}² A² × ${f(loss.rdsOnHot_mOhm)}×10⁻³ Ω = ${f(loss.conduction_W / totalDevices)} W`,
-      },
-      scaleStep(loss.conduction_W / totalDevices, loss.conduction_W),
-    ],
-    note: 'R_ds(on) 随结温升高而增大，此处采用电热耦合迭代收敛后的结温值。',
-  };
+  const isDiodeOnly = Boolean(stress.diodeOnly);
+  const iAvgDev = Math.abs(stress.iAvg_A) / nPar;
+
+  const cond: CalcDetail = isDiodeOnly
+    ? {
+        formula: 'P_cond = V_sd × I_avg,dev',
+        steps: [
+          {
+            label: '单管续流平均电流（体二极管导通）',
+            expr: `I_avg,dev = ${f(Math.abs(stress.iAvg_A))} A ÷ ${nPar} = ${f(iAvgDev)} A`,
+          },
+          {
+            label: '单管体二极管续流损耗',
+            expr: `P_cond,dev = ${f(fet.vsd_V)} V × ${f(iAvgDev)} A = ${f(loss.conduction_W / totalDevices)} W`,
+          },
+          scaleStep(loss.conduction_W / totalDevices, loss.conduction_W),
+        ],
+        note: '当前处于非同步 DCM 模式：续流管保持关断，电感续流电流全程经体二极管自然续流，导通损耗按 V_sd × I_avg 计算。',
+      }
+    : {
+        formula: 'P_cond = I_rms,dev² × R_ds(on)(T_j)',
+        steps: [
+          {
+            label: '并联均流后的单管有效值电流',
+            expr: `I_rms,dev = ${f(stress.iRms_A)} A ÷ ${nPar} = ${f(iRmsDev)} A`,
+          },
+          {
+            label: `热态导通电阻修正 (T_j = ${f(loss.tj_C, 1)}°C)`,
+            expr: `R_ds(on) = ${f(fet.rdsOn25_mOhm)} mΩ × (1 + ${f(fet.alpha_pctPerC)}%/°C × (${f(loss.tj_C, 1)} − 25)) = ${f(loss.rdsOnHot_mOhm)} mΩ`,
+          },
+          {
+            label: '单管导通损耗',
+            expr: `P_cond,dev = ${f(iRmsDev)}² A² × ${f(loss.rdsOnHot_mOhm)}×10⁻³ Ω = ${f(loss.conduction_W / totalDevices)} W`,
+          },
+          scaleStep(loss.conduction_W / totalDevices, loss.conduction_W),
+        ],
+        note: 'R_ds(on) 随结温升高而增大，此处采用电热耦合迭代收敛后的结温值。',
+      };
 
   const turnOn: CalcDetail = {
     formula: 'P_on = ½ × V_ds × I_on,dev × t_r × f_sw',
@@ -117,7 +136,7 @@ export function buildMosfetDetails(
     note:
       stress.iOn_A > 0
         ? '硬开关近似：t_r 期间电压从 V_ds 线性下降、电流线性上升，取交叠面积 ½·V·I·t_r。'
-        : '当前工况该管实现 ZVS 零电压开通（I_on = 0），开通损耗为 0。',
+        : '当前工况该管实现 ZVS/ZCS 软开通（I_on = 0），开通损耗为 0。',
   };
 
   const turnOff: CalcDetail = {
@@ -182,21 +201,32 @@ export function buildMosfetDetails(
         : '同步整流管在死区后由体二极管续流实现 ZVS 开通，不存在反向恢复硬换流，该项为 0。',
   };
 
-  const dt: CalcDetail = {
-    formula: 'P_dt = V_sd × (I_dtOn,dev + I_dtOff,dev) × t_dt × f_sw',
-    steps: [
-      {
-        label: '死区续流电流均流到单管',
-        expr: `I_dtOn,dev = ${f(iDtOnDev)} A，I_dtOff,dev = ${f(iDtOffDev)} A`,
-      },
-      {
-        label: '单管体二极管死区导通损耗',
-        expr: `P_dt,dev = ${f(fet.vsd_V)} V × (${f(iDtOnDev)} + ${f(iDtOffDev)}) A × ${f(stress.tDtOn_ns)}×10⁻⁹ s × ${f(fsw)}×10³ Hz = ${f(loss.deadTime_W / totalDevices)} W`,
-      },
-      scaleStep(loss.deadTime_W / totalDevices, loss.deadTime_W),
-    ],
-    note: '死区期间沟道关断，电感电流经体二极管续流，压降 V_sd 远大于沟道 I×R_ds(on)，缩短死区可显著降低该项。',
-  };
+  const dt: CalcDetail = isDiodeOnly
+    ? {
+        formula: 'P_dt = 0（非同步体二极管续流）',
+        steps: [
+          {
+            label: '死区损耗',
+            expr: 'P_dt = 0 W',
+          },
+        ],
+        note: '非同步 DCM 模式下续流管不驱动，全程由体二极管自然续流，损耗已全部计入导通损耗，无额外死区损耗。',
+      }
+    : {
+        formula: 'P_dt = V_sd × (I_dtOn,dev + I_dtOff,dev) × t_dt × f_sw',
+        steps: [
+          {
+            label: '死区续流电流均流到单管',
+            expr: `I_dtOn,dev = ${f(iDtOnDev)} A，I_dtOff,dev = ${f(iDtOffDev)} A`,
+          },
+          {
+            label: '单管体二极管死区导通损耗',
+            expr: `P_dt,dev = ${f(fet.vsd_V)} V × (${f(iDtOnDev)} + ${f(iDtOffDev)}) A × ${f(stress.tDtOn_ns)}×10⁻⁹ s × ${f(fsw)}×10³ Hz = ${f(loss.deadTime_W / totalDevices)} W`,
+          },
+          scaleStep(loss.deadTime_W / totalDevices, loss.deadTime_W),
+        ],
+        note: '死区期间沟道关断，电感电流经体二极管续流，压降 V_sd 远大于沟道 I×R_ds(on)，缩短死区可显著降低该项。',
+      };
 
   const coss: CalcDetail = {
     formula: 'P_coss = ½ × C_oss × V_ds² × f_sw × k',
@@ -214,17 +244,28 @@ export function buildMosfetDetails(
     note: '硬开关时 Coss 储能在沟道内耗散；ZVS 工况该能量被谐振转移，k 为拓扑给出的耗散系数。',
   };
 
-  const gate: CalcDetail = {
-    formula: 'P_gate = Q_g × V_gs × f_sw',
-    steps: [
-      {
-        label: '单管栅极驱动损耗',
-        expr: `P_gate,dev = ${f(fet.qg_nC)}×10⁻⁹ C × ${f(fet.vgs_V)} V × ${f(fsw)}×10³ Hz = ${f(loss.gateDrive_W / totalDevices)} W`,
-      },
-      scaleStep(loss.gateDrive_W / totalDevices, loss.gateDrive_W),
-    ],
-    note: '栅极驱动损耗主要耗散在驱动器输出级与外部栅极电阻上，不计入 MOSFET 结温，但计入系统总损耗与效率。',
-  };
+  const gate: CalcDetail = isDiodeOnly
+    ? {
+        formula: 'P_gate = 0（续流管关闭驱动）',
+        steps: [
+          {
+            label: '栅极驱动损耗',
+            expr: 'P_gate = 0 W',
+          },
+        ],
+        note: '非同步 DCM 模式下续流管不触发栅极驱动，因此无栅极充放电损耗。',
+      }
+    : {
+        formula: 'P_gate = Q_g × V_gs × f_sw',
+        steps: [
+          {
+            label: '单管栅极驱动损耗',
+            expr: `P_gate,dev = ${f(fet.qg_nC)}×10⁻⁹ C × ${f(fet.vgs_V)} V × ${f(fsw)}×10³ Hz = ${f(loss.gateDrive_W / totalDevices)} W`,
+          },
+          scaleStep(loss.gateDrive_W / totalDevices, loss.gateDrive_W),
+        ],
+        note: '栅极驱动损耗主要耗散在驱动器输出级与外部栅极电阻上，不计入 MOSFET 结温，但计入系统总损耗与效率。',
+      };
 
   const pOnDev = loss.turnOn_W / totalDevices;
   const pOffDev = loss.turnOff_W / totalDevices;

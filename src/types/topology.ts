@@ -3,7 +3,7 @@ import type { SliderRange } from '../utils/sliderRanges';
 import type { ComponentConfig } from './components';
 import type { SimulationResult } from './engine';
 
-export type FieldType = 'number' | 'select' | 'segmented' | 'phase-count';
+export type FieldType = 'number' | 'select' | 'segmented' | 'phase-count' | 'toggle';
 
 export interface FieldOption {
   label: string;
@@ -24,6 +24,16 @@ export interface InputFieldSchema {
   precision?: number;
   options?: FieldOption[];
   tooltip?: string;
+  /** Optional subtitle shown under a toggle switch label. */
+  toggleDescription?: string;
+  /** Optional short badge shown when a toggle switch is ON. */
+  toggleActiveBadge?: string;
+  /** Optional accent color for toggle switches. */
+  toggleTone?: 'cyan' | 'emerald' | 'violet';
+  /** Optional visibility condition based on another toggle parameter. */
+  visibleWhen?: { key: string; truthy: boolean };
+  /** Optional nested visual indentation under a parent toggle. */
+  nested?: boolean;
 }
 
 export interface InputGroupSchema {
@@ -32,7 +42,7 @@ export interface InputGroupSchema {
   description?: string;
 }
 
-export type ConductionMode = 'CCM' | 'BCM' | 'FCCM';
+export type ConductionMode = 'CCM' | 'BCM' | 'FCCM' | 'DCM';
 
 export interface SwitchPositionStress {
   id: 'hs' | 'ls' | string;
@@ -51,6 +61,8 @@ export interface SwitchPositionStress {
   tDtOff_ns: number;
   fsw_kHz: number;
   cossLossFactor: number;
+  /** When true, the MOSFET gate is kept OFF and freewheeling current flows purely through its body diode (asynchronous DCM). */
+  diodeOnly?: boolean;
 }
 
 export interface InductorStress {
@@ -154,6 +166,15 @@ export interface TopologyPlugin<
     key: string,
     value: number | string,
   ) => Partial<TParams>;
+  /** Optional hook to compute derived parameters (e.g. optimal frequency tracking) whenever params, components, or slider ranges change. */
+  resolveDerivedParams?: (
+    params: TParams,
+    context: {
+      components: ComponentConfig;
+      ranges: Record<string, SliderRange>;
+      changedKey?: string;
+    },
+  ) => Partial<TParams> | null;
   /** Optional dedicated dashboard view for topologies with an independent physics engine. */
   ResultView?: ComponentType<{
     params: TParams;

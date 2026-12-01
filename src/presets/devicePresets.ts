@@ -6,6 +6,14 @@ import {
   DEFAULT_FLYBACK_PARAMS,
   FLYBACK_SCENARIOS,
 } from '../topologies/flyback/engine';
+import {
+  DEFAULT_HERIC_PARAMS,
+  HERIC_SCENARIOS,
+} from '../topologies/heric/engine';
+import {
+  DEFAULT_SRDAB_PARAMS,
+  SRDAB_SCENARIOS,
+} from '../topologies/srdab/engine';
 import type {
   CapacitorBankParams,
   ComponentConfig,
@@ -293,6 +301,38 @@ export const SCENARIO_PRESETS: ScenarioPreset[] = [
       label: sc.label,
       description: sc.description,
       topologyId: 'flyback-converter',
+      topologyParams: merged,
+      components: createDefaultComponents(),
+    };
+  }),
+  ...HERIC_SCENARIOS.map<ScenarioPreset>((sc) => {
+    const merged: Record<string, number | string> = {
+      ...DEFAULT_HERIC_PARAMS,
+    };
+    for (const [k, v] of Object.entries(sc.patch)) {
+      if (v !== undefined) merged[k] = v;
+    }
+    return {
+      id: `heric-${sc.id}`,
+      label: sc.label,
+      description: sc.description,
+      topologyId: 'heric',
+      topologyParams: merged,
+      components: createDefaultComponents(),
+    };
+  }),
+  ...SRDAB_SCENARIOS.map<ScenarioPreset>((sc) => {
+    const merged: Record<string, number | string> = {
+      ...DEFAULT_SRDAB_PARAMS,
+    };
+    for (const [k, v] of Object.entries(sc.patch)) {
+      if (v !== undefined) merged[k] = v;
+    }
+    return {
+      id: `srdab-${sc.id}`,
+      label: sc.label,
+      description: sc.description,
+      topologyId: 'srdab',
       topologyParams: merged,
       components: createDefaultComponents(),
     };
