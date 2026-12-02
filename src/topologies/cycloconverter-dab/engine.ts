@@ -8,6 +8,8 @@
  * Completely decoupled from UI/React.
  */
 
+export type CycloconverterThermalModel = 'ambient' | 'heatsink';
+
 export interface CycloconverterDabParams extends Record<string, number | string> {
   // System parameters
   vDc_V: number;          // Primary DC bus voltage V_dc [V]
@@ -31,28 +33,40 @@ export interface CycloconverterDabParams extends Record<string, number | string>
   secMosfetPresetId: string; // Selected MOSFET preset id for secondary back-to-back bridge (or 'custom')
 
   // Primary MOSFET parameters (Q1 ~ Q4)
-  vdsMaxPri_V: number;    // Primary MOSFET rated V_ds,max [V] (for voltage margin check)
-  rdsOnPri_mOhm: number;  // Primary single-FET R_ds(on),p [mΩ]
-  cossPri_pF: number;     // Primary single-FET C_oss,p [pF]
-  tSwPri_ns: number;      // Primary switching time t_sw,p [ns]
-  qgPri_nC: number;       // Primary single-FET gate charge Q_g,p [nC]
-  vgsPri_V: number;       // Primary gate drive voltage V_gs,p [V]
-  nParallelPri: number;   // Number of parallel MOSFETs per primary switch position (>= 1)
+  vdsMaxPri_V: number;      // Primary MOSFET rated V_ds,max [V] (for voltage margin check)
+  rdsOnPri_mOhm: number;    // Primary single-FET R_ds(on),25°C [mΩ]
+  alphaPri_pctPerC: number; // Primary MOSFET R_ds(on) temperature coefficient α_p [%/°C]
+  cossPri_pF: number;       // Primary single-FET C_oss,p [pF]
+  tSwPri_ns: number;        // Primary switching time t_sw,p [ns]
+  qgPri_nC: number;         // Primary single-FET gate charge Q_g,p [nC]
+  vgsPri_V: number;         // Primary gate drive voltage V_gs,p [V]
+  rthJaPri_CPerW: number;   // Primary single-FET junction-to-ambient R_thJA,p [°C/W]
+  rthJcPri_CPerW: number;   // Primary single-FET junction-to-case R_thJC,p [°C/W]
+  rthCsPri_CPerW: number;   // Primary single-FET case-to-sink R_thCS,p [°C/W]
+  nParallelPri: number;     // Number of parallel MOSFETs per primary switch position (>= 1)
 
   // Secondary back-to-back MOSFET parameters (S11a/b ~ S14a/b, 8 switch positions)
-  vdsMaxSec_V: number;    // Secondary MOSFET rated V_ds,max [V] (for voltage margin check)
-  rdsOnSec_mOhm: number;  // Secondary single-FET R_ds(on),s [mΩ] (2x per bidirectional arm)
-  cossSec_pF: number;     // Secondary single-FET C_oss,s [pF] (used for ZVS charge & hard-sw Coss loss)
-  vfSec_V: number;        // Secondary body diode forward voltage V_f [V]
-  tDead_ns: number;       // Dead time t_d [ns]
-  tSwSec_ns: number;      // Secondary switching time t_sw,s [ns]
-  qgSec_nC: number;       // Secondary single-FET gate charge Q_g,s [nC]
-  vgsSec_V: number;       // Secondary gate drive voltage V_gs,s [V]
-  nParallelSec: number;   // Number of parallel MOSFETs per secondary switch position (>= 1)
+  vdsMaxSec_V: number;      // Secondary MOSFET rated V_ds,max [V] (for voltage margin check)
+  rdsOnSec_mOhm: number;    // Secondary single-FET R_ds(on),25°C [mΩ] (2x per bidirectional arm)
+  alphaSec_pctPerC: number; // Secondary MOSFET R_ds(on) temperature coefficient α_s [%/°C]
+  cossSec_pF: number;       // Secondary single-FET C_oss,s [pF] (used for ZVS charge & hard-sw Coss loss)
+  vfSec_V: number;          // Secondary body diode forward voltage V_f [V]
+  tDead_ns: number;         // Dead time t_d [ns]
+  tSwSec_ns: number;        // Secondary switching time t_sw,s [ns]
+  qgSec_nC: number;         // Secondary single-FET gate charge Q_g,s [nC]
+  vgsSec_V: number;         // Secondary gate drive voltage V_gs,s [V]
+  rthJaSec_CPerW: number;   // Secondary single-FET junction-to-ambient R_thJA,s [°C/W]
+  rthJcSec_CPerW: number;   // Secondary single-FET junction-to-case R_thJC,s [°C/W]
+  rthCsSec_CPerW: number;   // Secondary single-FET case-to-sink R_thCS,s [°C/W]
+  nParallelSec: number;     // Number of parallel MOSFETs per secondary switch position (>= 1)
 
   // Resonant tank & magnetics loss parameters
   tankEsr_mOhm: number;   // Equivalent series resistance of L_r + C_r + transformer windings [mΩ]
   magCoreLoss_W: number;  // Estimated magnetics core loss (transformer + L_r) [W]
+
+  // Ambient & heatsink thermal resistance model (matching synchronous half-bridge plugin)
+  thermalModel: CycloconverterThermalModel; // 'ambient' (R_thJA + T_a) | 'heatsink' (R_thJC + R_thCS + T_sink)
+  tRef_C: number;                           // Reference ambient T_a or heatsink T_sink temperature [°C]
 }
 
 export const DEFAULT_CYCLOCONVERTER_PARAMS: CycloconverterDabParams = {
@@ -77,24 +91,35 @@ export const DEFAULT_CYCLOCONVERTER_PARAMS: CycloconverterDabParams = {
 
   vdsMaxPri_V: 650,
   rdsOnPri_mOhm: 27,
+  alphaPri_pctPerC: 0.35,
   cossPri_pF: 185,
   tSwPri_ns: 24,
   qgPri_nC: 55,
   vgsPri_V: 18,
+  rthJaPri_CPerW: 10,
+  rthJcPri_CPerW: 0.55,
+  rthCsPri_CPerW: 0.5,
   nParallelPri: 1,
 
   vdsMaxSec_V: 650,
   rdsOnSec_mOhm: 27,
+  alphaSec_pctPerC: 0.35,
   cossSec_pF: 185,
   vfSec_V: 3.8,
   tDead_ns: 100,
   tSwSec_ns: 24,
   qgSec_nC: 55,
   vgsSec_V: 18,
+  rthJaSec_CPerW: 10,
+  rthJcSec_CPerW: 0.55,
+  rthCsSec_CPerW: 0.5,
   nParallelSec: 1,
 
   tankEsr_mOhm: 80,
   magCoreLoss_W: 12,
+
+  thermalModel: 'heatsink',
+  tRef_C: 55,
 };
 
 export interface PhaseInterval {
@@ -196,6 +221,29 @@ export interface CycloconverterLossBreakdown {
   efficiency_pct: number;
 }
 
+export interface CycloconverterThermalInfo {
+  model: CycloconverterThermalModel;
+  tRef_C: number;
+  rthEffPri_CPerW: number;      // Effective thermal resistance per primary MOSFET [°C/W]
+  rthEffSec_CPerW: number;      // Effective thermal resistance per secondary MOSFET [°C/W]
+  priDieLossPerFet_W: number;   // Per-device die thermal dissipation on primary bridge [W]
+  secDieLossPerFet_W: number;   // Per-device die thermal dissipation on secondary bridge [W]
+  tjPri_C: number;              // Converged primary MOSFET junction temperature [°C]
+  tjSec_C: number;              // Converged secondary MOSFET junction temperature [°C]
+  maxTj_C: number;              // Maximum MOSFET junction temperature [°C]
+  hottestBridgeLabel: string;   // Label of the hotter bridge
+  rdsOnPriHot_mOhm: number;     // Primary single-FET R_ds(on) at T_j,p [mΩ]
+  rdsOnSecHot_mOhm: number;     // Secondary single-FET R_ds(on) at T_j,s [mΩ]
+  priTempFactor: number;        // R_ds(on)(T_j,p) / R_ds(on)(25°C)
+  secTempFactor: number;        // R_ds(on)(T_j,s) / R_ds(on)(25°C)
+  iterations: number;
+  converged: boolean;
+  thermalRunaway: boolean;
+  overTempWarning125: boolean;
+  overTempCritical150: boolean;
+  overTempRunaway175: boolean;
+}
+
 export interface CycloconverterResult {
   valid: boolean;
   validationError?: string;
@@ -229,6 +277,7 @@ export interface CycloconverterResult {
   slices: LineCycleSlice[];
   stress: CycloconverterStressSummary;
   losses: CycloconverterLossBreakdown;
+  thermal: CycloconverterThermalInfo;
 }
 
 export interface HarmonicAmplitudeStat {
@@ -276,6 +325,9 @@ export interface LoadSweepPoint {
   pActual_W: number;
   efficiency_pct: number;
   totalLoss_W: number;
+  maxTj_C: number;
+  tjPri_C: number;
+  tjSec_C: number;
   priZvsCoverage_pct: number;
   secZvsCoverage_pct: number;
   fullZvsCoverage_pct: number;
@@ -285,6 +337,205 @@ export interface LoadSweepPoint {
 const LINE_CYCLE_SLICES = 180;
 const ODD_HARMONICS = [1, 3, 5] as const;
 const HF_PEAK_SAMPLES = 64; // Half switching cycle samples for peak detection
+
+const THERMAL_MAX_ITERATIONS = 15;
+const THERMAL_CONVERGENCE_TOL_C = 0.05;
+const THERMAL_RUNAWAY_CLAMP_C = 250;
+
+/**
+ * Temperature-corrected MOSFET on-resistance (matching src/engine/lossModel.ts):
+ *   R_ds(on)(T_j) = R_ds(on),25°C * max(0.2, 1 + (alpha_pctPerC / 100) * (T_j - 25))
+ */
+export function calcRdsOnAtTj_mOhm(
+  rdsOn25_mOhm: number,
+  alpha_pctPerC: number,
+  tj_C: number,
+): { rdsHot_mOhm: number; tempFactor: number } {
+  const base = Math.max(0, rdsOn25_mOhm);
+  const tempFactor = Math.max(0.2, 1 + (Math.max(0, alpha_pctPerC) / 100) * (tj_C - 25));
+  return {
+    rdsHot_mOhm: base * tempFactor,
+    tempFactor,
+  };
+}
+
+/**
+ * Effective MOSFET thermal resistance (matching src/engine/thermalSolver.ts):
+ * - 'ambient': R_thJA
+ * - 'heatsink': R_thJC + R_thCS
+ */
+export function getEffectiveCycloconverterRth(
+  model: CycloconverterThermalModel,
+  rthJA_CPerW: number,
+  rthJC_CPerW: number,
+  rthCS_CPerW: number,
+): number {
+  if (model === 'heatsink') {
+    return Math.max(0, rthJC_CPerW) + Math.max(0, rthCS_CPerW);
+  }
+  return Math.max(0, rthJA_CPerW);
+}
+
+export interface CycloconverterThermalSolverInput {
+  iPriRmsTotal_A: number;
+  iLrRmsTotal_A: number;
+  priSwitching_W: number;
+  secSwitching_W: number;
+  secDeadTime_W: number;
+}
+
+export interface CycloconverterThermalSolverOutput {
+  thermal: CycloconverterThermalInfo;
+  priConduction_W: number;
+  secConduction_W: number;
+  rdsPriHotEff_Ohm: number; // Single-switch-position hot R_ds(on),p / N_par,p [Ω]
+  rdsSecHotEff_Ohm: number; // Single-switch-position hot R_ds(on),s / N_par,s [Ω]
+}
+
+/**
+ * Electro-thermal fixed-point coupling solver for Primary (4×N_par) and Secondary (8×N_par) MOSFET bridges.
+ * Gate drive losses dissipate mainly in driver + external R_g and are excluded from die self-heating,
+ * matching src/engine/thermalSolver.ts.
+ */
+export function solveCycloconverterThermal(
+  params: CycloconverterDabParams,
+  input: CycloconverterThermalSolverInput,
+): CycloconverterThermalSolverOutput {
+  const model: CycloconverterThermalModel =
+    params.thermalModel === 'heatsink' ? 'heatsink' : 'ambient';
+  const tRef = params.tRef_C;
+  const nParPri = Math.max(1, Math.round(params.nParallelPri));
+  const nParSec = Math.max(1, Math.round(params.nParallelSec));
+  const priFetCount = 4 * nParPri;
+  const secFetCount = 8 * nParSec;
+
+  const rthEffPri = getEffectiveCycloconverterRth(
+    model,
+    params.rthJaPri_CPerW,
+    params.rthJcPri_CPerW,
+    params.rthCsPri_CPerW,
+  );
+  const rthEffSec = getEffectiveCycloconverterRth(
+    model,
+    params.rthJaSec_CPerW,
+    params.rthJcSec_CPerW,
+    params.rthCsSec_CPerW,
+  );
+
+  const iPriSq = input.iPriRmsTotal_A * input.iPriRmsTotal_A;
+  const iLrSq = input.iLrRmsTotal_A * input.iLrRmsTotal_A;
+
+  let tjPri = tRef;
+  let tjSec = tRef;
+  let prevStepPri = 0;
+  let prevStepSec = 0;
+
+  let iterations = 0;
+  let converged = false;
+  let thermalRunaway = false;
+
+  for (let iter = 0; iter < THERMAL_MAX_ITERATIONS; iter++) {
+    iterations = iter + 1;
+
+    const priRes = calcRdsOnAtTj_mOhm(params.rdsOnPri_mOhm, params.alphaPri_pctPerC, tjPri);
+    const rdsPriEff = (priRes.rdsHot_mOhm * 1e-3) / nParPri;
+    const priCond = 2 * iPriSq * rdsPriEff;
+    const priDiePerFet = (priCond + input.priSwitching_W) / priFetCount;
+    let nextTjPri = tRef + priDiePerFet * rthEffPri;
+    const stepPri = nextTjPri - tjPri;
+
+    if (!Number.isFinite(nextTjPri) || nextTjPri > THERMAL_RUNAWAY_CLAMP_C) {
+      thermalRunaway = true;
+      nextTjPri = THERMAL_RUNAWAY_CLAMP_C;
+    } else if (
+      nextTjPri > 175 &&
+      iter >= 2 &&
+      stepPri > 0 &&
+      prevStepPri > 0 &&
+      stepPri >= prevStepPri * 0.99
+    ) {
+      thermalRunaway = true;
+    }
+
+    const secRes = calcRdsOnAtTj_mOhm(params.rdsOnSec_mOhm, params.alphaSec_pctPerC, tjSec);
+    const rdsSecEff = (secRes.rdsHot_mOhm * 1e-3) / nParSec;
+    const secCond = 4 * iLrSq * rdsSecEff;
+    const secDiePerFet = (secCond + input.secDeadTime_W + input.secSwitching_W) / secFetCount;
+    let nextTjSec = tRef + secDiePerFet * rthEffSec;
+    const stepSec = nextTjSec - tjSec;
+
+    if (!Number.isFinite(nextTjSec) || nextTjSec > THERMAL_RUNAWAY_CLAMP_C) {
+      thermalRunaway = true;
+      nextTjSec = THERMAL_RUNAWAY_CLAMP_C;
+    } else if (
+      nextTjSec > 175 &&
+      iter >= 2 &&
+      stepSec > 0 &&
+      prevStepSec > 0 &&
+      stepSec >= prevStepSec * 0.99
+    ) {
+      thermalRunaway = true;
+    }
+
+    const maxDelta = Math.max(Math.abs(nextTjPri - tjPri), Math.abs(nextTjSec - tjSec));
+    prevStepPri = stepPri;
+    prevStepSec = stepSec;
+    tjPri = nextTjPri;
+    tjSec = nextTjSec;
+
+    if (thermalRunaway) {
+      converged = false;
+      break;
+    }
+    if (maxDelta < THERMAL_CONVERGENCE_TOL_C) {
+      converged = true;
+      break;
+    }
+  }
+
+  // Final consistent evaluation at converged/clamped junction temperatures
+  const priFinal = calcRdsOnAtTj_mOhm(params.rdsOnPri_mOhm, params.alphaPri_pctPerC, tjPri);
+  const secFinal = calcRdsOnAtTj_mOhm(params.rdsOnSec_mOhm, params.alphaSec_pctPerC, tjSec);
+  const rdsPriHotEff_Ohm = (priFinal.rdsHot_mOhm * 1e-3) / nParPri;
+  const rdsSecHotEff_Ohm = (secFinal.rdsHot_mOhm * 1e-3) / nParSec;
+  const priConduction_W = 2 * iPriSq * rdsPriHotEff_Ohm;
+  const secConduction_W = 4 * iLrSq * rdsSecHotEff_Ohm;
+  const priDieLossPerFet_W = (priConduction_W + input.priSwitching_W) / priFetCount;
+  const secDieLossPerFet_W = (secConduction_W + input.secDeadTime_W + input.secSwitching_W) / secFetCount;
+
+  const maxTj_C = Math.max(tjPri, tjSec);
+  const hottestBridgeLabel =
+    tjPri >= tjSec ? '原边全桥 (Q1~Q4)' : '副边对顶全桥 (S11~S14)';
+
+  return {
+    thermal: {
+      model,
+      tRef_C: tRef,
+      rthEffPri_CPerW: rthEffPri,
+      rthEffSec_CPerW: rthEffSec,
+      priDieLossPerFet_W,
+      secDieLossPerFet_W,
+      tjPri_C: tjPri,
+      tjSec_C: tjSec,
+      maxTj_C,
+      hottestBridgeLabel,
+      rdsOnPriHot_mOhm: priFinal.rdsHot_mOhm,
+      rdsOnSecHot_mOhm: secFinal.rdsHot_mOhm,
+      priTempFactor: priFinal.tempFactor,
+      secTempFactor: secFinal.tempFactor,
+      iterations,
+      converged,
+      thermalRunaway,
+      overTempWarning125: maxTj_C > 125,
+      overTempCritical150: maxTj_C > 150,
+      overTempRunaway175: maxTj_C > 175 || thermalRunaway,
+    },
+    priConduction_W,
+    secConduction_W,
+    rdsPriHotEff_Ohm,
+    rdsSecHotEff_Ohm,
+  };
+}
 
 /**
  * Compute odd-harmonic (k = 1, 3, 5) Fourier coefficients for i_Lr(tau) and v_Cr(tau)
@@ -676,22 +927,35 @@ function normalizeParams(
     secMosfetPresetId: str('secMosfetPresetId'),
     vdsMaxPri_V: num('vdsMaxPri_V'),
     rdsOnPri_mOhm: num('rdsOnPri_mOhm'),
+    alphaPri_pctPerC: Math.max(0, num('alphaPri_pctPerC')),
     cossPri_pF: num('cossPri_pF'),
     tSwPri_ns: num('tSwPri_ns'),
     qgPri_nC: num('qgPri_nC'),
     vgsPri_V: num('vgsPri_V'),
+    rthJaPri_CPerW: Math.max(0, num('rthJaPri_CPerW')),
+    rthJcPri_CPerW: Math.max(0, num('rthJcPri_CPerW')),
+    rthCsPri_CPerW: Math.max(0, num('rthCsPri_CPerW')),
     nParallelPri: Math.max(1, Math.round(num('nParallelPri'))),
     vdsMaxSec_V: num('vdsMaxSec_V'),
     rdsOnSec_mOhm: num('rdsOnSec_mOhm'),
+    alphaSec_pctPerC: Math.max(0, num('alphaSec_pctPerC')),
     cossSec_pF: num('cossSec_pF'),
     vfSec_V: num('vfSec_V'),
     tDead_ns: num('tDead_ns'),
     tSwSec_ns: num('tSwSec_ns'),
     qgSec_nC: num('qgSec_nC'),
     vgsSec_V: num('vgsSec_V'),
+    rthJaSec_CPerW: Math.max(0, num('rthJaSec_CPerW')),
+    rthJcSec_CPerW: Math.max(0, num('rthJcSec_CPerW')),
+    rthCsSec_CPerW: Math.max(0, num('rthCsSec_CPerW')),
     nParallelSec: Math.max(1, Math.round(num('nParallelSec'))),
     tankEsr_mOhm: num('tankEsr_mOhm'),
     magCoreLoss_W: num('magCoreLoss_W'),
+    thermalModel:
+      rawParams.thermalModel === 'ambient' || rawParams.thermalModel === 'heatsink'
+        ? rawParams.thermalModel
+        : DEFAULT_CYCLOCONVERTER_PARAMS.thermalModel,
+    tRef_C: num('tRef_C'),
   };
 }
 
@@ -748,6 +1012,7 @@ function optimizeSinglePhasePoint(
   sinThetaMaxInBlock: number,
   fRes_kHz: number,
   resolved: ReturnType<typeof resolveOptimizationBounds>,
+  thermalContext?: { tjPri_C: number; tjSec_C: number },
 ): { fSw_kHz: number; alphaPri_deg: number; alphaSec_deg: number } {
   const { fLo, fHi, aPriLo, aPriHi, aSecLo, aSecHi } = resolved;
   const clampF = (v: number) => Math.min(fHi, Math.max(fLo, v));
@@ -759,7 +1024,7 @@ function optimizeSinglePhasePoint(
   const singleSin = [sinTheta];
   const isIdle = Math.abs(params.pRated_W) < 1e-3 || sinTheta < 1e-4;
   const evalAtPhase = (f: number, ap: number, as: number): FastEvalMetrics => {
-    const m = evaluateLossFast(params, f, ap, as, fRes_kHz, singleSin);
+    const m = evaluateLossFast(params, f, ap, as, fRes_kHz, singleSin, thermalContext);
     // Ensure the held (f_s, alpha_p, alpha_s) does not clip at the peak sin(theta) of the n-cycle block
     if (!m.hasPowerLimitViolation && sinThetaMaxInBlock > sinTheta + 1e-6) {
       const fSw_Hz = f * 1e3;
@@ -1000,6 +1265,7 @@ export interface PhasePointPhysicsMetrics {
   powerLimited: boolean;
   isInductiveRegion: boolean;
   iLrRms_A: number;
+  iPriRms_A: number;
   iLrPeak_A: number;
   vCrPeak_V: number;
   zvsPri: boolean;
@@ -1008,6 +1274,9 @@ export interface PhasePointPhysicsMetrics {
   priLagZvs: boolean;
   secLeadZvs: boolean;
   secLagZvs: boolean;
+  priSwitching_W: number;
+  secSwitching_W: number;
+  secDeadTime_W: number;
   lossCond_W: number;
   lossSw_W: number;
   lossHard_W: number;
@@ -1085,7 +1354,12 @@ export function evaluatePhasePointMetrics(
   fSw_kHz: number,
   alphaPri_deg: number,
   alphaSec_deg: number,
-  options?: { computePeak?: boolean; phiMax_deg?: number },
+  options?: {
+    computePeak?: boolean;
+    phiMax_deg?: number;
+    tjPri_C?: number;
+    tjSec_C?: number;
+  },
 ): PhasePointPhysicsMetrics {
   const params = normalizeParams(rawParams);
   const lr_H = Math.max(1e-9, params.lr_uH * 1e-6);
@@ -1164,6 +1438,7 @@ export function evaluatePhasePointMetrics(
     lm_H,
     alphaPriRad,
   );
+  const iPriRms_A = Math.sqrt(Math.max(0, iPriRmsSq));
 
   const iPriLeadTurnOn_A = params.turnsRatio_n * evalCurrent(harmonics, alphaPriRad / 2) - iLmPeak_A;
   const iPriLagTurnOn_A = params.turnsRatio_n * evalCurrent(harmonics, -alphaPriRad / 2) - iLmPeak_A;
@@ -1174,8 +1449,16 @@ export function evaluatePhasePointMetrics(
   const tDeadZvs_s = Math.max(tDead_s, 1e-12);
   const nParPri = Math.max(1, Math.round(params.nParallelPri));
   const nParSec = Math.max(1, Math.round(params.nParallelSec));
-  const rdsPri_Ohm = Math.max(0, params.rdsOnPri_mOhm * 1e-3) / nParPri;
-  const rdsSec_Ohm = Math.max(0, params.rdsOnSec_mOhm * 1e-3) / nParSec;
+  const tjPriEval = options?.tjPri_C ?? params.tRef_C;
+  const tjSecEval = options?.tjSec_C ?? params.tRef_C;
+  const rdsPri_Ohm =
+    (calcRdsOnAtTj_mOhm(params.rdsOnPri_mOhm, params.alphaPri_pctPerC, tjPriEval).rdsHot_mOhm *
+      1e-3) /
+    nParPri;
+  const rdsSec_Ohm =
+    (calcRdsOnAtTj_mOhm(params.rdsOnSec_mOhm, params.alphaSec_pctPerC, tjSecEval).rdsHot_mOhm *
+      1e-3) /
+    nParSec;
   const cossPri_F = Math.max(0, params.cossPri_pF * 1e-12) * nParPri;
   const cossSec_F = Math.max(0, params.cossSec_pF * 1e-12) * nParSec;
   const tSwPri_s = Math.max(0, params.tSwPri_ns * 1e-9);
@@ -1238,8 +1521,10 @@ export function evaluatePhasePointMetrics(
   const secGate_W =
     8 * nParSec * Math.max(0, params.qgSec_nC * 1e-9) * Math.max(0, params.vgsSec_V) * fSw_Hz;
 
+  const priSwitching_W = pPriTurnOff + pPriHardOnLead + pPriHardOnLag;
+  const secSwitching_W = pSecTurnOff + pSecHardOnLead + pSecHardOnLag;
   const lossHard_W = pPriHardOnLead + pPriHardOnLag + pSecHardOnLead + pSecHardOnLag;
-  const lossSw_W = pPriTurnOff + pSecTurnOff + pSecDt + priGate_W + secGate_W + lossHard_W;
+  const lossSw_W = priSwitching_W + secSwitching_W + pSecDt + priGate_W + secGate_W;
   const lossTotal_W = lossCond_W + lossSw_W + magCore_W;
   const absInstP = Math.abs(phiSol.pActual_W);
   const instEfficiency_pct =
@@ -1258,6 +1543,7 @@ export function evaluatePhasePointMetrics(
     powerLimited: phiSol.powerLimited,
     isInductiveRegion: safeFSw_kHz > fRes_kHz,
     iLrRms_A,
+    iPriRms_A,
     iLrPeak_A,
     vCrPeak_V,
     zvsPri,
@@ -1266,6 +1552,9 @@ export function evaluatePhasePointMetrics(
     priLagZvs,
     secLeadZvs,
     secLagZvs,
+    priSwitching_W,
+    secSwitching_W,
+    secDeadTime_W: pSecDt,
     lossCond_W,
     lossSw_W,
     lossHard_W,
@@ -1390,8 +1679,6 @@ export function calculateCycloconverterDab(
   // Loss accumulators across N slices (accounting for parallel MOSFET counts)
   const nParPri = Math.max(1, Math.round(params.nParallelPri));
   const nParSec = Math.max(1, Math.round(params.nParallelSec));
-  const rdsPri_Ohm = Math.max(0, params.rdsOnPri_mOhm * 1e-3) / nParPri;
-  const rdsSec_Ohm = Math.max(0, params.rdsOnSec_mOhm * 1e-3) / nParSec;
   const cossPri_F = Math.max(0, params.cossPri_pF * 1e-12) * nParPri;
   const cossSec_F = Math.max(0, params.cossSec_pF * 1e-12) * nParSec;
   const tSwPri_s = Math.max(0, params.tSwPri_ns * 1e-9);
@@ -1403,6 +1690,7 @@ export function calculateCycloconverterDab(
     4 * nParPri * Math.max(0, params.qgPri_nC * 1e-9) * Math.max(0, params.vgsPri_V);
   const secGatePerHz =
     8 * nParSec * Math.max(0, params.qgSec_nC * 1e-9) * Math.max(0, params.vgsSec_V);
+  const sliceNonCondLoss_W = new Array<number>(LINE_CYCLE_SLICES);
 
   let sumPriTurnOffLoss_W = 0;
   let sumPriHardOnLoss_W = 0;
@@ -1535,17 +1823,14 @@ export function calculateCycloconverterDab(
     sumSecHardOnLoss_W += pSecHardOnLead + pSecHardOnLag;
     sumSecGateLoss_W += pSecGate;
 
-    // Instantaneous total loss & efficiency at this grid phase slice
-    const instPriCond = 2 * iPriSq * rdsPri_Ohm;
-    const instSecCond = 4 * iLrSq * rdsSec_Ohm;
+    // Record non-MOSFET-conduction loss at this slice; MOSFET conduction will be added
+    // after electro-thermal convergence of steady-state junction temperatures (T_j,p, T_j,s)
     const instTankEsr = iLrSq * rTank_Ohm;
-    const instLoss_W =
-      instPriCond +
+    sliceNonCondLoss_W[i] =
       pPriTurnOff +
       pPriHardOnLead +
       pPriHardOnLag +
       pPriGate +
-      instSecCond +
       pSecDt +
       pSecTurnOff +
       pSecHardOnLead +
@@ -1553,10 +1838,6 @@ export function calculateCycloconverterDab(
       pSecGate +
       instTankEsr +
       magCore_W;
-    const absInstP = Math.abs(slice.pActual_W);
-    slice.instLoss_W = instLoss_W;
-    slice.instEfficiency_pct =
-      absInstP > 1e-3 ? (absInstP / (absInstP + instLoss_W)) * 100 : 0;
 
     slices.push(slice);
   }
@@ -1624,23 +1905,52 @@ export function calculateCycloconverterDab(
     );
   }
 
-  // Time-averaged gate drive losses across the half line cycle
+  // Time-averaged switching, dead-time & gate drive losses across the half line cycle
   const priGate_W = sumPriGateLoss_W / LINE_CYCLE_SLICES;
   const secGate_W = sumSecGateLoss_W / LINE_CYCLE_SLICES;
   const gateDriveTotal_W = priGate_W + secGate_W;
 
-  // Conduction losses (time-averaged across the half line cycle)
-  const priConduction_W = 2 * iPriRmsTotal_A * iPriRmsTotal_A * rdsPri_Ohm;
   const priTurnOff_W = sumPriTurnOffLoss_W / LINE_CYCLE_SLICES;
   const priHardOn_W = sumPriHardOnLoss_W / LINE_CYCLE_SLICES;
   const priSwitching_W = priTurnOff_W + priHardOn_W;
-  const priTotal_W = priConduction_W + priSwitching_W + priGate_W;
 
-  const secConduction_W = 2 * iLrRmsTotal_A * iLrRmsTotal_A * (2 * rdsSec_Ohm);
   const secDeadTime_W = sumSecDtLoss_W / LINE_CYCLE_SLICES;
   const secTurnOff_W = sumSecTurnOffLoss_W / LINE_CYCLE_SLICES;
   const secHardOn_W = sumSecHardOnLoss_W / LINE_CYCLE_SLICES;
   const secSwitching_W = secTurnOff_W + secHardOn_W;
+
+  // Electro-thermal coupling: solve steady-state (T_j,p, T_j,s) & hot R_ds(on)(T_j)
+  const thermalOut = solveCycloconverterThermal(params, {
+    iPriRmsTotal_A,
+    iLrRmsTotal_A,
+    priSwitching_W,
+    secSwitching_W,
+    secDeadTime_W,
+  });
+  const {
+    thermal,
+    priConduction_W,
+    secConduction_W,
+    rdsPriHotEff_Ohm,
+    rdsSecHotEff_Ohm,
+  } = thermalOut;
+
+  // Finalize per-slice instantaneous losses & efficiencies at converged steady-state junction temperatures
+  for (let i = 0; i < LINE_CYCLE_SLICES; i++) {
+    const sl = slices[i];
+    const iPriSq = sl.iPriRms_A * sl.iPriRms_A;
+    const iLrSq = sl.iLrRms_A * sl.iLrRms_A;
+    const instLoss_W =
+      sliceNonCondLoss_W[i] +
+      2 * iPriSq * rdsPriHotEff_Ohm +
+      4 * iLrSq * rdsSecHotEff_Ohm;
+    const absInstP = Math.abs(sl.pActual_W);
+    sl.instLoss_W = instLoss_W;
+    sl.instEfficiency_pct =
+      absInstP > 1e-3 ? (absInstP / (absInstP + instLoss_W)) * 100 : 0;
+  }
+
+  const priTotal_W = priConduction_W + priSwitching_W + priGate_W;
   const secTotal_W = secConduction_W + secDeadTime_W + secSwitching_W + secGate_W;
 
   // Tank & magnetics losses
@@ -1651,6 +1961,21 @@ export function calculateCycloconverterDab(
   const totalLoss_W = priTotal_W + secTotal_W + magTankTotal_W;
   const absPActual = Math.abs(pAvgDelivered_W);
   const efficiency_pct = absPActual > 1e-3 ? (absPActual / (absPActual + totalLoss_W)) * 100 : 0;
+
+  // Thermal warnings (matching synchronous half-bridge AlertBanner thresholds)
+  if (thermal.overTempRunaway175) {
+    warnings.push(
+      `严重过温 / 热失控告警：${thermal.hottestBridgeLabel} 结温已达 ${thermal.maxTj_C.toFixed(1)}°C（> 175°C），存在正反馈热失控风险！请降低热阻、切换散热器模型、增加并联管数或降低功率。`,
+    );
+  } else if (thermal.overTempCritical150) {
+    warnings.push(
+      `结温超限告警：${thermal.hottestBridgeLabel} 结温已达 ${thermal.maxTj_C.toFixed(1)}°C（> 150°C 安全红线），建议加强散热、增加并联管数或优化器件选型。`,
+    );
+  } else if (thermal.overTempWarning125) {
+    warnings.push(
+      `高温降额警戒：${thermal.hottestBridgeLabel} 结温已达 ${thermal.maxTj_C.toFixed(1)}°C（> 125°C），已进入高温降额区间，请注意散热与环境温度裕量。`,
+    );
+  }
 
   const priHardIntervals = extractContiguousIntervals(slices, (s) => !s.priZvs);
   const secHardIntervals = extractContiguousIntervals(slices, (s) => !s.secZvs);
@@ -1759,6 +2084,7 @@ export function calculateCycloconverterDab(
       totalLoss_W,
       efficiency_pct,
     },
+    thermal,
   };
 }
 
@@ -1955,6 +2281,9 @@ export function sweepLoadPower(
       pActual_W: Number(res.pAvgDelivered_W.toFixed(1)),
       efficiency_pct: Number(res.losses.efficiency_pct.toFixed(2)),
       totalLoss_W: Number(res.losses.totalLoss_W.toFixed(2)),
+      maxTj_C: Number(res.thermal.maxTj_C.toFixed(1)),
+      tjPri_C: Number(res.thermal.tjPri_C.toFixed(1)),
+      tjSec_C: Number(res.thermal.tjSec_C.toFixed(1)),
       priZvsCoverage_pct: Number(res.priZvsCoverage_pct.toFixed(1)),
       secZvsCoverage_pct: Number(res.secZvsCoverage_pct.toFixed(1)),
       fullZvsCoverage_pct: Number(res.fullZvsCoverage_pct.toFixed(1)),
@@ -2006,6 +2335,7 @@ function evaluateLossFast(
   alphaSec_deg: number,
   fRes_kHz: number,
   sinThetas: number[],
+  thermalContext?: { tjPri_C: number; tjSec_C: number },
 ): FastEvalMetrics {
   const fSw_Hz = fSw_kHz * 1e3;
   const omegaS = 2 * Math.PI * fSw_Hz;
@@ -2032,8 +2362,6 @@ function evaluateLossFast(
 
   const nParPri = Math.max(1, Math.round(params.nParallelPri));
   const nParSec = Math.max(1, Math.round(params.nParallelSec));
-  const rdsPri_Ohm = Math.max(0, params.rdsOnPri_mOhm * 1e-3) / nParPri;
-  const rdsSec_Ohm = Math.max(0, params.rdsOnSec_mOhm * 1e-3) / nParSec;
   const cossPri_F = Math.max(0, params.cossPri_pF * 1e-12) * nParPri;
   const cossSec_F = Math.max(0, params.cossSec_pF * 1e-12) * nParSec;
   const tSwPri_s = Math.max(0, params.tSwPri_ns * 1e-9);
@@ -2177,23 +2505,50 @@ function evaluateLossFast(
 
   const iLrRmsSqMean = sumILrRmsSq / nSlices;
   const iPriRmsSqMean = sumIPriRmsSq / nSlices;
+  const priSwMean_W = sumPriSw_W / nSlices;
+  const secDtSwMean_W = sumSecDtSw_W / nSlices;
 
   const priGate_W =
     4 * nParPri * Math.max(0, params.qgPri_nC * 1e-9) * Math.max(0, params.vgsPri_V) * fSw_Hz;
   const secGate_W =
     8 * nParSec * Math.max(0, params.qgSec_nC * 1e-9) * Math.max(0, params.vgsSec_V) * fSw_Hz;
 
-  const priConduction_W = 2 * iPriRmsSqMean * rdsPri_Ohm;
-  const secConduction_W = 4 * iLrRmsSqMean * rdsSec_Ohm;
+  let priConduction_W: number;
+  let secConduction_W: number;
+  if (nSlices > 1 && !thermalContext) {
+    const thermalOut = solveCycloconverterThermal(params, {
+      iPriRmsTotal_A: Math.sqrt(Math.max(0, iPriRmsSqMean)),
+      iLrRmsTotal_A: Math.sqrt(Math.max(0, iLrRmsSqMean)),
+      priSwitching_W: priSwMean_W,
+      secSwitching_W: secDtSwMean_W,
+      secDeadTime_W: 0,
+    });
+    priConduction_W = thermalOut.priConduction_W;
+    secConduction_W = thermalOut.secConduction_W;
+  } else {
+    const tjPriEval = thermalContext?.tjPri_C ?? params.tRef_C;
+    const tjSecEval = thermalContext?.tjSec_C ?? params.tRef_C;
+    const rdsPri_Ohm =
+      (calcRdsOnAtTj_mOhm(params.rdsOnPri_mOhm, params.alphaPri_pctPerC, tjPriEval).rdsHot_mOhm *
+        1e-3) /
+      nParPri;
+    const rdsSec_Ohm =
+      (calcRdsOnAtTj_mOhm(params.rdsOnSec_mOhm, params.alphaSec_pctPerC, tjSecEval).rdsHot_mOhm *
+        1e-3) /
+      nParSec;
+    priConduction_W = 2 * iPriRmsSqMean * rdsPri_Ohm;
+    secConduction_W = 4 * iLrRmsSqMean * rdsSec_Ohm;
+  }
+
   const tankEsr_W = iLrRmsSqMean * rTank_Ohm;
   const magCore_W = Math.max(0, params.magCoreLoss_W);
 
   const totalLoss_W =
     priConduction_W +
-    sumPriSw_W / nSlices +
+    priSwMean_W +
     priGate_W +
     secConduction_W +
-    sumSecDtSw_W / nSlices +
+    secDtSwMean_W +
     secGate_W +
     tankEsr_W +
     magCore_W;
@@ -2544,6 +2899,7 @@ function evaluatePhasePointBreakdown(
   alphaPri_deg: number,
   alphaSec_deg: number,
   fRes_kHz: number,
+  thermalContext?: { tjPri_C: number; tjSec_C: number },
 ): PhasePointBreakdown {
   const lr_H = params.lr_uH * 1e-6;
   const cr_F = params.cr_nF * 1e-9;
@@ -2573,8 +2929,16 @@ function evaluatePhasePointBreakdown(
 
   const nParPri = Math.max(1, Math.round(params.nParallelPri));
   const nParSec = Math.max(1, Math.round(params.nParallelSec));
-  const rdsPri_Ohm = Math.max(0, params.rdsOnPri_mOhm * 1e-3) / nParPri;
-  const rdsSec_Ohm = Math.max(0, params.rdsOnSec_mOhm * 1e-3) / nParSec;
+  const tjPriEval = thermalContext?.tjPri_C ?? params.tRef_C;
+  const tjSecEval = thermalContext?.tjSec_C ?? params.tRef_C;
+  const rdsPri_Ohm =
+    (calcRdsOnAtTj_mOhm(params.rdsOnPri_mOhm, params.alphaPri_pctPerC, tjPriEval).rdsHot_mOhm *
+      1e-3) /
+    nParPri;
+  const rdsSec_Ohm =
+    (calcRdsOnAtTj_mOhm(params.rdsOnSec_mOhm, params.alphaSec_pctPerC, tjSecEval).rdsHot_mOhm *
+      1e-3) /
+    nParSec;
   const cossPri_F = Math.max(0, params.cossPri_pF * 1e-12) * nParPri;
   const cossSec_F = Math.max(0, params.cossSec_pF * 1e-12) * nParSec;
   const tSwPri_s = Math.max(0, params.tSwPri_ns * 1e-9);
@@ -2710,6 +3074,7 @@ export function analyzePhaseOptimization(
     alphaPri_deg: number;
     alphaSec_deg: number;
   },
+  thermalContext?: { tjPri_C: number; tjSec_C: number },
 ): PhaseOptimizationAnalysis | null {
   const params = normalizeParams(rawParams);
   if (
@@ -2738,7 +3103,14 @@ export function analyzePhaseOptimization(
   const isDynamicTracking = Boolean(params.autoTrackEfficiency);
 
   // Compute theoretical single-phase optimal point at this theta
-  const optCtrl = optimizeSinglePhasePoint(params, sinTheta, sinTheta, fRes_kHz, resolved);
+  const optCtrl = optimizeSinglePhasePoint(
+    params,
+    sinTheta,
+    sinTheta,
+    fRes_kHz,
+    resolved,
+    thermalContext,
+  );
   const optimal = evaluatePhasePointBreakdown(
     params,
     clampedTheta,
@@ -2746,6 +3118,7 @@ export function analyzePhaseOptimization(
     optCtrl.alphaPri_deg,
     optCtrl.alphaSec_deg,
     fRes_kHz,
+    thermalContext,
   );
 
   // Active point: use override from hfWaveforms if provided (avoids rebuilding full schedule),
@@ -2767,13 +3140,14 @@ export function analyzePhaseOptimization(
     activeCtrl.alphaPri_deg,
     activeCtrl.alphaSec_deg,
     fRes_kHz,
+    thermalContext,
   );
 
   // Baseline fixed-frequency SPS comparison (alpha_p = 0, alpha_s = 0)
   // In dynamic tracking mode, anchor SPS frequency to 90 deg peak optimal frequency (or active if at 90 deg)
   // so the comparison fairly shows dynamic per-phase tracking + inner phase shift vs. constant-frequency SPS.
   const peakCtrl = isDynamicTracking
-    ? optimizeSinglePhasePoint(params, 1.0, 1.0, fRes_kHz, resolved)
+    ? optimizeSinglePhasePoint(params, 1.0, 1.0, fRes_kHz, resolved, thermalContext)
     : { fSw_kHz: params.fSw_kHz, alphaPri_deg: 0, alphaSec_deg: 0 };
   const spsFSw_kHz = isDynamicTracking ? peakCtrl.fSw_kHz : params.fSw_kHz;
   const baselineSps = evaluatePhasePointBreakdown(
@@ -2783,6 +3157,7 @@ export function analyzePhaseOptimization(
     0,
     0,
     fRes_kHz,
+    thermalContext,
   );
 
   // 1D local sensitivity sweeps centered on the optimal reference point
@@ -2804,7 +3179,15 @@ export function analyzePhaseOptimization(
   const fSwSweep = fGrid.map((f) =>
     toSweepPoint(
       f,
-      evaluatePhasePointBreakdown(params, clampedTheta, f, ref.alphaPri_deg, ref.alphaSec_deg, fRes_kHz),
+      evaluatePhasePointBreakdown(
+        params,
+        clampedTheta,
+        f,
+        ref.alphaPri_deg,
+        ref.alphaSec_deg,
+        fRes_kHz,
+        thermalContext,
+      ),
     ),
   );
 
@@ -2812,7 +3195,15 @@ export function analyzePhaseOptimization(
   const alphaPriSweep = aPriGrid.map((ap) =>
     toSweepPoint(
       ap,
-      evaluatePhasePointBreakdown(params, clampedTheta, ref.fSw_kHz, ap, ref.alphaSec_deg, fRes_kHz),
+      evaluatePhasePointBreakdown(
+        params,
+        clampedTheta,
+        ref.fSw_kHz,
+        ap,
+        ref.alphaSec_deg,
+        fRes_kHz,
+        thermalContext,
+      ),
     ),
   );
 
@@ -2820,7 +3211,15 @@ export function analyzePhaseOptimization(
   const alphaSecSweep = aSecGrid.map((as) =>
     toSweepPoint(
       as,
-      evaluatePhasePointBreakdown(params, clampedTheta, ref.fSw_kHz, ref.alphaPri_deg, as, fRes_kHz),
+      evaluatePhasePointBreakdown(
+        params,
+        clampedTheta,
+        ref.fSw_kHz,
+        ref.alphaPri_deg,
+        as,
+        fRes_kHz,
+        thermalContext,
+      ),
     ),
   );
 
@@ -2954,17 +3353,27 @@ export const CYCLOCONVERTER_SCENARIOS: CycloconverterScenario[] = [
       secMosfetPresetId: 'imza65r027m1h',
       vdsMaxPri_V: 1200,
       rdsOnPri_mOhm: 32,
+      alphaPri_pctPerC: 0.4,
       cossPri_pF: 150,
       tSwPri_ns: 30,
       qgPri_nC: 85,
       vgsPri_V: 15,
+      rthJaPri_CPerW: 8,
+      rthJcPri_CPerW: 0.45,
+      rthCsPri_CPerW: 0.5,
       vdsMaxSec_V: 650,
       rdsOnSec_mOhm: 27,
+      alphaSec_pctPerC: 0.35,
       cossSec_pF: 185,
       vfSec_V: 3.8,
       tSwSec_ns: 24,
       qgSec_nC: 55,
       vgsSec_V: 18,
+      rthJaSec_CPerW: 10,
+      rthJcSec_CPerW: 0.55,
+      rthCsSec_CPerW: 0.5,
+      thermalModel: 'heatsink',
+      tRef_C: 55,
     },
   },
 ];
@@ -3041,6 +3450,30 @@ function createInvalidResult(validationError: string): CycloconverterResult {
       magTankTotal_W: 0,
       totalLoss_W: 0,
       efficiency_pct: 0,
+    },
+    thermal: {
+      model: DEFAULT_CYCLOCONVERTER_PARAMS.thermalModel,
+      tRef_C: DEFAULT_CYCLOCONVERTER_PARAMS.tRef_C,
+      rthEffPri_CPerW:
+        DEFAULT_CYCLOCONVERTER_PARAMS.rthJcPri_CPerW + DEFAULT_CYCLOCONVERTER_PARAMS.rthCsPri_CPerW,
+      rthEffSec_CPerW:
+        DEFAULT_CYCLOCONVERTER_PARAMS.rthJcSec_CPerW + DEFAULT_CYCLOCONVERTER_PARAMS.rthCsSec_CPerW,
+      priDieLossPerFet_W: 0,
+      secDieLossPerFet_W: 0,
+      tjPri_C: DEFAULT_CYCLOCONVERTER_PARAMS.tRef_C,
+      tjSec_C: DEFAULT_CYCLOCONVERTER_PARAMS.tRef_C,
+      maxTj_C: DEFAULT_CYCLOCONVERTER_PARAMS.tRef_C,
+      hottestBridgeLabel: '-',
+      rdsOnPriHot_mOhm: DEFAULT_CYCLOCONVERTER_PARAMS.rdsOnPri_mOhm,
+      rdsOnSecHot_mOhm: DEFAULT_CYCLOCONVERTER_PARAMS.rdsOnSec_mOhm,
+      priTempFactor: 1,
+      secTempFactor: 1,
+      iterations: 0,
+      converged: false,
+      thermalRunaway: false,
+      overTempWarning125: false,
+      overTempCritical150: false,
+      overTempRunaway175: false,
     },
   };
 }

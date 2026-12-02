@@ -279,7 +279,7 @@ export function CycloconverterDetailedLossBreakdown({
 }: CycloconverterDetailedLossBreakdownProps) {
   if (!result.valid) return null;
 
-  const { losses, stress } = result;
+  const { losses, stress, thermal } = result;
   const totalLoss_W = losses.totalLoss_W;
   const share = (w: number) => (totalLoss_W > 0 ? (w / totalLoss_W) * 100 : 0);
 
@@ -288,8 +288,14 @@ export function CycloconverterDetailedLossBreakdown({
   const priFetCount = 4 * nParPri;
   const secFetCount = 8 * nParSec;
 
-  const rdsPriEff_mOhm = params.rdsOnPri_mOhm / nParPri;
-  const rdsSecEff_mOhm = params.rdsOnSec_mOhm / nParSec;
+  const rdsPriHot_mOhm = thermal.rdsOnPriHot_mOhm;
+  const rdsSecHot_mOhm = thermal.rdsOnSecHot_mOhm;
+  const rdsPriEff_mOhm = rdsPriHot_mOhm / nParPri;
+  const rdsSecEff_mOhm = rdsSecHot_mOhm / nParSec;
+  const alphaPriPct = params.alphaPri_pctPerC ?? 0.35;
+  const alphaSecPct = params.alphaSec_pctPerC ?? 0.35;
+  const tRefLabel = thermal.model === 'ambient' ? 'T_a' : 'T_sink';
+  const rthLabel = thermal.model === 'ambient' ? 'R_thJA' : 'R_thJC+R_thCS';
   const cossPriEff_pF = params.cossPri_pF * nParPri;
   const cossSecEff_pF = params.cossSec_pF * nParSec;
   const fSw_kHz = params.fSw_kHz;
@@ -300,26 +306,30 @@ export function CycloconverterDetailedLossBreakdown({
     {
       key: 'pri-cond',
       name: '导通损耗',
-      sub: `I_p,rms ${fmt(stress.iPriRmsTotal_A)} A · 等效 R_ds ${fmt(rdsPriEff_mOhm)} mΩ`,
+      sub: `I_p,rms ${fmt(stress.iPriRmsTotal_A)} A · 热态 R_ds(T_j=${thermal.tjPri_C.toFixed(1)}°C) ${fmt(rdsPriEff_mOhm)} mΩ`,
       color: '#22d3ee',
       total: losses.priConduction_W,
       detail: {
-        formula: 'P_cond,p = 2 × I_p,rms² × (R_ds(on),p / N_par,p)',
+        formula: 'P_cond,p = 2 × I_p,rms² × [ R_ds(on),25°C × (1 + α_p·(T_j,p − 25)) / N_par,p ]',
         steps: [
           {
+            label: `热态导通电阻修正 (T_j,p = ${thermal.tjPri_C.toFixed(1)} °C, α_p = ${alphaPriPct} %/°C)`,
+            expr: `R_ds(on),p(T_j) = ${fmt(params.rdsOnPri_mOhm)} mΩ × [1 + ${alphaPriPct}%/°C × (${thermal.tjPri_C.toFixed(1)} − 25)] = ${fmt(rdsPriHot_mOhm)} mΩ (×${thermal.priTempFactor.toFixed(3)})`,
+          },
+          {
             label: '等效单开关位导通电阻',
-            expr: `R_eff,p = ${fmt(params.rdsOnPri_mOhm)} mΩ / ${nParPri} = ${fmt(rdsPriEff_mOhm)} mΩ`,
+            expr: `R_eff,p = ${fmt(rdsPriHot_mOhm)} mΩ / ${nParPri} = ${fmt(rdsPriEff_mOhm)} mΩ`,
           },
           {
             label: '任意时刻全桥两管串联导通',
-            expr: `P_cond,p = 2 × (${fmt(stress.iPriRmsTotal_A)} A)² × ${fmt(rdsPriEff_mOhm)} mΩ = ${fmt(losses.priConduction_W)} W`,
+            expr: `P_cond,p = 2 × (${fmt(stress.iPriRmsTotal_A)} A)² × ${fmt(rdsPriEff_mOhm)} mΩ = ${fmt(losses.priConduction_W)} W（单颗 ${fmt(losses.priConduction_W / priFetCount)} W）`,
           },
           {
-            label: `分摊至单颗 MOSFET (共 ${priFetCount} 颗)`,
-            expr: `P_cond,single = ${fmt(losses.priConduction_W)} W / ${priFetCount} = ${fmt(losses.priConduction_W / priFetCount)} W`,
+            label: `电热耦合稳态结温 (${tRefLabel} = ${thermal.tRef_C}°C, ${rthLabel} = ${fmt(thermal.rthEffPri_CPerW)} °C/W)`,
+            expr: `P_die,p = (${fmt(losses.priConduction_W)} + ${fmt(losses.priSwitching_W)}) / ${priFetCount} = ${fmt(thermal.priDieLossPerFet_W)} W → T_j,p = ${thermal.tRef_C} + ${fmt(thermal.priDieLossPerFet_W)} × ${fmt(thermal.rthEffPri_CPerW)} = ${thermal.tjPri_C.toFixed(1)} °C`,
           },
         ],
-        note: '原边全桥 4 个开关位（每桥臂 2 位），任意时刻 2 个开关位串联导通，流过原边总电流 i_p = n·i_Lr + i_Lm（含励磁电感 L_m 电流）；多管并联按理想均流将导通电阻降至 1/N_par,p。',
+        note: '原边全桥 4 个开关位（每桥臂 2 位），任意时刻 2 个开关位串联导通，流过原边总电流 i_p = n·i_Lr + i_Lm；R_ds(on) 随结温升高按温度系数 α_p 电热耦合迭代修正（栅极驱动损耗主要耗散于驱动电阻，不计入芯片结温）。',
       } satisfies CalcDetail,
     },
     {
@@ -395,26 +405,30 @@ export function CycloconverterDetailedLossBreakdown({
     {
       key: 'sec-cond',
       name: '双向串联导通损耗',
-      sub: `I_Lr,rms ${fmt(stress.iLrRmsTotal_A)} A · 2×R_ds/N_par = ${fmt(2 * rdsSecEff_mOhm)} mΩ/臂`,
+      sub: `I_Lr,rms ${fmt(stress.iLrRmsTotal_A)} A · 热态 2×R_ds(T_j=${thermal.tjSec_C.toFixed(1)}°C)/N_par = ${fmt(2 * rdsSecEff_mOhm)} mΩ/臂`,
       color: '#34d399',
       total: losses.secConduction_W,
       detail: {
-        formula: 'P_cond,s = 2 × I_Lr,rms² × (2 × R_ds(on),s / N_par,s) = 4 × I_Lr,rms² × R_eff,s',
+        formula: 'P_cond,s = 4 × I_Lr,rms² × [ R_ds(on),25°C × (1 + α_s·(T_j,s − 25)) / N_par,s ]',
         steps: [
           {
+            label: `热态导通电阻修正 (T_j,s = ${thermal.tjSec_C.toFixed(1)} °C, α_s = ${alphaSecPct} %/°C)`,
+            expr: `R_ds(on),s(T_j) = ${fmt(params.rdsOnSec_mOhm)} mΩ × [1 + ${alphaSecPct}%/°C × (${thermal.tjSec_C.toFixed(1)} − 25)] = ${fmt(rdsSecHot_mOhm)} mΩ (×${thermal.secTempFactor.toFixed(3)})`,
+          },
+          {
             label: '单开关位等效导通电阻',
-            expr: `R_eff,s = ${fmt(params.rdsOnSec_mOhm)} mΩ / ${nParSec} = ${fmt(rdsSecEff_mOhm)} mΩ（每双向桥臂串联 2 组 = ${fmt(2 * rdsSecEff_mOhm)} mΩ）`,
+            expr: `R_eff,s = ${fmt(rdsSecHot_mOhm)} mΩ / ${nParSec} = ${fmt(rdsSecEff_mOhm)} mΩ（每双向桥臂串联 2 组 = ${fmt(2 * rdsSecEff_mOhm)} mΩ）`,
           },
           {
             label: '副边对顶全桥总导通损耗',
-            expr: `P_cond,s = 4 × (${fmt(stress.iLrRmsTotal_A)} A)² × ${fmt(rdsSecEff_mOhm)} mΩ = ${fmt(losses.secConduction_W)} W`,
+            expr: `P_cond,s = 4 × (${fmt(stress.iLrRmsTotal_A)} A)² × ${fmt(rdsSecEff_mOhm)} mΩ = ${fmt(losses.secConduction_W)} W（单颗 ${fmt(losses.secConduction_W / secFetCount)} W）`,
           },
           {
-            label: `分摊至单颗 MOSFET (共 ${secFetCount} 颗)`,
-            expr: `P_cond,single = ${fmt(losses.secConduction_W)} W / ${secFetCount} = ${fmt(losses.secConduction_W / secFetCount)} W`,
+            label: `电热耦合稳态结温 (${tRefLabel} = ${thermal.tRef_C}°C, ${rthLabel} = ${fmt(thermal.rthEffSec_CPerW)} °C/W)`,
+            expr: `P_die,s = (${fmt(losses.secConduction_W)} + ${fmt(losses.secDeadTime_W)} + ${fmt(losses.secSwitching_W)}) / ${secFetCount} = ${fmt(thermal.secDieLossPerFet_W)} W → T_j,s = ${thermal.tRef_C} + ${fmt(thermal.secDieLossPerFet_W)} × ${fmt(thermal.rthEffSec_CPerW)} = ${thermal.tjSec_C.toFixed(1)} °C`,
           },
         ],
-        note: '副边采用共源极对顶双向全桥（8 个开关位），任意时刻电流流经 2 个双向桥臂共 4 级开关串联路径。',
+        note: '副边采用共源极对顶双向全桥（8 个开关位），任意时刻电流流经 2 个双向桥臂共 4 级开关串联路径；R_ds(on) 按温度系数 α_s 电热耦合迭代修正。',
       } satisfies CalcDetail,
     },
     {
@@ -572,7 +586,8 @@ export function CycloconverterDetailedLossBreakdown({
           title="原边 DC 全桥 MOSFET (Q1~Q4)"
           badges={[
             `4×${nParPri}=${priFetCount} 颗`,
-            `R_ds ${fmt(rdsPriEff_mOhm)} mΩ`,
+            `T_j ${thermal.tjPri_C.toFixed(1)}°C`,
+            `R_ds(T_j) ${fmt(rdsPriEff_mOhm)} mΩ`,
             `I_p,rms ${fmt(stress.iPriRmsTotal_A)} A`,
             `ZVS ${result.priZvsCoverage_pct.toFixed(1)}%`,
             ...(alphaPri > 0 ? [`α_p ${alphaPri.toFixed(1)}°`] : []),
@@ -606,7 +621,8 @@ export function CycloconverterDetailedLossBreakdown({
           title="副边对顶双向全桥 MOSFET (S11~S14)"
           badges={[
             `8×${nParSec}=${secFetCount} 颗`,
-            `R_ds ${fmt(rdsSecEff_mOhm)} mΩ`,
+            `T_j ${thermal.tjSec_C.toFixed(1)}°C`,
+            `R_ds(T_j) ${fmt(rdsSecEff_mOhm)} mΩ`,
             `I_Lr,rms ${fmt(stress.iLrRmsTotal_A)} A`,
             `ZVS ${result.secZvsCoverage_pct.toFixed(1)}%`,
             ...(alphaSec > 0 ? [`α_s ${alphaSec.toFixed(1)}°`] : []),

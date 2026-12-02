@@ -2,6 +2,7 @@ import {
   evaluatePhasePointMetrics,
   normalizeCycloconverterParams,
   resolveCycloconverterBounds,
+  solveCycloconverterThermal,
   type CycloconverterDabParams,
   type ExternalControlSchedule,
   type PhasePointPhysicsMetrics,
@@ -273,11 +274,18 @@ export function solveQuarterCycleSymmetric(
     }
   }
 
-  // Evaluate exact full physics on quarter cycle and mirror symmetrically to [90, 180]
-  const quarterPoints: TrajectoryPoint[] = new Array(halfN);
+  // Evaluate exact full physics on quarter cycle, solve steady-state electro-thermal
+  // coupling (T_j,p, T_j,s) consistently with calculateCycloconverterDab(), then mirror to [90, 180]
+  const quarterMetrics: PhasePointPhysicsMetrics[] = new Array(halfN);
+  let sumIPriSq = 0;
+  let sumILrSq = 0;
+  let sumPriSw = 0;
+  let sumSecSw = 0;
+  let sumSecDt = 0;
+
   for (let i = 0; i < halfN; i++) {
     const thetaDeg = ((i + 0.5) * 180) / N;
-    const { control, clamped } = quarterControls[i];
+    const { control } = quarterControls[i];
     const metrics = evaluatePhasePointMetrics(
       params,
       thetaDeg,
@@ -286,7 +294,47 @@ export function solveQuarterCycleSymmetric(
       control.D2,
       { computePeak: true, phiMax_deg: bounds.phiMax_deg },
     );
-    quarterPoints[i] = metricsToTrajectoryPoint(metrics, clamped);
+    quarterMetrics[i] = metrics;
+    sumIPriSq += metrics.iPriRms_A * metrics.iPriRms_A;
+    sumILrSq += metrics.iLrRms_A * metrics.iLrRms_A;
+    sumPriSw += metrics.priSwitching_W;
+    sumSecSw += metrics.secSwitching_W;
+    sumSecDt += metrics.secDeadTime_W;
+  }
+
+  const thermalOut = solveCycloconverterThermal(params, {
+    iPriRmsTotal_A: Math.sqrt(sumIPriSq / halfN),
+    iLrRmsTotal_A: Math.sqrt(sumILrSq / halfN),
+    priSwitching_W: sumPriSw / halfN,
+    secSwitching_W: sumSecSw / halfN,
+    secDeadTime_W: sumSecDt / halfN,
+  });
+
+  const rTank_Ohm = Math.max(0, params.tankEsr_mOhm * 1e-3);
+  const quarterPoints: TrajectoryPoint[] = new Array(halfN);
+  for (let i = 0; i < halfN; i++) {
+    const m = quarterMetrics[i];
+    const { clamped } = quarterControls[i];
+    const iPriSq = m.iPriRms_A * m.iPriRms_A;
+    const iLrSq = m.iLrRms_A * m.iLrRms_A;
+    const lossCond_W =
+      2 * iPriSq * thermalOut.rdsPriHotEff_Ohm +
+      4 * iLrSq * thermalOut.rdsSecHotEff_Ohm +
+      iLrSq * rTank_Ohm;
+    const lossTotal_W = lossCond_W + m.lossSw_W + m.lossCore_W;
+    const absInstP = Math.abs(m.pActual_W);
+    const instEfficiency_pct =
+      absInstP > 1e-3 ? (absInstP / (absInstP + lossTotal_W)) * 100 : 0;
+
+    quarterPoints[i] = metricsToTrajectoryPoint(
+      {
+        ...m,
+        lossCond_W,
+        lossTotal_W,
+        instEfficiency_pct,
+      },
+      clamped,
+    );
   }
 
   const trajectory: TrajectoryPoint[] = new Array(N);

@@ -2,12 +2,14 @@ import { useEffect, useState } from 'react';
 import {
   ChevronDown,
   ChevronRight,
+  Flame,
   Layers,
   Settings2,
   Zap,
 } from 'lucide-react';
 import { CompactNumericInput } from '../../components/Sidebar/CompactNumericInput';
 import { PresetManagerModal } from '../../components/Sidebar/PresetManagerModal';
+import { SliderNumberInput } from '../../components/Sidebar/SliderNumberInput';
 import {
   cloneMosfetPreset,
   type MosfetPreset,
@@ -31,10 +33,14 @@ function presetToPriPatch(preset: MosfetPreset): Partial<CycloconverterDabParams
     priMosfetPresetId: preset.id,
     vdsMaxPri_V: p.vdsMax_V ?? 650,
     rdsOnPri_mOhm: p.rdsOn25_mOhm,
+    alphaPri_pctPerC: p.alpha_pctPerC,
     cossPri_pF: p.coss_pF,
     tSwPri_ns: Math.max(1, Math.round(p.tr_ns + p.tf_ns)),
     qgPri_nC: p.qg_nC,
     vgsPri_V: p.vgs_V,
+    rthJaPri_CPerW: p.rthJA_CPerW,
+    rthJcPri_CPerW: p.rthJC_CPerW,
+    rthCsPri_CPerW: p.rthCS_CPerW,
   };
 }
 
@@ -44,11 +50,15 @@ function presetToSecPatch(preset: MosfetPreset): Partial<CycloconverterDabParams
     secMosfetPresetId: preset.id,
     vdsMaxSec_V: p.vdsMax_V ?? 650,
     rdsOnSec_mOhm: p.rdsOn25_mOhm,
+    alphaSec_pctPerC: p.alpha_pctPerC,
     cossSec_pF: p.coss_pF,
     vfSec_V: p.vsd_V,
     tSwSec_ns: Math.max(1, Math.round(p.tr_ns + p.tf_ns)),
     qgSec_nC: p.qg_nC,
     vgsSec_V: p.vgs_V,
+    rthJaSec_CPerW: p.rthJA_CPerW,
+    rthJcSec_CPerW: p.rthJC_CPerW,
+    rthCsSec_CPerW: p.rthCS_CPerW,
   };
 }
 
@@ -59,9 +69,11 @@ export function CycloconverterDevicePanel({
   const [openSection, setOpenSection] = useState<{
     mosfet: boolean;
     magnetics: boolean;
+    thermal: boolean;
   }>({
     mosfet: true,
     magnetics: true,
+    thermal: true,
   });
 
   const [activeSide, setActiveSide] = useState<'pri' | 'sec'>('pri');
@@ -87,6 +99,8 @@ export function CycloconverterDevicePanel({
   const activePreset = presets.find((p) => p.id === activePresetId);
   const nParallelPri = Math.max(1, Math.round(params.nParallelPri ?? 1));
   const nParallelSec = Math.max(1, Math.round(params.nParallelSec ?? 1));
+  const thermalModel = params.thermalModel === 'ambient' ? 'ambient' : 'heatsink';
+  const tRef_C = Number.isFinite(Number(params.tRef_C)) ? Number(params.tRef_C) : 55;
 
   const applyPreset = (presetId: string) => {
     const found = presets.find((p) => p.id === presetId);
@@ -137,6 +151,10 @@ export function CycloconverterDevicePanel({
         vdsMax_V: activeSide === 'pri' ? params.vdsMaxPri_V : params.vdsMaxSec_V,
         rdsOn25_mOhm:
           activeSide === 'pri' ? params.rdsOnPri_mOhm : params.rdsOnSec_mOhm,
+        alpha_pctPerC:
+          activeSide === 'pri'
+            ? (params.alphaPri_pctPerC ?? 0.35)
+            : (params.alphaSec_pctPerC ?? 0.35),
         coss_pF: activeSide === 'pri' ? params.cossPri_pF : params.cossSec_pF,
         tr_ns: Math.round(
           (activeSide === 'pri' ? params.tSwPri_ns : params.tSwSec_ns) / 2,
@@ -147,6 +165,18 @@ export function CycloconverterDevicePanel({
         qg_nC: activeSide === 'pri' ? params.qgPri_nC : params.qgSec_nC,
         vgs_V: activeSide === 'pri' ? params.vgsPri_V : params.vgsSec_V,
         vsd_V: params.vfSec_V,
+        rthJA_CPerW:
+          activeSide === 'pri'
+            ? (params.rthJaPri_CPerW ?? 10)
+            : (params.rthJaSec_CPerW ?? 10),
+        rthJC_CPerW:
+          activeSide === 'pri'
+            ? (params.rthJcPri_CPerW ?? 0.55)
+            : (params.rthJcSec_CPerW ?? 0.55),
+        rthCS_CPerW:
+          activeSide === 'pri'
+            ? (params.rthCsPri_CPerW ?? 0.5)
+            : (params.rthCsSec_CPerW ?? 0.5),
         nParallel: activeSide === 'pri' ? nParallelPri : nParallelSec,
       };
 
@@ -256,14 +286,27 @@ export function CycloconverterDevicePanel({
             {activeSide === 'pri' ? (
               <div className="grid grid-cols-2 gap-2.5">
                 <CompactNumericInput
-                  label="原边 R_ds(on),p"
+                  label="R_ds(on),25°C"
                   value={params.rdsOnPri_mOhm}
                   unit="mΩ"
-                  step={1}
-                  min={1}
+                  step={0.5}
+                  min={0.1}
                   onChange={(v) =>
                     onChangeParams({
                       rdsOnPri_mOhm: v,
+                      priMosfetPresetId: 'custom',
+                    })
+                  }
+                />
+                <CompactNumericInput
+                  label="温度系数 α_p"
+                  value={params.alphaPri_pctPerC ?? 0.35}
+                  unit="%/°C"
+                  step={0.05}
+                  min={0}
+                  onChange={(v) =>
+                    onChangeParams({
+                      alphaPri_pctPerC: v,
                       priMosfetPresetId: 'custom',
                     })
                   }
@@ -302,6 +345,35 @@ export function CycloconverterDevicePanel({
                   min={10}
                   onChange={(v) => onChangeParams({ tDead_ns: v })}
                 />
+                {thermalModel === 'ambient' ? (
+                  <CompactNumericInput
+                    label="热阻 R_thJA,p"
+                    value={params.rthJaPri_CPerW ?? 10}
+                    unit="°C/W"
+                    step={0.5}
+                    min={0.1}
+                    onChange={(v) => onChangeParams({ rthJaPri_CPerW: v })}
+                  />
+                ) : (
+                  <>
+                    <CompactNumericInput
+                      label="结壳 R_thJC,p"
+                      value={params.rthJcPri_CPerW ?? 0.55}
+                      unit="°C/W"
+                      step={0.05}
+                      min={0.05}
+                      onChange={(v) => onChangeParams({ rthJcPri_CPerW: v })}
+                    />
+                    <CompactNumericInput
+                      label="接触 R_thCS,p"
+                      value={params.rthCsPri_CPerW ?? 0.5}
+                      unit="°C/W"
+                      step={0.05}
+                      min={0}
+                      onChange={(v) => onChangeParams({ rthCsPri_CPerW: v })}
+                    />
+                  </>
+                )}
                 <CompactNumericInput
                   label="单管并联 N_par,p"
                   value={nParallelPri}
@@ -318,14 +390,27 @@ export function CycloconverterDevicePanel({
             ) : (
               <div className="grid grid-cols-2 gap-2.5">
                 <CompactNumericInput
-                  label="副边单管 R_ds(on),s"
+                  label="R_ds(on),25°C"
                   value={params.rdsOnSec_mOhm}
                   unit="mΩ"
-                  step={1}
-                  min={1}
+                  step={0.5}
+                  min={0.1}
                   onChange={(v) =>
                     onChangeParams({
                       rdsOnSec_mOhm: v,
+                      secMosfetPresetId: 'custom',
+                    })
+                  }
+                />
+                <CompactNumericInput
+                  label="温度系数 α_s"
+                  value={params.alphaSec_pctPerC ?? 0.35}
+                  unit="%/°C"
+                  step={0.05}
+                  min={0}
+                  onChange={(v) =>
+                    onChangeParams({
+                      alphaSec_pctPerC: v,
                       secMosfetPresetId: 'custom',
                     })
                   }
@@ -377,6 +462,35 @@ export function CycloconverterDevicePanel({
                   min={10}
                   onChange={(v) => onChangeParams({ tDead_ns: v })}
                 />
+                {thermalModel === 'ambient' ? (
+                  <CompactNumericInput
+                    label="热阻 R_thJA,s"
+                    value={params.rthJaSec_CPerW ?? 10}
+                    unit="°C/W"
+                    step={0.5}
+                    min={0.1}
+                    onChange={(v) => onChangeParams({ rthJaSec_CPerW: v })}
+                  />
+                ) : (
+                  <>
+                    <CompactNumericInput
+                      label="结壳 R_thJC,s"
+                      value={params.rthJcSec_CPerW ?? 0.55}
+                      unit="°C/W"
+                      step={0.05}
+                      min={0.05}
+                      onChange={(v) => onChangeParams({ rthJcSec_CPerW: v })}
+                    />
+                    <CompactNumericInput
+                      label="接触 R_thCS,s"
+                      value={params.rthCsSec_CPerW ?? 0.5}
+                      unit="°C/W"
+                      step={0.05}
+                      min={0}
+                      onChange={(v) => onChangeParams({ rthCsSec_CPerW: v })}
+                    />
+                  </>
+                )}
                 <CompactNumericInput
                   label="单管并联 N_par,s"
                   value={nParallelSec}
@@ -401,9 +515,9 @@ export function CycloconverterDevicePanel({
                   </span>{' '}
                   颗），每开关位 {nParallelPri} 管并联，等效{' '}
                   <span className="font-mono font-semibold text-cyan-700 dark:text-cyan-300">
-                    R_ds(on),p / {nParallelPri}
+                    R_ds(on)(T_j,p) / {nParallelPri}
                   </span>
-                  ，C_oss 与 Q_g 按 {nParallelPri}× 计。
+                  ，C_oss 与 Q_g 按 {nParallelPri}× 计，电热迭代实时耦合结温 T_j,p。
                 </>
               ) : (
                 <>
@@ -414,10 +528,10 @@ export function CycloconverterDevicePanel({
                   颗），每桥臂按{' '}
                   <span className="font-mono font-semibold text-cyan-700 dark:text-cyan-300">
                     {nParallelSec > 1
-                      ? `2 × R_ds(on),s / ${nParallelSec}`
-                      : '2 × R_ds(on),s'}
+                      ? `2 × R_ds(on)(T_j,s) / ${nParallelSec}`
+                      : '2 × R_ds(on)(T_j,s)'}
                   </span>{' '}
-                  串联导通计算，C_oss 与 Q_g 按 {nParallelSec}× 计。
+                  串联导通计算，C_oss 与 Q_g 按 {nParallelSec}× 计，电热迭代实时耦合结温 T_j,s。
                 </>
               )}
             </div>
@@ -464,6 +578,73 @@ export function CycloconverterDevicePanel({
               step={1}
               min={0}
               onChange={(v) => onChangeParams({ magCoreLoss_W: v })}
+            />
+          </div>
+        ) : null}
+      </section>
+
+      {/* 3. Ambient & Heatsink Thermal Resistance Model (matching Synchronous Half-Bridge) */}
+      <section className="rounded-xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-[#0e1726]">
+        <button
+          type="button"
+          onClick={() =>
+            setOpenSection((s) => ({ ...s, thermal: !s.thermal }))
+          }
+          className="flex w-full items-center justify-between px-3.5 py-2.5 text-left"
+        >
+          <div className="flex items-center gap-2">
+            <Flame className="h-3.5 w-3.5 text-amber-500 dark:text-amber-400" />
+            <span className="text-xs font-bold uppercase tracking-wider text-slate-800 dark:text-slate-100">
+              环境与散热热阻模型
+            </span>
+          </div>
+          {openSection.thermal ? (
+            <ChevronDown className="h-4 w-4 text-slate-400" />
+          ) : (
+            <ChevronRight className="h-4 w-4 text-slate-400" />
+          )}
+        </button>
+
+        {openSection.thermal ? (
+          <div className="space-y-3 border-t border-slate-100 p-3.5 dark:border-slate-800/80">
+            <div className="grid grid-cols-2 gap-1 rounded-lg border border-slate-200 bg-slate-100/80 p-1 dark:border-slate-800 dark:bg-slate-900">
+              <button
+                type="button"
+                onClick={() => onChangeParams({ thermalModel: 'ambient' })}
+                className={`rounded-md px-2 py-1.5 text-[11px] font-semibold transition ${
+                  thermalModel === 'ambient'
+                    ? 'bg-white text-cyan-700 shadow-sm dark:bg-cyan-500/20 dark:text-cyan-300'
+                    : 'text-slate-500 dark:text-slate-400'
+                }`}
+              >
+                自然环境 R_thJA
+              </button>
+              <button
+                type="button"
+                onClick={() => onChangeParams({ thermalModel: 'heatsink' })}
+                className={`rounded-md px-2 py-1.5 text-[11px] font-semibold transition ${
+                  thermalModel === 'heatsink'
+                    ? 'bg-white text-cyan-700 shadow-sm dark:bg-cyan-500/20 dark:text-cyan-300'
+                    : 'text-slate-500 dark:text-slate-400'
+                }`}
+              >
+                散热器 T_sink 模型
+              </button>
+            </div>
+
+            <SliderNumberInput
+              label={
+                thermalModel === 'ambient'
+                  ? '环境温度 T_a'
+                  : '散热器温度 T_sink'
+              }
+              value={tRef_C}
+              min={-20}
+              max={125}
+              step={1}
+              precision={0}
+              unit="°C"
+              onChange={(v) => onChangeParams({ tRef_C: v })}
             />
           </div>
         ) : null}

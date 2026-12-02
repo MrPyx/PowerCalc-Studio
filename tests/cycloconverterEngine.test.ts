@@ -130,12 +130,147 @@ describe('Cycloconverter-DAB Physics Engine', () => {
     assert.ok(sweep[sweep.length - 1].efficiency_pct > sweep[0].efficiency_pct);
   });
 
-  it('accounts for 2x R_ds(on),s per bidirectional arm in secondary conduction loss', () => {
+  it('accounts for 2x R_ds(on),s(T_j) per bidirectional arm in secondary conduction loss', () => {
     const res = calculateCycloconverterDab(DEFAULT_CYCLOCONVERTER_PARAMS);
-    const rdsSec_Ohm = DEFAULT_CYCLOCONVERTER_PARAMS.rdsOnSec_mOhm * 1e-3;
-    // 2 arms in series * (2 * R_ds(on),s) * I_Lr,rms^2 = 4 * R_ds(on),s * I_Lr,rms^2
-    const expectedSecCond = 4 * rdsSec_Ohm * res.stress.iLrRmsTotal_A ** 2;
+    const rdsSecHot_Ohm = res.thermal.rdsOnSecHot_mOhm * 1e-3;
+    // 2 arms in series * (2 * R_ds(on),s(T_j)) * I_Lr,rms^2 = 4 * R_ds(on),s(T_j) * I_Lr,rms^2
+    const expectedSecCond = 4 * rdsSecHot_Ohm * res.stress.iLrRmsTotal_A ** 2;
     assert.ok(Math.abs(res.losses.secConduction_W - expectedSecCond) < 1e-9);
+    // With positive alpha and T_j > 25°C, hot R_ds(on) exceeds 25°C datasheet value
+    assert.ok(res.thermal.tjSec_C > 25);
+    assert.ok(res.thermal.rdsOnSecHot_mOhm > DEFAULT_CYCLOCONVERTER_PARAMS.rdsOnSec_mOhm);
+
+    // With alpha = 0, R_ds(on) stays strictly at 25°C value
+    const coldRes = calculateCycloconverterDab({
+      ...DEFAULT_CYCLOCONVERTER_PARAMS,
+      alphaPri_pctPerC: 0,
+      alphaSec_pctPerC: 0,
+    });
+    const rdsSecCold_Ohm = DEFAULT_CYCLOCONVERTER_PARAMS.rdsOnSec_mOhm * 1e-3;
+    assert.ok(Math.abs(coldRes.thermal.rdsOnSecHot_mOhm - DEFAULT_CYCLOCONVERTER_PARAMS.rdsOnSec_mOhm) < 1e-9);
+    assert.ok(Math.abs(coldRes.losses.secConduction_W - 4 * rdsSecCold_Ohm * coldRes.stress.iLrRmsTotal_A ** 2) < 1e-9);
+  });
+
+  it('models ambient (R_thJA) vs heatsink (R_thJC + R_thCS) thermal resistance and MOSFET temperature coefficient', () => {
+    // Default 3kW SiC configuration uses heatsink model and converges safely below 125°C
+    const default3kw = calculateCycloconverterDab(DEFAULT_CYCLOCONVERTER_PARAMS);
+    assert.equal(default3kw.valid, true);
+    assert.equal(default3kw.thermal.model, 'heatsink');
+    assert.equal(default3kw.thermal.converged, true);
+    assert.equal(default3kw.thermal.thermalRunaway, false);
+    assert.ok(default3kw.thermal.maxTj_C < 125);
+
+    // At 1.2kW, both ambient (R_thJA) and heatsink (R_thJC + R_thCS) converge cleanly
+    const ambientRes = calculateCycloconverterDab({
+      ...DEFAULT_CYCLOCONVERTER_PARAMS,
+      pRated_W: 1200,
+      thermalModel: 'ambient',
+      tRef_C: 45,
+    });
+    assert.equal(ambientRes.valid, true);
+    assert.equal(ambientRes.thermal.model, 'ambient');
+    assert.equal(ambientRes.thermal.converged, true);
+    assert.equal(ambientRes.thermal.thermalRunaway, false);
+    assert.equal(ambientRes.thermal.rthEffPri_CPerW, DEFAULT_CYCLOCONVERTER_PARAMS.rthJaPri_CPerW);
+    assert.equal(ambientRes.thermal.rthEffSec_CPerW, DEFAULT_CYCLOCONVERTER_PARAMS.rthJaSec_CPerW);
+
+    // Verify self-consistent electro-thermal fixed point: T_j = T_ref + P_die_per_fet * R_th_eff
+    const expectedTjPri =
+      ambientRes.thermal.tRef_C +
+      ambientRes.thermal.priDieLossPerFet_W * ambientRes.thermal.rthEffPri_CPerW;
+    const expectedTjSec =
+      ambientRes.thermal.tRef_C +
+      ambientRes.thermal.secDieLossPerFet_W * ambientRes.thermal.rthEffSec_CPerW;
+    assert.ok(Math.abs(ambientRes.thermal.tjPri_C - expectedTjPri) < 0.05);
+    assert.ok(Math.abs(ambientRes.thermal.tjSec_C - expectedTjSec) < 0.05);
+
+    // Verify gate drive loss is excluded from die thermal dissipation
+    const expectedPriDie =
+      (ambientRes.losses.priConduction_W + ambientRes.losses.priSwitching_W) /
+      (4 * DEFAULT_CYCLOCONVERTER_PARAMS.nParallelPri);
+    const expectedSecDie =
+      (ambientRes.losses.secConduction_W +
+        ambientRes.losses.secDeadTime_W +
+        ambientRes.losses.secSwitching_W) /
+      (8 * DEFAULT_CYCLOCONVERTER_PARAMS.nParallelSec);
+    assert.ok(Math.abs(ambientRes.thermal.priDieLossPerFet_W - expectedPriDie) < 1e-9);
+    assert.ok(Math.abs(ambientRes.thermal.secDieLossPerFet_W - expectedSecDie) < 1e-9);
+
+    // Heatsink model uses R_thJC + R_thCS -> dramatically lower junction temperature & hot R_ds(on), higher efficiency
+    const heatsinkRes = calculateCycloconverterDab({
+      ...DEFAULT_CYCLOCONVERTER_PARAMS,
+      pRated_W: 1200,
+      thermalModel: 'heatsink',
+      tRef_C: 45,
+    });
+    assert.equal(heatsinkRes.valid, true);
+    assert.equal(heatsinkRes.thermal.model, 'heatsink');
+    assert.equal(heatsinkRes.thermal.converged, true);
+    assert.ok(
+      Math.abs(
+        heatsinkRes.thermal.rthEffPri_CPerW -
+          (DEFAULT_CYCLOCONVERTER_PARAMS.rthJcPri_CPerW + DEFAULT_CYCLOCONVERTER_PARAMS.rthCsPri_CPerW),
+      ) < 1e-9,
+    );
+    assert.ok(heatsinkRes.thermal.maxTj_C < ambientRes.thermal.maxTj_C);
+    assert.ok(heatsinkRes.thermal.rdsOnPriHot_mOhm < ambientRes.thermal.rdsOnPriHot_mOhm);
+    assert.ok(heatsinkRes.thermal.rdsOnSecHot_mOhm < ambientRes.thermal.rdsOnSecHot_mOhm);
+    assert.ok(heatsinkRes.losses.totalLoss_W < ambientRes.losses.totalLoss_W);
+    assert.ok(heatsinkRes.losses.efficiency_pct > ambientRes.losses.efficiency_pct);
+
+    // Higher ambient temperature increases T_j and conduction losses via positive alpha
+    const hotAmbRes = calculateCycloconverterDab({
+      ...DEFAULT_CYCLOCONVERTER_PARAMS,
+      pRated_W: 1200,
+      thermalModel: 'ambient',
+      tRef_C: 85,
+    });
+    assert.ok(hotAmbRes.thermal.maxTj_C > ambientRes.thermal.maxTj_C);
+    assert.ok(hotAmbRes.losses.priConduction_W > ambientRes.losses.priConduction_W);
+    assert.ok(hotAmbRes.losses.secConduction_W > ambientRes.losses.secConduction_W);
+    assert.ok(hotAmbRes.losses.efficiency_pct < ambientRes.losses.efficiency_pct);
+
+    // Sub-25°C heatsink reduces R_ds(on) below 25°C nominal value
+    const coldSinkRes = calculateCycloconverterDab({
+      ...DEFAULT_CYCLOCONVERTER_PARAMS,
+      thermalModel: 'heatsink',
+      tRef_C: -10,
+      pRated_W: 1000,
+    });
+    assert.ok(coldSinkRes.thermal.tjPri_C < 25);
+    assert.ok(coldSinkRes.thermal.rdsOnPriHot_mOhm < DEFAULT_CYCLOCONVERTER_PARAMS.rdsOnPri_mOhm);
+  });
+
+  it('triggers over-temperature warnings and clamps thermal runaway above 250°C', () => {
+    const warnRes = calculateCycloconverterDab({
+      ...DEFAULT_CYCLOCONVERTER_PARAMS,
+      thermalModel: 'ambient',
+      tRef_C: 80,
+      rthJaPri_CPerW: 14,
+      rthJaSec_CPerW: 14,
+    });
+    assert.equal(warnRes.valid, true);
+    assert.ok(warnRes.thermal.maxTj_C > 125);
+    assert.ok(
+      warnRes.warnings.some(
+        (w) => w.includes('高温降额警戒') || w.includes('结温超限告警') || w.includes('严重过温'),
+      ),
+    );
+
+    const runawayRes = calculateCycloconverterDab({
+      ...DEFAULT_CYCLOCONVERTER_PARAMS,
+      thermalModel: 'ambient',
+      tRef_C: 85,
+      rthJaPri_CPerW: 45,
+      rthJaSec_CPerW: 45,
+      alphaPri_pctPerC: 0.9,
+      alphaSec_pctPerC: 0.9,
+    });
+    assert.equal(runawayRes.valid, true);
+    assert.equal(runawayRes.thermal.thermalRunaway, true);
+    assert.equal(runawayRes.thermal.overTempRunaway175, true);
+    assert.ok(runawayRes.thermal.maxTj_C <= 250);
+    assert.ok(runawayRes.warnings.some((w) => w.includes('严重过温 / 热失控告警')));
   });
 
   it('synthesizes 2 high-frequency switching cycles consistently for microscope view', () => {

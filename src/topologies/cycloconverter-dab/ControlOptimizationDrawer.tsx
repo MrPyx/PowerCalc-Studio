@@ -34,6 +34,10 @@ interface ControlOptimizationDrawerProps {
     alphaPri_deg: number;
     alphaSec_deg: number;
   };
+  thermalContext?: {
+    tjPri_C: number;
+    tjSec_C: number;
+  };
   trackUpdateCycles: number;
   trackUpdateCount: number;
   initialTab?: 'calc' | 'optimality';
@@ -58,6 +62,7 @@ export function ControlOptimizationDrawer({
   isDark,
   bounds,
   activeControl,
+  thermalContext,
   trackUpdateCycles,
   trackUpdateCount,
   initialTab = 'calc',
@@ -82,8 +87,14 @@ export function ControlOptimizationDrawer({
 
   const analysis = useMemo(() => {
     if (!open) return null;
-    return analyzePhaseOptimization(params, thetaDeg, bounds, activeControl);
-  }, [open, params, thetaDeg, bounds, activeControl]);
+    return analyzePhaseOptimization(
+      params,
+      thetaDeg,
+      bounds,
+      activeControl,
+      thermalContext,
+    );
+  }, [open, params, thetaDeg, bounds, activeControl, thermalContext]);
 
   const sensitivityChartOption = useMemo<echarts.EChartsCoreOption>(() => {
     if (!analysis) return {};

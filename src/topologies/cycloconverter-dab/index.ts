@@ -10,6 +10,8 @@ import { SchematicSvg } from './SchematicSvg';
 
 export type {
   CycloconverterDabParams,
+  CycloconverterThermalInfo,
+  CycloconverterThermalModel,
   EfficiencyOptimizationBounds,
   EfficiencyOptimizationResult,
   PhaseOptimizationAnalysis,
@@ -18,10 +20,13 @@ export type {
 } from './engine';
 export {
   analyzePhaseOptimization,
+  calcRdsOnAtTj_mOhm,
   calculateCycloconverterDab,
   DEFAULT_CYCLOCONVERTER_PARAMS,
   evaluatePhasePointMetrics,
+  getEffectiveCycloconverterRth,
   optimizeCycloconverterEfficiency,
+  solveCycloconverterThermal,
   solvePhiForTargetPower,
   synthesizeHighFreqWaveforms,
 } from './engine';

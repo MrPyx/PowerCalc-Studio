@@ -4,6 +4,7 @@ import {
   Activity,
   AlertTriangle,
   Cpu,
+  Flame,
   Gauge,
   Microscope,
   ShieldCheck,
@@ -914,6 +915,7 @@ export function CycloconverterResultView({
             `<b>负载率 ${pt.loadPct.toFixed(0)}%</b> (${Math.abs(pt.pActual_W).toFixed(0)} W)`,
             `整机效率 η: <b style="color:#22d3ee">${pt.efficiency_pct.toFixed(2)}%</b>`,
             `系统总损耗: <b>${pt.totalLoss_W.toFixed(1)} W</b>`,
+            `最高结温 T_j: <b style="color:#f97316">${pt.maxTj_C.toFixed(1)}°C</b> (原边 ${pt.tjPri_C.toFixed(1)}°C / 副边 ${pt.tjSec_C.toFixed(1)}°C)`,
             `双边全 ZVS: <b style="color:#34d399">${pt.fullZvsCoverage_pct.toFixed(1)}%</b>`,
             `原边 ZVS: ${pt.priZvsCoverage_pct.toFixed(1)}% · 副边 ZVS: ${pt.secZvsCoverage_pct.toFixed(1)}%`,
           ].join('<br/>');
@@ -1014,6 +1016,161 @@ export function CycloconverterResultView({
     };
   }, [result.valid, loadSweep, isDark]);
 
+  // 5. Thermal Comparison Bar Chart Option (matching synchronous half-bridge ThermalComparisonChart)
+  const thermalChartOption = useMemo<echarts.EChartsCoreOption>(() => {
+    const textColor = isDark ? '#94a3b8' : '#475569';
+    const gridColor = isDark ? 'rgba(51, 65, 85, 0.45)' : 'rgba(203, 213, 225, 0.7)';
+    const tooltipBg = isDark ? 'rgba(15, 23, 42, 0.96)' : 'rgba(255, 255, 255, 0.96)';
+
+    if (!result.valid) {
+      return {
+        title: {
+          text: '暂无有效热仿真数据',
+          left: 'center',
+          top: 'middle',
+          textStyle: { color: textColor, fontSize: 13 },
+        },
+      };
+    }
+
+    const { thermal } = result;
+    const getTempBarColor = (temp: number): string => {
+      if (temp > 150) return '#ef4444';
+      if (temp > 125) return '#f97316';
+      if (temp > 105) return '#f59e0b';
+      return '#10b981';
+    };
+
+    const rows = [
+      {
+        name: '原边全桥 Q1~Q4',
+        temp: thermal.tjPri_C,
+        detail: `单管芯片功耗 ${thermal.priDieLossPerFet_W.toFixed(2)} W · R_ds(T_j) ${thermal.rdsOnPriHot_mOhm.toFixed(2)} mΩ (×${thermal.priTempFactor.toFixed(2)})`,
+      },
+      {
+        name: '副边对顶 8 管',
+        temp: thermal.tjSec_C,
+        detail: `单管芯片功耗 ${thermal.secDieLossPerFet_W.toFixed(2)} W · R_ds(T_j) ${thermal.rdsOnSecHot_mOhm.toFixed(2)} mΩ (×${thermal.secTempFactor.toFixed(2)})`,
+      },
+    ];
+
+    const maxDataTemp = Math.max(...rows.map((r) => r.temp), 160);
+    const yAxisMax = Math.ceil(Math.max(170, maxDataTemp + 15) / 10) * 10;
+
+    const markLines: NonNullable<echarts.MarkLineComponentOption['data']> = [
+      {
+        yAxis: 125,
+        name: '125°C 警戒线',
+        lineStyle: { color: '#f59e0b', type: 'dashed', width: 1.5 },
+        label: {
+          formatter: '125°C 降额线',
+          position: 'insideEndTop',
+          color: '#f59e0b',
+          fontSize: 10,
+          fontFamily: 'JetBrains Mono, monospace',
+        },
+      },
+      {
+        yAxis: 150,
+        name: '150°C 安全红线',
+        lineStyle: { color: '#ef4444', type: 'solid', width: 1.8 },
+        label: {
+          formatter: '150°C 安全红线',
+          position: 'insideEndTop',
+          color: '#ef4444',
+          fontSize: 10,
+          fontWeight: 'bold',
+          fontFamily: 'JetBrains Mono, monospace',
+        },
+      },
+    ];
+
+    if (maxDataTemp > 145) {
+      markLines.push({
+        yAxis: 175,
+        name: '175°C 极限',
+        lineStyle: { color: '#dc2626', type: 'dotted', width: 1.5 },
+        label: {
+          formatter: '175°C 失控阈值',
+          position: 'insideEndTop',
+          color: '#dc2626',
+          fontSize: 10,
+          fontFamily: 'JetBrains Mono, monospace',
+        },
+      });
+    }
+
+    return {
+      animation: false,
+      tooltip: {
+        trigger: 'axis',
+        axisPointer: { type: 'shadow' },
+        backgroundColor: tooltipBg,
+        borderColor: isDark ? '#334155' : '#cbd5e1',
+        textStyle: {
+          color: isDark ? '#e2e8f0' : '#0f172a',
+          fontSize: 12,
+          fontFamily: 'JetBrains Mono, monospace',
+        },
+        formatter: (
+          tipParams: echarts.TooltipComponentFormatterCallbackParams,
+        ) => {
+          const first = Array.isArray(tipParams) ? tipParams[0] : tipParams;
+          if (!first) return '';
+          const row = rows[first.dataIndex];
+          if (!row) return '';
+          return `<b>${row.name}</b>: ${row.temp.toFixed(1)} °C<br/><span style="color:#94a3b8">${row.detail}</span>`;
+        },
+      },
+      grid: { left: 48, right: 24, top: 28, bottom: 28 },
+      xAxis: {
+        type: 'category',
+        data: rows.map((r) => r.name),
+        axisLabel: { color: textColor, fontSize: 11, fontWeight: 600 },
+        axisLine: { lineStyle: { color: gridColor } },
+      },
+      yAxis: {
+        type: 'value',
+        name: '结温 (°C)',
+        max: yAxisMax,
+        nameTextStyle: { color: textColor, fontSize: 11 },
+        axisLabel: {
+          color: textColor,
+          fontSize: 11,
+          fontFamily: 'JetBrains Mono, monospace',
+        },
+        splitLine: { lineStyle: { color: gridColor } },
+      },
+      series: [
+        {
+          type: 'bar',
+          barMaxWidth: 52,
+          data: rows.map((r) => ({
+            value: Number(r.temp.toFixed(1)),
+            itemStyle: {
+              color: getTempBarColor(r.temp),
+              borderRadius: [6, 6, 0, 0],
+            },
+          })),
+          label: {
+            show: true,
+            position: 'top',
+            color: isDark ? '#f1f5f9' : '#0f172a',
+            fontSize: 12,
+            fontWeight: 'bold',
+            fontFamily: 'JetBrains Mono, monospace',
+            formatter: '{c} °C',
+          },
+          markLine: {
+            silent: true,
+            symbol: 'none',
+            data: markLines,
+          },
+        },
+      ],
+    };
+  }, [result, isDark]);
+
   const peakSweepPoint = useMemo(() => {
     if (loadSweep.length === 0) return null;
     return loadSweep.reduce((best, cur) =>
@@ -1050,7 +1207,12 @@ export function CycloconverterResultView({
       {result.valid && result.warnings.length > 0 ? (
         <div className="space-y-2">
           {result.warnings.map((w, idx) => {
-            const isCritical = w.includes('非感性区') || w.includes('功率超限');
+            const isCritical =
+              w.includes('非感性区') ||
+              w.includes('功率超限') ||
+              w.includes('严重过温') ||
+              w.includes('结温超限') ||
+              w.includes('耐压超限');
             return (
               <div
                 key={idx}
@@ -1093,7 +1255,7 @@ export function CycloconverterResultView({
       </CollapsibleSection>
 
       {/* KPI Cards */}
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-5">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
         {/* 1. Efficiency */}
         <div className="rounded-xl border border-slate-200 bg-white p-3.5 shadow-sm dark:border-slate-800 dark:bg-[#0e1726]">
           <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
@@ -1137,6 +1299,36 @@ export function CycloconverterResultView({
             ) : (
               '--'
             )}
+          </div>
+        </div>
+
+        {/* 3. Max MOSFET Junction Temperature (matching Synchronous Half-Bridge KpiCards) */}
+        <div className="rounded-xl border border-slate-200 bg-white p-3.5 shadow-sm dark:border-slate-800 dark:bg-[#0e1726]">
+          <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
+            <span>最高 MOSFET 结温</span>
+            <Flame className="h-4 w-4 text-orange-500" />
+          </div>
+          <div
+            className={`mt-1.5 font-mono text-2xl font-bold tabular-nums tracking-tight ${
+              !result.valid
+                ? 'text-slate-400'
+                : result.thermal.overTempRunaway175
+                  ? 'text-rose-500 dark:text-rose-400'
+                  : result.thermal.overTempCritical150
+                    ? 'text-orange-500 dark:text-orange-400'
+                    : result.thermal.overTempWarning125
+                      ? 'text-amber-500 dark:text-amber-400'
+                      : 'text-emerald-600 dark:text-emerald-400'
+            }`}
+          >
+            {result.valid ? `${result.thermal.maxTj_C.toFixed(1)} °C` : '--'}
+          </div>
+          <div className="mt-1 truncate font-mono text-[11px] tabular-nums text-slate-500 dark:text-slate-400">
+            {result.valid
+              ? result.thermal.thermalRunaway
+                ? `未收敛 · 热失控保护 (${result.thermal.iterations}次)`
+                : `原边 ${result.thermal.tjPri_C.toFixed(1)}°C · 副边 ${result.thermal.tjSec_C.toFixed(1)}°C`
+              : '--'}
           </div>
         </div>
 
@@ -1600,11 +1792,120 @@ export function CycloconverterResultView({
                     THD_i {result.stress.gridCurrentThd_pct.toFixed(2)}%
                   </td>
                 </tr>
+                <tr>
+                  <td className="py-2 pr-2 font-sans font-medium text-slate-700 dark:text-slate-200">
+                    MOSFET 稳态结温 (原边 / 副边)
+                  </td>
+                  <td
+                    className={`py-2 px-2 text-right ${
+                      result.thermal.overTempCritical150
+                        ? 'font-bold text-rose-500 dark:text-rose-400'
+                        : result.thermal.overTempWarning125
+                          ? 'font-bold text-amber-600 dark:text-amber-300'
+                          : 'text-emerald-600 dark:text-emerald-400'
+                    }`}
+                  >
+                    {result.thermal.tjPri_C.toFixed(1)}°C / {result.thermal.tjSec_C.toFixed(1)}°C
+                  </td>
+                  <td className="py-2 pl-2 text-right text-slate-500 dark:text-slate-400">
+                    {result.thermal.model === 'ambient' ? 'T_a' : 'T_sink'} {result.thermal.tRef_C}°C · R_ds热{' '}
+                    {result.thermal.rdsOnPriHot_mOhm.toFixed(1)}/{result.thermal.rdsOnSecHot_mOhm.toFixed(1)} mΩ
+                  </td>
+                </tr>
               </tbody>
             </table>
           </div>
         </CollapsibleSection>
       </div>
+
+      {/* Thermal Comparison & Electro-Thermal Coupling Section */}
+      <CollapsibleSection
+        title={
+          <>
+            <Flame className="h-4 w-4 text-orange-500" />
+            <span>关键器件稳态结温与热态导通电阻对比</span>
+          </>
+        }
+        subtitle={`当前散热模型：${
+          result.thermal.model === 'ambient'
+            ? `自然环境 R_thJA (环境温度 T_a = ${result.thermal.tRef_C}°C)`
+            : `散热器 T_sink 模型 (散热器温度 T_sink = ${result.thermal.tRef_C}°C，R_th = R_thJC + R_thCS)`
+        } · 标注 125°C 降额警戒线与 150°C 安全红线`}
+        actions={
+          <span className="rounded-md bg-slate-100 px-2 py-0.5 font-mono text-[11px] text-slate-600 dark:bg-slate-900 dark:text-slate-300">
+            {result.thermal.converged
+              ? `${result.thermal.iterations} 次迭代收敛`
+              : result.thermal.thermalRunaway
+                ? '触发热失控限制'
+                : '未完全收敛'}
+          </span>
+        }
+      >
+        <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
+          <div className="xl:col-span-2">
+            <EChartBox option={thermalChartOption} className="h-[260px] w-full" />
+          </div>
+          <div className="flex flex-col justify-center space-y-2.5">
+            {/* Primary Bridge Thermal Card */}
+            <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 dark:border-slate-800 dark:bg-slate-900/60">
+              <div className="flex items-center justify-between text-xs font-bold text-slate-800 dark:text-slate-100">
+                <span>原边全桥 Q1~Q4</span>
+                <span className="font-mono text-sm text-cyan-700 dark:text-cyan-300">
+                  {result.thermal.tjPri_C.toFixed(1)} °C
+                </span>
+              </div>
+              <div className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 font-mono text-[11px] tabular-nums text-slate-600 dark:text-slate-400">
+                <span>等效热阻 R_th,p</span>
+                <span className="text-right text-slate-800 dark:text-slate-200">
+                  {result.thermal.rthEffPri_CPerW.toFixed(2)} °C/W
+                </span>
+                <span>单管芯片功耗</span>
+                <span className="text-right text-slate-800 dark:text-slate-200">
+                  {result.thermal.priDieLossPerFet_W.toFixed(2)} W
+                </span>
+                <span>温升 ΔT_j,p</span>
+                <span className="text-right text-slate-800 dark:text-slate-200">
+                  +{(result.thermal.tjPri_C - result.thermal.tRef_C).toFixed(1)} °C
+                </span>
+                <span>R_ds(on) 25°C→热态</span>
+                <span className="text-right text-amber-600 dark:text-amber-300">
+                  {params.rdsOnPri_mOhm.toFixed(1)} → {result.thermal.rdsOnPriHot_mOhm.toFixed(1)} mΩ (×
+                  {result.thermal.priTempFactor.toFixed(2)})
+                </span>
+              </div>
+            </div>
+
+            {/* Secondary Bridge Thermal Card */}
+            <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 dark:border-slate-800 dark:bg-slate-900/60">
+              <div className="flex items-center justify-between text-xs font-bold text-slate-800 dark:text-slate-100">
+                <span>副边对顶 8 管 S11~S14</span>
+                <span className="font-mono text-sm text-emerald-700 dark:text-emerald-300">
+                  {result.thermal.tjSec_C.toFixed(1)} °C
+                </span>
+              </div>
+              <div className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 font-mono text-[11px] tabular-nums text-slate-600 dark:text-slate-400">
+                <span>等效热阻 R_th,s</span>
+                <span className="text-right text-slate-800 dark:text-slate-200">
+                  {result.thermal.rthEffSec_CPerW.toFixed(2)} °C/W
+                </span>
+                <span>单管芯片功耗</span>
+                <span className="text-right text-slate-800 dark:text-slate-200">
+                  {result.thermal.secDieLossPerFet_W.toFixed(2)} W
+                </span>
+                <span>温升 ΔT_j,s</span>
+                <span className="text-right text-slate-800 dark:text-slate-200">
+                  +{(result.thermal.tjSec_C - result.thermal.tRef_C).toFixed(1)} °C
+                </span>
+                <span>R_ds(on) 25°C→热态</span>
+                <span className="text-right text-amber-600 dark:text-amber-300">
+                  {params.rdsOnSec_mOhm.toFixed(1)} → {result.thermal.rdsOnSecHot_mOhm.toFixed(1)} mΩ (×
+                  {result.thermal.secTempFactor.toFixed(2)})
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </CollapsibleSection>
 
       {/* Detailed Loss Breakdown (matching Synchronous Half-Bridge / Full-Bridge style) */}
       <CycloconverterDetailedLossBreakdown params={params} result={result} />
@@ -1644,6 +1945,14 @@ export function CycloconverterResultView({
                 fSw_kHz: hfWaveforms.fSw_kHz,
                 alphaPri_deg: hfWaveforms.alphaPri_deg,
                 alphaSec_deg: hfWaveforms.alphaSec_deg,
+              }
+            : undefined
+        }
+        thermalContext={
+          result.valid
+            ? {
+                tjPri_C: result.thermal.tjPri_C,
+                tjSec_C: result.thermal.tjSec_C,
               }
             : undefined
         }
