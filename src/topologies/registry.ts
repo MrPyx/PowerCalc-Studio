@@ -3,6 +3,7 @@ import { cycloconverterDabPlugin } from './cycloconverter-dab';
 import { flybackPlugin } from './flyback';
 import { hericPlugin } from './heric';
 import { interleavedBidirHalfBridgePlugin } from './interleaved-bidir-half-bridge';
+import { npcThreeLevelPlugin } from './npc-three-level';
 import { srdabPlugin } from './srdab';
 
 const registry = new Map<string, TopologyPlugin>();
@@ -27,3 +28,4 @@ registerTopology(cycloconverterDabPlugin);
 registerTopology(flybackPlugin);
 registerTopology(hericPlugin);
 registerTopology(srdabPlugin);
+registerTopology(npcThreeLevelPlugin);

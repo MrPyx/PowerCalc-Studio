@@ -58,6 +58,7 @@ const DEFAULT_SCENARIO_ID_BY_TOPOLOGY: Record<string, string> = {
   'flyback-converter': 'flyback-hv-800v-2s1p',
   heric: 'heric-3kw-400-220',
   srdab: 'srdab-2kw-400-48-fwd',
+  'npc-three-level': 'npc-tnpc-10kw-800-380',
 };
 
 function defaultScenarioIdFor(

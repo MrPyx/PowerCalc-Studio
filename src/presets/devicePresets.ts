@@ -11,6 +11,10 @@ import {
   HERIC_SCENARIOS,
 } from '../topologies/heric/engine';
 import {
+  DEFAULT_NPC_PARAMS,
+  NPC_SCENARIOS,
+} from '../topologies/npc-three-level/engine';
+import {
   DEFAULT_SRDAB_PARAMS,
   SRDAB_SCENARIOS,
 } from '../topologies/srdab/engine';
@@ -333,6 +337,22 @@ export const SCENARIO_PRESETS: ScenarioPreset[] = [
       label: sc.label,
       description: sc.description,
       topologyId: 'srdab',
+      topologyParams: merged,
+      components: createDefaultComponents(),
+    };
+  }),
+  ...NPC_SCENARIOS.map<ScenarioPreset>((sc) => {
+    const merged: Record<string, number | string> = {
+      ...DEFAULT_NPC_PARAMS,
+    };
+    for (const [k, v] of Object.entries(sc.patch)) {
+      if (v !== undefined) merged[k] = v;
+    }
+    return {
+      id: `npc-${sc.id}`,
+      label: sc.label,
+      description: sc.description,
+      topologyId: 'npc-three-level',
       topologyParams: merged,
       components: createDefaultComponents(),
     };

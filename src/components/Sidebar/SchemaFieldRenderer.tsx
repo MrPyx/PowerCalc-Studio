@@ -23,7 +23,11 @@ export function SchemaFieldRenderer({
         <div className="text-xs font-medium text-slate-700 dark:text-slate-300">
           {field.label}
         </div>
-        <div className="grid grid-cols-2 gap-1 rounded-lg border border-slate-200 bg-slate-100/80 p-1 dark:border-slate-800 dark:bg-slate-900/90">
+        <div
+          className={`grid gap-1 rounded-lg border border-slate-200 bg-slate-100/80 p-1 dark:border-slate-800 dark:bg-slate-900/90 ${
+            field.options.length === 3 ? 'grid-cols-3' : 'grid-cols-2'
+          }`}
+        >
           {field.options.map((opt) => {
             const active = String(value) === String(opt.value);
             return (
