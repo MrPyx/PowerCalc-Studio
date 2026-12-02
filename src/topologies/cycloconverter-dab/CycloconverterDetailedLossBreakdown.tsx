@@ -70,9 +70,18 @@ interface LossRowProps {
   values: number[];
   sharePct: number;
   detail: CalcDetail;
+  isSummary?: boolean;
 }
 
-function LossRow({ name, sub, color, values, sharePct, detail }: LossRowProps) {
+function LossRow({
+  name,
+  sub,
+  color,
+  values,
+  sharePct,
+  detail,
+  isSummary = false,
+}: LossRowProps) {
   const [hovering, setHovering] = useState(false);
   const [armed, setArmed] = useState(false);
   const [expanded, setExpanded] = useState(false);
@@ -110,12 +119,22 @@ function LossRow({ name, sub, color, values, sharePct, detail }: LossRowProps) {
   };
 
   return (
-    <div className="relative" onMouseEnter={handleEnter} onMouseLeave={handleLeave}>
+    <div
+      className={`relative ${
+        isSummary
+          ? 'mb-1 border-b border-slate-200/80 pb-1 dark:border-slate-800'
+          : ''
+      }`}
+      onMouseEnter={handleEnter}
+      onMouseLeave={handleLeave}
+    >
       <div
-        className={`flex items-center gap-2 rounded-lg px-2 py-1.5 transition ${
+        className={`flex min-h-[44px] items-center gap-2 rounded-lg px-2 py-1.5 transition ${
           expanded
             ? 'bg-cyan-500/5 ring-1 ring-cyan-500/30 dark:bg-cyan-500/10'
-            : 'hover:bg-slate-100/70 dark:hover:bg-slate-800/50'
+            : isSummary
+              ? 'bg-slate-50/80 hover:bg-slate-100/80 dark:bg-slate-800/35 dark:hover:bg-slate-800/60'
+              : 'hover:bg-slate-100/70 dark:hover:bg-slate-800/50'
         }`}
       >
         <span
@@ -123,15 +142,21 @@ function LossRow({ name, sub, color, values, sharePct, detail }: LossRowProps) {
           style={{ background: color }}
         />
         <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-            <span className="text-xs font-medium text-slate-700 dark:text-slate-200">
+          <div className="flex min-h-[18px] flex-wrap items-center gap-x-2 gap-y-0.5">
+            <span
+              className={`text-xs leading-[18px] ${
+                isSummary
+                  ? 'font-semibold text-slate-900 dark:text-slate-100'
+                  : 'font-medium text-slate-700 dark:text-slate-200'
+              }`}
+            >
               {name}
             </span>
             {armed && !expanded ? (
               <button
                 type="button"
                 onClick={toggle}
-                className="lab-rise flex items-center gap-1 rounded-md border border-cyan-500/50 bg-cyan-500/10 px-1.5 py-0.5 text-[10px] font-bold text-cyan-700 transition hover:bg-cyan-500/25 dark:border-cyan-400/50 dark:text-cyan-300"
+                className="lab-rise flex items-center gap-1 rounded-md border border-cyan-500/50 bg-cyan-500/10 px-1.5 py-0.5 text-[10px] leading-none font-bold text-cyan-700 transition hover:bg-cyan-500/25 dark:border-cyan-400/50 dark:text-cyan-300"
               >
                 <Sigma className="h-3 w-3" />
                 展开计算过程
@@ -141,7 +166,7 @@ function LossRow({ name, sub, color, values, sharePct, detail }: LossRowProps) {
               <button
                 type="button"
                 onClick={toggle}
-                className="flex items-center gap-0.5 rounded-md px-1.5 py-0.5 text-[10px] font-semibold text-slate-500 transition hover:bg-slate-200/70 hover:text-slate-700 dark:text-slate-400 dark:hover:bg-slate-700/60 dark:hover:text-slate-200"
+                className="flex items-center gap-0.5 rounded-md px-1.5 py-0.5 text-[10px] leading-none font-semibold text-slate-500 transition hover:bg-slate-200/70 hover:text-slate-700 dark:text-slate-400 dark:hover:bg-slate-700/60 dark:hover:text-slate-200"
               >
                 <ChevronUp className="h-3 w-3" />
                 收起
@@ -149,7 +174,7 @@ function LossRow({ name, sub, color, values, sharePct, detail }: LossRowProps) {
             ) : null}
           </div>
           {sub ? (
-            <div className="truncate text-[10px] text-slate-400 dark:text-slate-500">
+            <div className="truncate text-[10px] leading-[14px] text-slate-400 dark:text-slate-500">
               {sub}
             </div>
           ) : null}
@@ -160,7 +185,9 @@ function LossRow({ name, sub, color, values, sharePct, detail }: LossRowProps) {
             className={`w-[56px] shrink-0 text-right font-mono text-xs tabular-nums sm:w-[72px] ${
               i === values.length - 1
                 ? 'font-bold text-slate-800 dark:text-slate-100'
-                : 'text-slate-500 dark:text-slate-400'
+                : isSummary && i === 0
+                  ? 'font-semibold text-slate-700 dark:text-slate-200'
+                  : 'text-slate-500 dark:text-slate-400'
             }`}
           >
             {fmt(v)}
@@ -302,7 +329,49 @@ export function CycloconverterDetailedLossBreakdown({
   const alphaPri = params.alphaPri_deg ?? 0;
   const alphaSec = params.alphaSec_deg ?? 0;
 
-  const priRows = [
+  interface LossRowItem {
+    key: string;
+    name: string;
+    sub?: string;
+    color: string;
+    total: number;
+    detail: CalcDetail;
+    isSummary?: boolean;
+  }
+
+  const priGatePerFet_W = losses.priGate_W / priFetCount;
+  const priTotalPerFet_W = losses.priTotal_W / priFetCount;
+  const secGatePerFet_W = losses.secGate_W / secFetCount;
+  const secTotalPerFet_W = losses.secTotal_W / secFetCount;
+
+  const priRows: LossRowItem[] = [
+    {
+      key: 'pri-total',
+      name: '单管总损耗',
+      sub: `结温热耗散 ${fmt(thermal.priDieLossPerFet_W)} W + 栅极驱动 ${fmt(priGatePerFet_W)} W`,
+      color: '#10b981',
+      total: losses.priTotal_W,
+      isSummary: true,
+      detail: {
+        formula:
+          'P_dev,p = (P_cond,p + P_off,p + P_on,hard,p + P_gate,p) / (4 × N_par,p)',
+        steps: [
+          {
+            label: '单管芯片热耗散（计入结温 T_j,p）',
+            expr: `P_die,p = ${fmt(losses.priConduction_W / priFetCount)} + ${fmt(losses.priTurnOff_W / priFetCount)} + ${fmt(losses.priHardOn_W / priFetCount)} = ${fmt(thermal.priDieLossPerFet_W)} W`,
+          },
+          {
+            label: '单管总损耗（含栅极驱动损耗）',
+            expr: `P_dev,p = ${fmt(thermal.priDieLossPerFet_W)} W + ${fmt(priGatePerFet_W)} W = ${fmt(priTotalPerFet_W)} W`,
+          },
+          {
+            label: `乘以原边总管数 (${priFetCount} 颗)`,
+            expr: `P_合计,p = ${fmt(priTotalPerFet_W)} W × ${priFetCount} = ${fmt(losses.priTotal_W)} W`,
+          },
+        ],
+        note: '芯片热耗散 P_die,p 决定原边 MOSFET 结温温升；栅极驱动损耗 P_gate,p 主要耗散于驱动器与外部栅极电阻，不计入结温，但计入单管与系统总损耗。',
+      },
+    },
     {
       key: 'pri-cond',
       name: '导通损耗',
@@ -401,7 +470,34 @@ export function CycloconverterDetailedLossBreakdown({
     },
   ];
 
-  const secRows = [
+  const secRows: LossRowItem[] = [
+    {
+      key: 'sec-total',
+      name: '单管总损耗',
+      sub: `结温热耗散 ${fmt(thermal.secDieLossPerFet_W)} W + 栅极驱动 ${fmt(secGatePerFet_W)} W`,
+      color: '#10b981',
+      total: losses.secTotal_W,
+      isSummary: true,
+      detail: {
+        formula:
+          'P_dev,s = (P_cond,s + P_dt,s + P_off,s + P_on,hard,s + P_gate,s) / (8 × N_par,s)',
+        steps: [
+          {
+            label: '单管芯片热耗散（计入结温 T_j,s）',
+            expr: `P_die,s = ${fmt(losses.secConduction_W / secFetCount)} + ${fmt(losses.secDeadTime_W / secFetCount)} + ${fmt(losses.secTurnOff_W / secFetCount)} + ${fmt(losses.secHardOn_W / secFetCount)} = ${fmt(thermal.secDieLossPerFet_W)} W`,
+          },
+          {
+            label: '单管总损耗（含栅极驱动损耗）',
+            expr: `P_dev,s = ${fmt(thermal.secDieLossPerFet_W)} W + ${fmt(secGatePerFet_W)} W = ${fmt(secTotalPerFet_W)} W`,
+          },
+          {
+            label: `乘以副边总管数 (${secFetCount} 颗)`,
+            expr: `P_合计,s = ${fmt(secTotalPerFet_W)} W × ${secFetCount} = ${fmt(losses.secTotal_W)} W`,
+          },
+        ],
+        note: '芯片热耗散 P_die,s 决定副边 MOSFET 结温温升；栅极驱动损耗 P_gate,s 主要耗散于驱动器与外部栅极电阻，不计入结温，但计入单管与系统总损耗。',
+      },
+    },
     {
       key: 'sec-cond',
       name: '双向串联导通损耗',
@@ -606,6 +702,7 @@ export function CycloconverterDetailedLossBreakdown({
                 values={[row.total / priFetCount, row.total]}
                 sharePct={share(row.total)}
                 detail={row.detail}
+                isSummary={row.isSummary}
               />
             ))}
           </div>
@@ -641,6 +738,7 @@ export function CycloconverterDetailedLossBreakdown({
                 values={[row.total / secFetCount, row.total]}
                 sharePct={share(row.total)}
                 detail={row.detail}
+                isSummary={row.isSummary}
               />
             ))}
           </div>
