@@ -4,6 +4,7 @@ import {
   ChevronRight,
   Cpu,
   Layers,
+  Magnet,
   Settings2,
   Zap,
 } from 'lucide-react';
@@ -25,13 +26,18 @@ import {
   loadMosfetPresetLibrary,
   saveMosfetPresetLibrary,
 } from '../../presets/presetLibrary';
-import type { MosfetParams } from '../../types/components';
+import type { InductorParams, MosfetParams } from '../../types/components';
 import { PRESET_LIBRARIES_UPDATED_EVENT } from '../../utils/presetBundleIO';
+import { applyInductorPresetToTopologyParams } from '../../utils/topologyMagneticsBridge';
 import type { HericInductorLossMode, HericParams } from './engine';
 
 interface HericDevicePanelProps {
   params: HericParams;
   onChangeParams: (patch: Partial<HericParams>) => void;
+  onOpenMagneticsDesigner?: (seed?: {
+    presetId?: string;
+    inductor?: InductorParams;
+  }) => void;
 }
 
 function presetToMainPatch(preset: MosfetPreset): Partial<HericParams> {
@@ -72,6 +78,7 @@ const selectCls =
 export function HericDevicePanel({
   params,
   onChangeParams,
+  onOpenMagneticsDesigner,
 }: HericDevicePanelProps) {
   const [openSection, setOpenSection] = useState({
     mosfet: true,
@@ -168,23 +175,10 @@ export function HericDevicePanel({
   const applyInductorPreset = (presetId: string) => {
     const found = inductorPresets.find((p) => p.id === presetId);
     if (!found) return;
-    const p = found.params;
-    onChangeParams({
-      lfLossMode: p.coreLossMode === 'manual' ? 'manual' : 'catalog',
-      lfDcr25_mOhm: p.dcr25_mOhm,
-      lfCoreLossManual_W: p.coreLossManual_W,
-      lfRth_CPerW: p.rth_CPerW,
-      ...(p.core
-        ? {
-            lfCoreCatalogId: p.core.catalogId ?? '',
-            lfMaterialId: p.core.materialId,
-            lfAe_mm2: p.core.ae_mm2,
-            lfLe_mm: p.core.le_mm,
-            lfVe_mm3: p.core.ve_mm3,
-            lfTurns: p.core.turns,
-          }
-        : {}),
-    });
+    const patch = applyInductorPresetToTopologyParams('heric', found);
+    if (patch) {
+      onChangeParams(patch as Partial<HericParams>);
+    }
   };
 
   const applyMosfetPreset = (presetId: string) => {
@@ -584,9 +578,18 @@ export function HericDevicePanel({
           <div className="space-y-2.5 border-t border-slate-100 p-3.5 dark:border-slate-800/80">
             {/* Quick import from shared inductor preset library */}
             <div className="space-y-1">
-              <span className="text-[11px] text-slate-500 dark:text-slate-400">
-                从电感预设库快速载入单颗磁件
-              </span>
+              <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
+                <span>复用电感预设库（单颗磁件）</span>
+                <button
+                  type="button"
+                  onClick={() => onOpenMagneticsDesigner?.()}
+                  title="在独立磁件工作台中设计或编辑电感预设"
+                  className="flex items-center gap-1 rounded-md border border-indigo-500/40 bg-indigo-500/10 px-1.5 py-0.5 text-[10px] font-semibold text-indigo-700 transition hover:bg-indigo-500/20 dark:border-indigo-400/40 dark:text-indigo-300"
+                >
+                  <Magnet className="h-3 w-3" />
+                  设计 / 管理
+                </button>
+              </div>
               <select
                 aria-label="从电感预设库载入"
                 value=""

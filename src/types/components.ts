@@ -1,4 +1,9 @@
-import type { CoreSpec, WindingSpec } from './magnetics';
+import type {
+  BobbinGeometrySpec,
+  CoreSpec,
+  InductorDesignOperatingSpec,
+  WindingSpec,
+} from './magnetics';
 
 export interface MosfetParams {
   presetId: string;
@@ -34,6 +39,10 @@ export interface SteinmetzParams {
 export interface InductorParams {
   presetId?: string;
   name?: string;
+  /** Optional target inductance designed in Magnetics Workbench (µH). */
+  inductance_uH?: number;
+  /** Optional calculated total air gap (mm). */
+  airGap_mm?: number;
   dcr25_mOhm: number;
   copperLossMode?: CopperLossMode;
   winding?: WindingSpec;
@@ -42,6 +51,10 @@ export interface InductorParams {
   steinmetz: SteinmetzParams;
   core?: CoreSpec;
   rth_CPerW: number;
+  /** Optional bobbin & window geometry settings for Magnetics Workbench round-trip editing. */
+  bobbin?: BobbinGeometrySpec;
+  /** Optional operating condition snapshot saved from Magnetics Workbench. */
+  designOperating?: InductorDesignOperatingSpec;
 }
 
 export interface CapacitorBankParams {

@@ -57,12 +57,47 @@ export function isValidInductorPreset(x: unknown): x is InductorPreset {
       return false;
     }
   }
+  if (params.inductance_uH !== undefined && !isNum(params.inductance_uH)) {
+    return false;
+  }
+  if (params.airGap_mm !== undefined && !isNum(params.airGap_mm)) {
+    return false;
+  }
   if (params.core !== undefined) {
     const c = params.core as Record<string, unknown>;
     if (
       !c ||
       typeof c.materialId !== 'string' ||
       !['ae_mm2', 'le_mm', 've_mm3', 'turns'].every((k) => isNum(c[k]))
+    ) {
+      return false;
+    }
+  }
+  if (params.bobbin !== undefined) {
+    const b = params.bobbin as Record<string, unknown>;
+    if (
+      !b ||
+      typeof b !== 'object' ||
+      ![
+        'bobbinWall_mm',
+        'marginSide_mm',
+        'interLayerTape_mm',
+        'outerClearance_mm',
+        'leadLength_mm',
+      ].every((k) => isNum(b[k]))
+    ) {
+      return false;
+    }
+  }
+  if (params.designOperating !== undefined) {
+    const o = params.designOperating as Record<string, unknown>;
+    if (
+      !o ||
+      typeof o !== 'object' ||
+      !['dc_ripple', 'ac_ripple', 'hf_ac'].includes(o.currentMode as string) ||
+      !['fsw_kHz', 'iDc_A', 'deltaI_A', 'iRms_A', 'iPeak_A', 'tAmb_C', 'operatingTemp_C'].every((k) =>
+        isNum(o[k]),
+      )
     ) {
       return false;
     }

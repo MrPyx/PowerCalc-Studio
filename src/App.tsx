@@ -10,7 +10,11 @@ import { LossBreakdownChart } from './components/Dashboard/LossBreakdownChart';
 import { StressSummaryTable } from './components/Dashboard/StressSummaryTable';
 import { ThermalComparisonChart } from './components/Dashboard/ThermalComparisonChart';
 import { WaveformChart } from './components/Dashboard/WaveformChart';
-import { HeaderBar } from './components/HeaderBar';
+import { HeaderBar, type AppViewMode } from './components/HeaderBar';
+import {
+  MagneticsWorkbench,
+  type MagneticsLaunchSeed,
+} from './components/MagneticsWorkbench/MagneticsWorkbench';
 import { DeviceConfigPanel } from './components/Sidebar/DeviceConfigPanel';
 import { DynamicControlPanel } from './components/Sidebar/DynamicControlPanel';
 import { runSimulation } from './engine/simulator';
@@ -18,7 +22,12 @@ import {
   createDefaultComponents,
   type ScenarioPreset,
 } from './presets/devicePresets';
-import { loadInductorPresetLibrary } from './presets/inductorPresetLibrary';
+import {
+  loadInductorPresetLibrary,
+  saveInductorPresetLibrary,
+  type InductorPreset,
+} from './presets/inductorPresetLibrary';
+import { cloneInductorParams } from './presets/inductorPresets';
 import { loadMosfetPresetLibrary } from './presets/presetLibrary';
 import {
   cloneScenarioPreset,
@@ -27,7 +36,7 @@ import {
   saveScenarioPresetLibrary,
 } from './presets/scenarioPresetLibrary';
 import { getTopology, listTopologies } from './topologies/registry';
-import type { ComponentConfig } from './types/components';
+import type { ComponentConfig, InductorParams } from './types/components';
 import type { InputFieldSchema } from './types/topology';
 import {
   buildConfigSnapshot,
@@ -46,6 +55,11 @@ import {
   saveSliderRanges,
   type SliderRange,
 } from './utils/sliderRanges';
+import {
+  applyInductorPresetToTopologyParams,
+  extractTopologyInductorContext,
+  notifyInductorLibraryUpdated,
+} from './utils/topologyMagneticsBridge';
 
 interface ToastMessage {
   kind: 'success' | 'error';
@@ -104,6 +118,13 @@ export function App() {
     }
     return true;
   });
+  const [activeView, setActiveView] = useState<AppViewMode>('topology');
+  const [inductorPresets, setInductorPresets] = useState<InductorPreset[]>(() =>
+    loadInductorPresetLibrary(),
+  );
+  const [magneticsSeed, setMagneticsSeed] = useState<MagneticsLaunchSeed | null>(
+    null,
+  );
   const [toast, setToast] = useState<ToastMessage | null>(null);
 
   const activePlugin = useMemo(
@@ -182,6 +203,93 @@ export function App() {
         : runSimulation(activePlugin, topologyParams, components),
     [usesCustomView, activePlugin, topologyParams, components],
   );
+
+  const topologyInductorContext = useMemo(
+    () =>
+      activeView === 'magnetics'
+        ? extractTopologyInductorContext(
+            activePlugin.id,
+            topologyParams,
+            components,
+            simulation,
+          )
+        : null,
+    [activeView, activePlugin.id, topologyParams, components, simulation],
+  );
+
+  const handleInductorPresetsChange = (next: InductorPreset[]) => {
+    setInductorPresets(next);
+    saveInductorPresetLibrary(next);
+    notifyInductorLibraryUpdated();
+    const curPid = components.inductor.presetId ?? 'custom';
+    if (curPid !== 'custom' && !next.some((p) => p.id === curPid)) {
+      setComponents((prev) => ({
+        ...prev,
+        inductor: { ...prev.inductor, presetId: 'custom' },
+      }));
+    }
+  };
+
+  const handleOpenMagneticsDesigner = (seed?: {
+    presetId?: string;
+    inductor?: InductorParams;
+  }) => {
+    const fallbackCtx = extractTopologyInductorContext(
+      activePlugin.id,
+      topologyParams,
+      components,
+      simulation,
+    );
+    setMagneticsSeed({
+      nonce: Date.now() + Math.random(),
+      presetId: seed?.presetId,
+      inductor: seed?.inductor ?? fallbackCtx.currentInductor,
+    });
+    setActiveView('magnetics');
+  };
+
+  const handleApplyInductorPresetToActiveTopology = (
+    preset: InductorPreset,
+    options?: { returnToTopology?: boolean },
+  ) => {
+    if (activePlugin.id === 'interleaved-bidir-half-bridge') {
+      const nextComponents: ComponentConfig = {
+        ...components,
+        inductor: cloneInductorParams(preset.params),
+      };
+      setComponents(nextComponents);
+      setTopologyParams((prev) => {
+        const next: Record<string, number | string> = { ...prev };
+        if (preset.params.inductance_uH && preset.params.inductance_uH > 0) {
+          next.inductance_uH = preset.params.inductance_uH;
+        }
+        const derived = activePlugin.resolveDerivedParams?.(next, {
+          components: nextComponents,
+          ranges: sliderRanges,
+          changedKey: 'inductance_uH',
+        });
+        if (derived) {
+          for (const [k, v] of Object.entries(derived)) {
+            if (v !== undefined) next[k] = v;
+          }
+        }
+        return next;
+      });
+    } else {
+      const patch = applyInductorPresetToTopologyParams(activePlugin.id, preset);
+      if (patch) {
+        setTopologyParams((prev) => ({ ...prev, ...patch }));
+      }
+    }
+    setActiveScenarioFor(activePlugin.id, '');
+    if (options?.returnToTopology) {
+      setActiveView('topology');
+    }
+    setToast({
+      kind: 'success',
+      text: `已应用电感「${preset.label}」到 ${activePlugin.shortName}`,
+    });
+  };
 
   const handleSelectTopology = (id: string) => {
     const next = getTopology(id);
@@ -424,6 +532,7 @@ export function App() {
         });
 
         setScenarioPresets(merged.scenarios);
+        setInductorPresets(merged.inductors);
         setTopologyId(merged.topologyId);
         setParamsByTopology(merged.paramsByTopology);
         setComponents(merged.components);
@@ -444,6 +553,7 @@ export function App() {
       if (result.format === 'legacy-preset-bundle') {
         markSeededTopologies(topologies.map((t) => t.id));
         applyPresetBundle(result.data);
+        setInductorPresets(loadInductorPresetLibrary());
         handleScenarioLibraryChange(result.data.scenarios);
         setSliderRanges(loadSliderRanges(activePlugin.id));
         setToast({
@@ -478,6 +588,9 @@ export function App() {
   return (
     <div className="flex min-h-screen flex-col bg-slate-50 text-slate-900 dark:bg-[#080d16] dark:text-slate-100">
       <HeaderBar
+        activeView={activeView}
+        onChangeView={setActiveView}
+        inductorPresetCount={inductorPresets.length}
         topologies={topologies}
         activeTopologyId={activePlugin.id}
         onSelectTopology={handleSelectTopology}
@@ -508,6 +621,21 @@ export function App() {
         </div>
       ) : null}
 
+      {activeView === 'magnetics' && topologyInductorContext ? (
+        <MagneticsWorkbench
+          presets={inductorPresets}
+          onChangePresets={handleInductorPresetsChange}
+          topologyContext={topologyInductorContext}
+          launchSeed={magneticsSeed}
+          onApplyPresetToTopology={(preset) =>
+            handleApplyInductorPresetToActiveTopology(preset, {
+              returnToTopology: true,
+            })
+          }
+          onBackToTopology={() => setActiveView('topology')}
+          onNotify={(kind, text) => setToast({ kind, text })}
+        />
+      ) : (
       <div className="mx-auto flex w-full max-w-[1920px] flex-1 flex-col gap-4 p-4 lg:flex-row">
         {/* Left Schema-Driven & Device Sidebar */}
         <aside className="lab-scroll w-full shrink-0 space-y-3 lg:sticky lg:top-[68px] lg:max-h-[calc(100vh-84px)] lg:w-[375px] lg:overflow-y-auto lg:pr-1 xl:w-[395px]">
@@ -551,6 +679,7 @@ export function App() {
                 });
                 setActiveScenarioFor(activePlugin.id, '');
               }}
+              onOpenMagneticsDesigner={handleOpenMagneticsDesigner}
             />
           ) : null}
 
@@ -559,6 +688,12 @@ export function App() {
               components={components}
               inductorLoss={simulation.inductor}
               onChange={handleChangeComponents}
+              onApplyInductorPreset={(preset) =>
+                handleApplyInductorPresetToActiveTopology(preset, {
+                  returnToTopology: false,
+                })
+              }
+              onOpenMagneticsDesigner={handleOpenMagneticsDesigner}
             />
           ) : null}
         </aside>
@@ -658,6 +793,7 @@ export function App() {
           ) : null}
         </main>
       </div>
+      )}
     </div>
   );
 }

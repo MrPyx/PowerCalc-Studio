@@ -5,11 +5,11 @@ import {
   CopyCheck,
   Cpu,
   Layers,
+  Magnet,
   Settings2,
   Zap,
 } from 'lucide-react';
 import { CompactNumericInput } from '../../components/Sidebar/CompactNumericInput';
-import { InductorPresetModal } from '../../components/Sidebar/InductorPresetModal';
 import { PresetManagerModal } from '../../components/Sidebar/PresetManagerModal';
 import {
   CORE_CATALOG,
@@ -27,21 +27,23 @@ import {
   DEFAULT_WINDING,
   type InductorPreset,
 } from '../../presets/inductorPresets';
-import {
-  loadInductorPresetLibrary,
-  saveInductorPresetLibrary,
-} from '../../presets/inductorPresetLibrary';
+import { loadInductorPresetLibrary } from '../../presets/inductorPresetLibrary';
 import {
   loadMosfetPresetLibrary,
   saveMosfetPresetLibrary,
 } from '../../presets/presetLibrary';
 import type { InductorParams, MosfetParams } from '../../types/components';
 import { PRESET_LIBRARIES_UPDATED_EVENT } from '../../utils/presetBundleIO';
+import { applyInductorPresetToTopologyParams } from '../../utils/topologyMagneticsBridge';
 import type { NpcInductorLossMode, NpcParams } from './engine';
 
 interface NpcDevicePanelProps {
   params: NpcParams;
   onChangeParams: (patch: Partial<NpcParams>) => void;
+  onOpenMagneticsDesigner?: (seed?: {
+    presetId?: string;
+    inductor?: InductorParams;
+  }) => void;
 }
 
 type MosGroupKey = 'outer' | 'inner' | 'clamp';
@@ -102,7 +104,11 @@ function presetToGroupPatch(
 const selectCls =
   'w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 outline-none focus:border-cyan-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100';
 
-export function NpcDevicePanel({ params, onChangeParams }: NpcDevicePanelProps) {
+export function NpcDevicePanel({
+  params,
+  onChangeParams,
+  onOpenMagneticsDesigner,
+}: NpcDevicePanelProps) {
   const [openSection, setOpenSection] = useState({
     mosfet: true,
     magnetics: true,
@@ -116,7 +122,6 @@ export function NpcDevicePanel({ params, onChangeParams }: NpcDevicePanelProps) 
     loadInductorPresetLibrary(),
   );
   const [managerOpen, setManagerOpen] = useState(false);
-  const [indManagerOpen, setIndManagerOpen] = useState(false);
   const [coreSeries, setCoreSeries] = useState<string>('all');
   const [coreSearch, setCoreSearch] = useState('');
 
@@ -130,10 +135,6 @@ export function NpcDevicePanel({ params, onChangeParams }: NpcDevicePanelProps) 
   useEffect(() => {
     saveMosfetPresetLibrary(presets);
   }, [presets]);
-
-  useEffect(() => {
-    saveInductorPresetLibrary(inductorPresets);
-  }, [inductorPresets]);
 
   useEffect(() => {
     const sync = () => {
@@ -225,26 +226,10 @@ export function NpcDevicePanel({ params, onChangeParams }: NpcDevicePanelProps) 
   const applyInductorPreset = (presetId: string) => {
     const found = inductorPresets.find((p) => p.id === presetId);
     if (!found) return;
-    const p = found.params;
-    onChangeParams({
-      lfLossMode: p.coreLossMode === 'manual' ? 'manual' : 'catalog',
-      lfDcr25_mOhm: p.dcr25_mOhm,
-      lfCoreLossManual_W: p.coreLossManual_W,
-      lfRth_CPerW: p.rth_CPerW,
-      ...(p.winding?.type === 'litz'
-        ? { lfWireDia_mm: p.winding.litzStrandDiameter_mm }
-        : {}),
-      ...(p.core
-        ? {
-            lfCoreCatalogId: p.core.catalogId ?? '',
-            lfMaterialId: p.core.materialId,
-            lfAe_mm2: p.core.ae_mm2,
-            lfLe_mm: p.core.le_mm,
-            lfVe_mm3: p.core.ve_mm3,
-            lfTurns: p.core.turns,
-          }
-        : {}),
-    });
+    const patch = applyInductorPresetToTopologyParams('npc-three-level', found);
+    if (patch) {
+      onChangeParams(patch as Partial<NpcParams>);
+    }
   };
 
   const applyMosfetPreset = (presetId: string) => {
@@ -957,11 +942,16 @@ export function NpcDevicePanel({ params, onChangeParams }: NpcDevicePanelProps) 
                 <span>复用电感预设库（单相磁件）</span>
                 <button
                   type="button"
-                  onClick={() => setIndManagerOpen(true)}
-                  className="flex items-center gap-1 rounded-md border border-slate-200 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600 transition hover:border-violet-500/60 hover:text-violet-700 dark:border-slate-700 dark:text-slate-300 dark:hover:border-violet-400/60 dark:hover:text-violet-300"
+                  onClick={() =>
+                    onOpenMagneticsDesigner?.({
+                      inductor: seedFromCurrentInductor,
+                    })
+                  }
+                  title="在独立磁件工作台中设计或编辑电感预设"
+                  className="flex items-center gap-1 rounded-md border border-indigo-500/40 bg-indigo-500/10 px-1.5 py-0.5 text-[10px] font-semibold text-indigo-700 transition hover:bg-indigo-500/20 dark:border-indigo-400/40 dark:text-indigo-300"
                 >
-                  <Settings2 className="h-3 w-3" />
-                  管理预设
+                  <Magnet className="h-3 w-3" />
+                  设计 / 管理
                 </button>
               </div>
               <select
@@ -1216,20 +1206,6 @@ export function NpcDevicePanel({ params, onChangeParams }: NpcDevicePanelProps) 
             setManagerOpen(false);
           }}
           onClose={() => setManagerOpen(false)}
-        />
-      ) : null}
-
-      {indManagerOpen ? (
-        <InductorPresetModal
-          presets={inductorPresets}
-          currentPresetId="custom"
-          seedParams={seedFromCurrentInductor}
-          onChange={(next) => setInductorPresets(next)}
-          onApply={(id) => {
-            applyInductorPreset(id);
-            setIndManagerOpen(false);
-          }}
-          onClose={() => setIndManagerOpen(false)}
         />
       ) : null}
     </div>

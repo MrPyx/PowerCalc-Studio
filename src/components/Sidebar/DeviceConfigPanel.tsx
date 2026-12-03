@@ -4,6 +4,7 @@ import {
   ChevronRight,
   Flame,
   Layers,
+  Magnet,
   Settings2,
   Zap,
 } from 'lucide-react';
@@ -15,10 +16,7 @@ import {
   cloneInductorParams,
   type InductorPreset,
 } from '../../presets/inductorPresets';
-import {
-  loadInductorPresetLibrary,
-  saveInductorPresetLibrary,
-} from '../../presets/inductorPresetLibrary';
+import { loadInductorPresetLibrary } from '../../presets/inductorPresetLibrary';
 import {
   loadMosfetPresetLibrary,
   saveMosfetPresetLibrary,
@@ -26,12 +24,12 @@ import {
 import { PRESET_LIBRARIES_UPDATED_EVENT } from '../../utils/presetBundleIO';
 import type {
   ComponentConfig,
+  InductorParams,
   MosfetParams,
 } from '../../types/components';
 import type { InductorLossResult } from '../../types/engine';
 import { CompactNumericInput } from './CompactNumericInput';
 import { InductorForm } from './InductorForm';
-import { InductorPresetModal } from './InductorPresetModal';
 import { PresetManagerModal } from './PresetManagerModal';
 import { SliderNumberInput } from './SliderNumberInput';
 
@@ -62,12 +60,19 @@ interface DeviceConfigPanelProps {
   components: ComponentConfig;
   inductorLoss?: InductorLossResult;
   onChange: (next: ComponentConfig) => void;
+  onApplyInductorPreset?: (preset: InductorPreset) => void;
+  onOpenMagneticsDesigner?: (seed?: {
+    presetId?: string;
+    inductor?: InductorParams;
+  }) => void;
 }
 
 export function DeviceConfigPanel({
   components,
   inductorLoss,
   onChange,
+  onApplyInductorPreset,
+  onOpenMagneticsDesigner,
 }: DeviceConfigPanelProps) {
   const [openSection, setOpenSection] = useState<{
     mosfet: boolean;
@@ -87,15 +92,10 @@ export function DeviceConfigPanel({
   const [indPresets, setIndPresets] = useState<InductorPreset[]>(() =>
     loadInductorPresetLibrary(),
   );
-  const [indManagerOpen, setIndManagerOpen] = useState(false);
 
   useEffect(() => {
     saveMosfetPresetLibrary(presets);
   }, [presets]);
-
-  useEffect(() => {
-    saveInductorPresetLibrary(indPresets);
-  }, [indPresets]);
 
   useEffect(() => {
     const sync = () => {
@@ -167,22 +167,14 @@ export function DeviceConfigPanel({
   const applyInductorPreset = (presetId: string) => {
     const found = indPresets.find((p) => p.id === presetId);
     if (!found) return;
+    if (onApplyInductorPreset) {
+      onApplyInductorPreset(found);
+      return;
+    }
     onChange({
       ...components,
       inductor: cloneInductorParams(found.params),
     });
-  };
-
-  const handleInductorLibraryChange = (next: InductorPreset[]) => {
-    setIndPresets(next);
-    const cur = components.inductor;
-    const pid = cur.presetId ?? 'custom';
-    if (pid !== 'custom' && !next.some((p) => p.id === pid)) {
-      onChange({
-        ...components,
-        inductor: { ...cur, presetId: 'custom' },
-      });
-    }
   };
 
   const indPresetId = components.inductor.presetId ?? 'custom';
@@ -477,11 +469,17 @@ export function DeviceConfigPanel({
                 <span>电感预设（磁芯 + 绕组）</span>
                 <button
                   type="button"
-                  onClick={() => setIndManagerOpen(true)}
-                  className="flex items-center gap-1 rounded-md border border-slate-200 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600 transition hover:border-indigo-500/60 hover:text-indigo-700 dark:border-slate-700 dark:text-slate-300 dark:hover:border-indigo-400/60 dark:hover:text-indigo-300"
+                  onClick={() =>
+                    onOpenMagneticsDesigner?.({
+                      presetId: indPresetId,
+                      inductor: components.inductor,
+                    })
+                  }
+                  title="在独立磁件工作台中设计或编辑电感预设"
+                  className="flex items-center gap-1 rounded-md border border-indigo-500/40 bg-indigo-500/10 px-1.5 py-0.5 text-[10px] font-semibold text-indigo-700 transition hover:bg-indigo-500/20 dark:border-indigo-400/40 dark:text-indigo-300"
                 >
-                  <Settings2 className="h-3 w-3" />
-                  管理预设
+                  <Magnet className="h-3 w-3" />
+                  设计 / 管理
                 </button>
               </div>
               <select
@@ -646,20 +644,6 @@ export function DeviceConfigPanel({
             setManagerOpen(false);
           }}
           onClose={() => setManagerOpen(false)}
-        />
-      ) : null}
-
-      {indManagerOpen ? (
-        <InductorPresetModal
-          presets={indPresets}
-          currentPresetId={indPresetId}
-          seedParams={components.inductor}
-          onChange={handleInductorLibraryChange}
-          onApply={(id) => {
-            applyInductorPreset(id);
-            setIndManagerOpen(false);
-          }}
-          onClose={() => setIndManagerOpen(false)}
         />
       ) : null}
     </div>

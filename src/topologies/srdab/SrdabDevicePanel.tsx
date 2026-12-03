@@ -4,6 +4,7 @@ import {
   ChevronRight,
   Cpu,
   Layers,
+  Magnet,
   Settings2,
   Zap,
 } from 'lucide-react';
@@ -19,16 +20,25 @@ import {
   type MosfetPreset,
 } from '../../presets/devicePresets';
 import {
+  loadInductorPresetLibrary,
+  type InductorPreset,
+} from '../../presets/inductorPresetLibrary';
+import {
   loadMosfetPresetLibrary,
   saveMosfetPresetLibrary,
 } from '../../presets/presetLibrary';
-import type { MosfetParams } from '../../types/components';
+import type { InductorParams, MosfetParams } from '../../types/components';
 import { PRESET_LIBRARIES_UPDATED_EVENT } from '../../utils/presetBundleIO';
+import { applyInductorPresetToTopologyParams } from '../../utils/topologyMagneticsBridge';
 import type { SrdabMagLossMode, SrdabParams } from './engine';
 
 interface SrdabDevicePanelProps {
   params: SrdabParams;
   onChangeParams: (patch: Partial<SrdabParams>) => void;
+  onOpenMagneticsDesigner?: (seed?: {
+    presetId?: string;
+    inductor?: InductorParams;
+  }) => void;
 }
 
 function presetToPriPatch(preset: MosfetPreset): Partial<SrdabParams> {
@@ -71,6 +81,7 @@ const selectCls =
 export function SrdabDevicePanel({
   params,
   onChangeParams,
+  onOpenMagneticsDesigner,
 }: SrdabDevicePanelProps) {
   const [openSection, setOpenSection] = useState({
     mosfet: true,
@@ -81,6 +92,9 @@ export function SrdabDevicePanel({
   const [presets, setPresets] = useState<MosfetPreset[]>(() =>
     loadMosfetPresetLibrary(),
   );
+  const [inductorPresets, setInductorPresets] = useState<InductorPreset[]>(() =>
+    loadInductorPresetLibrary(),
+  );
   const [managerOpen, setManagerOpen] = useState(false);
 
   useEffect(() => {
@@ -88,10 +102,22 @@ export function SrdabDevicePanel({
   }, [presets]);
 
   useEffect(() => {
-    const sync = () => setPresets(loadMosfetPresetLibrary());
+    const sync = () => {
+      setPresets(loadMosfetPresetLibrary());
+      setInductorPresets(loadInductorPresetLibrary());
+    };
     window.addEventListener(PRESET_LIBRARIES_UPDATED_EVENT, sync);
     return () => window.removeEventListener(PRESET_LIBRARIES_UPDATED_EVENT, sync);
   }, []);
+
+  const applyInductorPreset = (presetId: string) => {
+    const found = inductorPresets.find((p) => p.id === presetId);
+    if (!found) return;
+    const patch = applyInductorPresetToTopologyParams('srdab', found);
+    if (patch) {
+      onChangeParams(patch as Partial<SrdabParams>);
+    }
+  };
 
   // Derived resonant tank quantities
   const derived = useMemo(() => {
@@ -113,7 +139,16 @@ export function SrdabDevicePanel({
   const nParPri = Math.max(1, Math.round(params.nParallelPri || 1));
   const nParSec = Math.max(1, Math.round(params.nParallelSec || 1));
 
-  const powerCores = useMemo(() => CORE_CATALOG.slice(0, 160), []);
+  const powerCores = useMemo(() => {
+    const list = CORE_CATALOG.slice(0, 160);
+    for (const id of [params.trCoreCatalogId, params.lrCoreCatalogId]) {
+      if (id && !list.some((c) => c.id === id)) {
+        const found = findCore(id);
+        if (found) list.unshift(found);
+      }
+    }
+    return list;
+  }, [params.trCoreCatalogId, params.lrCoreCatalogId]);
 
   const applyPreset = (presetId: string) => {
     const found = presets.find((p) => p.id === presetId);
@@ -585,6 +620,36 @@ export function SrdabDevicePanel({
               </div>
             ) : (
               <div className="space-y-2.5">
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
+                    <span>复用电感预设库（谐振电感 L_r）</span>
+                    <button
+                      type="button"
+                      onClick={() => onOpenMagneticsDesigner?.()}
+                      title="在独立磁件工作台中设计或编辑电感预设"
+                      className="flex items-center gap-1 rounded-md border border-indigo-500/40 bg-indigo-500/10 px-1.5 py-0.5 text-[10px] font-semibold text-indigo-700 transition hover:bg-indigo-500/20 dark:border-indigo-400/40 dark:text-indigo-300"
+                    >
+                      <Magnet className="h-3 w-3" />
+                      设计 / 管理
+                    </button>
+                  </div>
+                  <select
+                    aria-label="从电感预设库载入谐振电感"
+                    value=""
+                    onChange={(e) => {
+                      if (e.target.value) applyInductorPreset(e.target.value);
+                    }}
+                    className={selectCls}
+                  >
+                    <option value="">选择已有电感预设载入 L_r 参数…</option>
+                    {inductorPresets.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
                 <div className="flex items-center justify-between">
                   <span className="text-[11px] text-slate-500 dark:text-slate-400">
                     铁损模式

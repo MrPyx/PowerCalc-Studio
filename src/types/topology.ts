@@ -1,6 +1,6 @@
 import type { ComponentType } from 'react';
 import type { SliderRange } from '../utils/sliderRanges';
-import type { ComponentConfig } from './components';
+import type { ComponentConfig, InductorParams } from './components';
 import type { SimulationResult } from './engine';
 
 export type FieldType = 'number' | 'select' | 'segmented' | 'phase-count' | 'toggle';
@@ -152,6 +152,10 @@ export interface TopologyPlugin<
   SidebarDevicePanel?: ComponentType<{
     params: TParams;
     onChangeParams: (patch: Partial<TParams>) => void;
+    onOpenMagneticsDesigner?: (seed?: {
+      presetId?: string;
+      inductor?: InductorParams;
+    }) => void;
   }>;
   /** Optional footer rendered at the bottom of a sidebar parameter group. */
   SidebarGroupFooter?: ComponentType<{

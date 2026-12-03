@@ -1,0 +1,1095 @@
+import { useEffect, useMemo, useState } from 'react';
+import {
+  AlertTriangle,
+  ArrowDownToLine,
+  ArrowLeft,
+  Check,
+  CheckCircle2,
+  CopyPlus,
+  Flame,
+  Gauge,
+  Info,
+  Layers,
+  Magnet,
+  Ruler,
+  Save,
+  Sparkles,
+  XCircle,
+  Zap,
+} from 'lucide-react';
+import {
+  DEFAULT_BOBBIN_GEOMETRY,
+  DEFAULT_OPERATING_SPEC,
+  autoDescribeInductorDesign,
+  buildInductorParamsFromDesign,
+  calculateInductorDesign,
+  extractDesignInputFromInductorParams,
+  type InductorDesignInput,
+} from '../../engine/magneticsDesigner';
+import { factoryInductorPresets } from '../../presets/inductorPresetLibrary';
+import {
+  DEFAULT_CORE,
+  DEFAULT_WINDING,
+  type InductorPreset,
+} from '../../presets/inductorPresets';
+import type { InductorParams } from '../../types/components';
+import type { TopologyInductorContext } from '../../utils/topologyMagneticsBridge';
+import { MagneticsLibraryCard } from './MagneticsLibraryCard';
+import { MagneticsSidebar } from './MagneticsSidebar';
+
+export interface MagneticsLaunchSeed {
+  nonce: number;
+  presetId?: string;
+  inductor?: InductorParams;
+}
+
+interface MagneticsWorkbenchProps {
+  presets: InductorPreset[];
+  onChangePresets: (next: InductorPreset[]) => void;
+  topologyContext: TopologyInductorContext;
+  launchSeed: MagneticsLaunchSeed | null;
+  onApplyPresetToTopology: (preset: InductorPreset) => void;
+  onBackToTopology: () => void;
+  onNotify: (kind: 'success' | 'error', text: string) => void;
+}
+
+function makePresetId(): string {
+  return `ind-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+}
+
+function defaultDesignInput(): InductorDesignInput {
+  return {
+    targetInductance_uH: 10,
+    core: { ...DEFAULT_CORE },
+    winding: { ...DEFAULT_WINDING },
+    bobbin: { ...DEFAULT_BOBBIN_GEOMETRY },
+    operating: { ...DEFAULT_OPERATING_SPEC },
+    rth_CPerW: 15,
+  };
+}
+
+function formatResistance(mOhm: number): string {
+  if (!Number.isFinite(mOhm)) return '—';
+  if (mOhm < 0.01) return `${(mOhm * 1e3).toFixed(1)} µΩ`;
+  if (mOhm >= 1000) return `${(mOhm / 1000).toFixed(3)} Ω`;
+  return `${mOhm.toFixed(2)} mΩ`;
+}
+
+export function MagneticsWorkbench({
+  presets,
+  onChangePresets,
+  topologyContext,
+  launchSeed,
+  onApplyPresetToTopology,
+  onBackToTopology,
+  onNotify,
+}: MagneticsWorkbenchProps) {
+  const initialPreset = presets[0] ?? null;
+
+  const [activePresetId, setActivePresetId] = useState<string | null>(
+    initialPreset?.id ?? null,
+  );
+  const [label, setLabel] = useState<string>(
+    initialPreset?.label ?? '新电感设计',
+  );
+  const [subtitle, setSubtitle] = useState<string>(
+    initialPreset?.subtitle ?? '',
+  );
+  const [designInput, setDesignInput] = useState<InductorDesignInput>(() =>
+    initialPreset
+      ? extractDesignInputFromInductorParams(
+          initialPreset.params,
+          DEFAULT_CORE,
+          DEFAULT_WINDING,
+        )
+      : defaultDesignInput(),
+  );
+  const [savedFlash, setSavedFlash] = useState(false);
+
+  // When launched from a topology sidebar's "设计/管理" button, hydrate editor
+  useEffect(() => {
+    if (!launchSeed) return;
+    if (launchSeed.presetId && launchSeed.presetId !== 'custom') {
+      const found = presets.find((p) => p.id === launchSeed.presetId);
+      if (found) {
+        setActivePresetId(found.id);
+        setLabel(found.label);
+        setSubtitle(found.subtitle);
+        setDesignInput(
+          extractDesignInputFromInductorParams(
+            found.params,
+            DEFAULT_CORE,
+            DEFAULT_WINDING,
+          ),
+        );
+        return;
+      }
+    }
+    if (launchSeed.inductor) {
+      const seedInput = extractDesignInputFromInductorParams(
+        launchSeed.inductor,
+        DEFAULT_CORE,
+        DEFAULT_WINDING,
+      );
+      if (topologyContext.supported) {
+        seedInput.targetInductance_uH = topologyContext.targetInductance_uH;
+        seedInput.operating = { ...topologyContext.operating };
+      }
+      setActivePresetId(null);
+      setLabel(
+        launchSeed.inductor.name && launchSeed.inductor.name !== '自定义电感'
+          ? launchSeed.inductor.name
+          : `${topologyContext.topologyLabel} · ${topologyContext.componentLabel}`,
+      );
+      setSubtitle(topologyContext.summaryText);
+      setDesignInput(seedInput);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [launchSeed?.nonce]);
+
+  const result = useMemo(
+    () => calculateInductorDesign(designInput),
+    [designInput],
+  );
+
+  const activePreset = useMemo(
+    () => presets.find((p) => p.id === activePresetId) ?? null,
+    [presets, activePresetId],
+  );
+
+  const draftParams = useMemo(
+    () =>
+      buildInductorParamsFromDesign(designInput, result, {
+        presetId: activePreset?.id ?? 'custom',
+        name: label.trim() || '自定义电感',
+      }),
+    [designInput, result, activePreset?.id, label],
+  );
+
+  const isDirty = useMemo(() => {
+    if (!activePreset) return true;
+    return (
+      label.trim() !== activePreset.label ||
+      subtitle.trim() !== activePreset.subtitle ||
+      JSON.stringify(draftParams) !== JSON.stringify(activePreset.params)
+    );
+  }, [activePreset, label, subtitle, draftParams]);
+
+  const triggerSavedFlash = () => {
+    setSavedFlash(true);
+    window.setTimeout(() => setSavedFlash(false), 1500);
+  };
+
+  const handleAutoName = () => {
+    const auto = autoDescribeInductorDesign(designInput, result);
+    setLabel(auto.label);
+    setSubtitle(auto.subtitle);
+  };
+
+  const handleImportTopologyOperating = () => {
+    if (!topologyContext.supported) return;
+    setDesignInput((prev) => ({
+      ...prev,
+      targetInductance_uH: Number(
+        topologyContext.targetInductance_uH.toFixed(3),
+      ),
+      operating: { ...topologyContext.operating },
+    }));
+    onNotify(
+      'success',
+      `已导入「${topologyContext.topologyLabel}」工况：${topologyContext.summaryText}`,
+    );
+  };
+
+  const saveCurrentDesign = (forceNew: boolean): InductorPreset | null => {
+    const auto = autoDescribeInductorDesign(designInput, result);
+    const finalLabel = label.trim() || auto.label;
+    const finalSubtitle = subtitle.trim() || auto.subtitle;
+
+    if (!forceNew && activePreset) {
+      const updated: InductorPreset = {
+        ...activePreset,
+        label: finalLabel,
+        subtitle: finalSubtitle,
+        params: buildInductorParamsFromDesign(designInput, result, {
+          presetId: activePreset.id,
+          name: finalLabel,
+        }),
+      };
+      onChangePresets(
+        presets.map((p) => (p.id === updated.id ? updated : p)),
+      );
+      setLabel(finalLabel);
+      setSubtitle(finalSubtitle);
+      triggerSavedFlash();
+      onNotify('success', `已更新磁件预设：${finalLabel}`);
+      return updated;
+    }
+
+    const id = makePresetId();
+    const created: InductorPreset = {
+      id,
+      label: finalLabel,
+      subtitle: finalSubtitle,
+      params: buildInductorParamsFromDesign(designInput, result, {
+        presetId: id,
+        name: finalLabel,
+      }),
+    };
+    onChangePresets([...presets, created]);
+    setActivePresetId(id);
+    setLabel(finalLabel);
+    setSubtitle(finalSubtitle);
+    triggerSavedFlash();
+    onNotify('success', `已保存到电感磁件库：${finalLabel}`);
+    return created;
+  };
+
+  const handleSaveAndApply = () => {
+    const saved = saveCurrentDesign(false);
+    if (saved) {
+      onApplyPresetToTopology(saved);
+    }
+  };
+
+  const handleSelectPreset = (preset: InductorPreset) => {
+    setActivePresetId(preset.id);
+    setLabel(preset.label);
+    setSubtitle(preset.subtitle);
+    setDesignInput(
+      extractDesignInputFromInductorParams(
+        preset.params,
+        DEFAULT_CORE,
+        DEFAULT_WINDING,
+      ),
+    );
+  };
+
+  const handleNewDesign = () => {
+    const base = defaultDesignInput();
+    if (topologyContext.supported) {
+      base.targetInductance_uH = Number(
+        topologyContext.targetInductance_uH.toFixed(3),
+      );
+      base.operating = { ...topologyContext.operating };
+    }
+    setActivePresetId(null);
+    setLabel('');
+    setSubtitle('');
+    setDesignInput(base);
+  };
+
+  const handleRenamePreset = (id: string, nextLabel: string) => {
+    onChangePresets(
+      presets.map((p) =>
+        p.id === id
+          ? { ...p, label: nextLabel, params: { ...p.params, name: nextLabel } }
+          : p,
+      ),
+    );
+    if (activePresetId === id) {
+      setLabel(nextLabel);
+    }
+  };
+
+  const handleDeletePreset = (id: string) => {
+    const next = presets.filter((p) => p.id !== id);
+    onChangePresets(next);
+    if (activePresetId === id) {
+      const fallback = next[0] ?? null;
+      if (fallback) {
+        handleSelectPreset(fallback);
+      } else {
+        setActivePresetId(null);
+      }
+    }
+    onNotify('success', '已从磁件库删除该电感预设');
+  };
+
+  const handleFactoryReset = () => {
+    const next = factoryInductorPresets();
+    onChangePresets(next);
+    if (next[0]) handleSelectPreset(next[0]);
+    onNotify('success', '已恢复出厂电感磁件库');
+  };
+
+  // Visual tones for KPI cards
+  const fitTone =
+    result.fitStatus === 'ok'
+      ? {
+          badge: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300',
+          border: 'border-emerald-500/30',
+          text: '可以绕下',
+          Icon: CheckCircle2,
+          iconCls: 'text-emerald-500',
+        }
+      : result.fitStatus === 'tight'
+        ? {
+            badge: 'bg-amber-500/15 text-amber-700 dark:text-amber-300',
+            border: 'border-amber-500/40',
+            text: '偏紧可绕',
+            Icon: AlertTriangle,
+            iconCls: 'text-amber-500',
+          }
+        : {
+            badge: 'bg-rose-500/15 text-rose-700 dark:text-rose-300',
+            border: 'border-rose-500/40',
+            text: '绕不下',
+            Icon: XCircle,
+            iconCls: 'text-rose-500',
+          };
+
+  const jTone =
+    result.currentDensityLevel === 'low'
+      ? {
+          label: '自然冷裕量足',
+          cls: 'text-emerald-600 dark:text-emerald-400',
+          badge: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300',
+        }
+      : result.currentDensityLevel === 'normal'
+        ? {
+            label: '常规自然/微风冷',
+            cls: 'text-cyan-700 dark:text-cyan-300',
+            badge: 'bg-cyan-500/15 text-cyan-700 dark:text-cyan-300',
+          }
+        : result.currentDensityLevel === 'high'
+          ? {
+              label: '建议风冷散热',
+              cls: 'text-amber-600 dark:text-amber-400',
+              badge: 'bg-amber-500/15 text-amber-700 dark:text-amber-300',
+            }
+          : {
+              label: '偏高·需强冷/加粗',
+              cls: 'text-rose-600 dark:text-rose-400',
+              badge: 'bg-rose-500/15 text-rose-700 dark:text-rose-300',
+            };
+
+  return (
+    <div className="mx-auto flex w-full max-w-[1920px] flex-1 flex-col gap-4 p-4 lg:flex-row">
+      {/* Left Sidebar: Core / Winding / Bobbin / Operating Inputs */}
+      <aside className="lab-scroll w-full shrink-0 space-y-3 lg:sticky lg:top-[68px] lg:max-h-[calc(100vh-84px)] lg:w-[390px] lg:overflow-y-auto lg:pr-1 xl:w-[410px]">
+        <div className="rounded-xl border border-indigo-500/25 bg-indigo-500/5 px-3.5 py-2.5 dark:border-indigo-500/25 dark:bg-indigo-950/25">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5 text-xs font-bold text-indigo-800 dark:text-indigo-300">
+              <Magnet className="h-3.5 w-3.5" />
+              <span>独立磁件设计工作台</span>
+            </div>
+            <button
+              type="button"
+              onClick={onBackToTopology}
+              className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-0.5 text-[10px] font-semibold text-slate-600 transition hover:border-cyan-500/50 hover:text-cyan-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
+            >
+              <ArrowLeft className="h-3 w-3" />
+              返回拓扑
+            </button>
+          </div>
+          <p className="mt-1 text-[11px] leading-relaxed text-slate-600 dark:text-slate-400">
+            基于佰磁磁芯尺寸库与材料库，实时校核铜扁线/利兹线绕制适配、线圈长度、DCR/Rac、电密、气隙与损耗，保存后可在各拓扑中直接调用。
+          </p>
+        </div>
+
+        <MagneticsSidebar
+          input={designInput}
+          result={result}
+          onChange={setDesignInput}
+        />
+      </aside>
+
+      {/* Right Dashboard: Action Bar, Warnings, KPIs, Detailed Breakdown, Saved Library */}
+      <main className="min-w-0 flex-1 space-y-4">
+        {/* Top Design Identity & Save/Sync Bar */}
+        <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-[#0e1726]">
+          <div className="flex flex-col gap-3 xl:flex-row xl:items-end xl:justify-between">
+            <div className="grid min-w-0 flex-1 grid-cols-1 gap-2.5 sm:grid-cols-2">
+              <label className="block space-y-1">
+                <div className="flex items-center justify-between">
+                  <span className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                    <span>磁件名称</span>
+                    <span
+                      className={`rounded-full px-1.5 py-px text-[10px] font-bold ${
+                        activePreset
+                          ? 'bg-indigo-500/15 text-indigo-700 dark:text-indigo-300'
+                          : 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                      }`}
+                    >
+                      {activePreset ? '编辑已有预设' : '新建磁件'}
+                    </span>
+                    {isDirty && activePreset ? (
+                      <span className="text-[10px] font-medium text-amber-600 dark:text-amber-400">
+                        · 未保存
+                      </span>
+                    ) : null}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleAutoName}
+                    className="inline-flex items-center gap-0.5 text-[10px] font-semibold text-cyan-600 hover:underline dark:text-cyan-400"
+                  >
+                    <Sparkles className="h-2.5 w-2.5" />
+                    自动命名
+                  </button>
+                </div>
+                <input
+                  type="text"
+                  value={label}
+                  onChange={(e) => setLabel(e.target.value)}
+                  placeholder="留空保存时将按感量/磁芯/线规自动命名"
+                  className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-900 outline-none focus:border-indigo-500 focus:bg-white dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                />
+              </label>
+
+              <label className="block space-y-1">
+                <span className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                  备注 / 应用场景
+                </span>
+                <input
+                  type="text"
+                  value={subtitle}
+                  onChange={(e) => setSubtitle(e.target.value)}
+                  placeholder="例如：48V→24V 1kW 交错半桥电感"
+                  className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs text-slate-800 outline-none focus:border-indigo-500 focus:bg-white dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                />
+              </label>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              {topologyContext.supported ? (
+                <button
+                  type="button"
+                  onClick={handleImportTopologyOperating}
+                  title={`导入当前「${topologyContext.topologyLabel}」电感工况：${topologyContext.summaryText}`}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-cyan-500/40 bg-cyan-500/10 px-3 py-1.5 text-xs font-semibold text-cyan-700 transition hover:bg-cyan-500/20 dark:text-cyan-300"
+                >
+                  <ArrowDownToLine className="h-3.5 w-3.5" />
+                  导入「{topologyContext.topologyLabel}」工况
+                </button>
+              ) : null}
+
+              <button
+                type="button"
+                onClick={() => saveCurrentDesign(false)}
+                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold text-white transition ${
+                  savedFlash
+                    ? 'bg-emerald-600'
+                    : 'bg-indigo-600 hover:bg-indigo-500'
+                }`}
+              >
+                {savedFlash ? (
+                  <>
+                    <Check className="h-3.5 w-3.5" />
+                    已保存
+                  </>
+                ) : (
+                  <>
+                    <Save className="h-3.5 w-3.5" />
+                    {activePreset ? '保存修改' : '保存到磁件库'}
+                  </>
+                )}
+              </button>
+
+              {activePreset ? (
+                <button
+                  type="button"
+                  onClick={() => saveCurrentDesign(true)}
+                  className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 transition hover:border-indigo-500/50 hover:text-indigo-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:text-indigo-300"
+                >
+                  <CopyPlus className="h-3.5 w-3.5" />
+                  另存为新磁件
+                </button>
+              ) : null}
+
+              {topologyContext.supported ? (
+                <button
+                  type="button"
+                  onClick={handleSaveAndApply}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white transition hover:bg-emerald-500"
+                >
+                  <Zap className="h-3.5 w-3.5" />
+                  保存并应用到当前拓扑
+                </button>
+              ) : null}
+            </div>
+          </div>
+        </section>
+
+        {/* Warnings / Diagnostics */}
+        {result.warnings.length > 0 ? (
+          <section className="space-y-1.5 rounded-xl border border-amber-500/30 bg-amber-500/5 p-3 dark:border-amber-500/30 dark:bg-amber-950/20">
+            {result.warnings.map((w, idx) => (
+              <div
+                key={idx}
+                className={`flex items-start gap-2 text-xs leading-snug ${
+                  w.severity === 'error'
+                    ? 'font-semibold text-rose-700 dark:text-rose-300'
+                    : w.severity === 'warn'
+                      ? 'font-medium text-amber-800 dark:text-amber-300'
+                      : 'text-slate-600 dark:text-slate-300'
+                }`}
+              >
+                {w.severity === 'error' ? (
+                  <XCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-rose-500" />
+                ) : w.severity === 'warn' ? (
+                  <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-500" />
+                ) : (
+                  <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-cyan-500" />
+                )}
+                <span>{w.text}</span>
+              </div>
+            ))}
+          </section>
+        ) : null}
+
+        {/* 6 Core Engineering KPI Cards */}
+        <section className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-6">
+          {/* 1. Fit Check */}
+          <div
+            className={`rounded-xl border bg-white p-3.5 shadow-sm dark:bg-[#0e1726] ${fitTone.border}`}
+          >
+            <div className="flex items-center justify-between text-[11px] font-medium text-slate-500 dark:text-slate-400">
+              <span>窗口能否绕下</span>
+              <fitTone.Icon className={`h-4 w-4 ${fitTone.iconCls}`} />
+            </div>
+            <div className="mt-1.5 flex items-baseline gap-2">
+              <span
+                className={`rounded-md px-2 py-0.5 text-sm font-bold ${fitTone.badge}`}
+              >
+                {fitTone.text}
+              </span>
+            </div>
+            <div className="mt-2 font-mono text-[11px] text-slate-500 dark:text-slate-400">
+              宽 {Number.isFinite(result.widthUtilPct) ? result.widthUtilPct.toFixed(0) : '∞'}% · 高{' '}
+              {Number.isFinite(result.heightUtilPct) ? result.heightUtilPct.toFixed(0) : '∞'}% · Ku{' '}
+              {(result.copperFillFactor_Ku * 100).toFixed(1)}%
+            </div>
+          </div>
+
+          {/* 2. Coil Length & Weight */}
+          <div className="rounded-xl border border-slate-200 bg-white p-3.5 shadow-sm dark:border-slate-800 dark:bg-[#0e1726]">
+            <div className="flex items-center justify-between text-[11px] font-medium text-slate-500 dark:text-slate-400">
+              <span>线圈总长度</span>
+              <Ruler className="h-4 w-4 text-cyan-500" />
+            </div>
+            <div className="mt-1 font-mono text-xl font-bold text-slate-900 dark:text-slate-50">
+              {result.totalLength_m.toFixed(3)}
+              <span className="ml-1 text-xs font-medium text-slate-400">m</span>
+            </div>
+            <div className="mt-1.5 font-mono text-[11px] text-slate-500 dark:text-slate-400">
+              MLT {result.avgMlt_mm.toFixed(1)}mm · 线重{' '}
+              {result.conductorWeight_g.toFixed(1)}g
+            </div>
+          </div>
+
+          {/* 3. Coil Resistance */}
+          <div className="rounded-xl border border-slate-200 bg-white p-3.5 shadow-sm dark:border-slate-800 dark:bg-[#0e1726]">
+            <div className="flex items-center justify-between text-[11px] font-medium text-slate-500 dark:text-slate-400">
+              <span>线圈电阻 (25°C)</span>
+              <Zap className="h-4 w-4 text-amber-500" />
+            </div>
+            <div className="mt-1 font-mono text-xl font-bold text-slate-900 dark:text-slate-50">
+              {formatResistance(result.dcr25_mOhm)}
+            </div>
+            <div className="mt-1.5 font-mono text-[11px] text-slate-500 dark:text-slate-400">
+              热态 {formatResistance(result.dcrHot_mOhm)} · R_ac/R_dc{' '}
+              {result.racOverRdc.toFixed(2)}
+            </div>
+          </div>
+
+          {/* 4. Current Density */}
+          <div className="rounded-xl border border-slate-200 bg-white p-3.5 shadow-sm dark:border-slate-800 dark:bg-[#0e1726]">
+            <div className="flex items-center justify-between text-[11px] font-medium text-slate-500 dark:text-slate-400">
+              <span>线圈电密 J</span>
+              <Gauge className="h-4 w-4 text-indigo-500" />
+            </div>
+            <div className={`mt-1 font-mono text-xl font-bold ${jTone.cls}`}>
+              {Number.isFinite(result.currentDensity_A_per_mm2)
+                ? result.currentDensity_A_per_mm2.toFixed(2)
+                : '∞'}
+              <span className="ml-1 text-xs font-medium text-slate-400">
+                A/mm²
+              </span>
+            </div>
+            <div className="mt-1.5 flex items-center justify-between gap-1 text-[10px]">
+              <span className={`rounded px-1.5 py-0.5 font-semibold ${jTone.badge}`}>
+                {jTone.label}
+              </span>
+              <span className="font-mono text-slate-400">
+                S={result.totalConductorBareArea_mm2.toFixed(2)}mm²
+              </span>
+            </div>
+          </div>
+
+          {/* 5. Air Gap & Saturation */}
+          <div className="rounded-xl border border-slate-200 bg-white p-3.5 shadow-sm dark:border-slate-800 dark:bg-[#0e1726]">
+            <div className="flex items-center justify-between text-[11px] font-medium text-slate-500 dark:text-slate-400">
+              <span>所需总气隙 l_g</span>
+              <Magnet className="h-4 w-4 text-violet-500" />
+            </div>
+            <div className="mt-1 font-mono text-xl font-bold text-slate-900 dark:text-slate-50">
+              {result.needsMoreTurnsForL
+                ? '超上限'
+                : result.requiredGap_mm.toFixed(2)}
+              {!result.needsMoreTurnsForL ? (
+                <span className="ml-1 text-xs font-medium text-slate-400">
+                  mm
+                </span>
+              ) : null}
+            </div>
+            <div className="mt-1.5 font-mono text-[11px] text-slate-500 dark:text-slate-400">
+              B_pk {result.bpk_mT.toFixed(0)}/{result.bsat_mT.toFixed(0)}mT (
+              {(result.saturationRatio * 100).toFixed(0)}%)
+            </div>
+          </div>
+
+          {/* 6. Total Loss & Temp Rise */}
+          <div className="rounded-xl border border-slate-200 bg-white p-3.5 shadow-sm dark:border-slate-800 dark:bg-[#0e1726]">
+            <div className="flex items-center justify-between text-[11px] font-medium text-slate-500 dark:text-slate-400">
+              <span>总损耗 & 估算温升</span>
+              <Flame className="h-4 w-4 text-rose-500" />
+            </div>
+            <div className="mt-1 font-mono text-xl font-bold text-slate-900 dark:text-slate-50">
+              {result.totalLoss_W.toFixed(2)}
+              <span className="ml-1 text-xs font-medium text-slate-400">W</span>
+            </div>
+            <div className="mt-1.5 font-mono text-[11px] text-slate-500 dark:text-slate-400">
+              ΔT≈{result.tempRise_C.toFixed(1)}°C · T≈
+              {result.estimatedHotSpot_C.toFixed(0)}°C
+            </div>
+          </div>
+        </section>
+
+        {/* Detailed 2-Column Engineering Breakdown */}
+        <section className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+          {/* Card A: Winding Geometry, Window Fit & Layer-by-Layer MLT */}
+          <div className="space-y-4 rounded-xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-[#0e1726]">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-2.5 dark:border-slate-800">
+              <div className="flex items-center gap-2">
+                <Layers className="h-4 w-4 text-cyan-500" />
+                <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
+                  绕组窗口校核与逐层长度明细
+                </h3>
+              </div>
+              <span className="font-mono text-[11px] text-slate-500 dark:text-slate-400">
+                单匝占宽 {result.turnPitchWidth_mm.toFixed(2)}mm × 层高{' '}
+                {result.layerThickness_mm.toFixed(2)}mm
+              </span>
+            </div>
+
+            {/* Dual Fit Progress Bars */}
+            <div className="space-y-3">
+              <div className="space-y-1">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="font-medium text-slate-700 dark:text-slate-200">
+                    幅宽方向占用（每满层 {result.turnsPerFullLayer} 匝）
+                  </span>
+                  <span
+                    className={`font-mono font-semibold ${
+                      result.widthFits
+                        ? 'text-slate-700 dark:text-slate-200'
+                        : 'text-rose-600 dark:text-rose-400'
+                    }`}
+                  >
+                    {result.usedWidth_mm.toFixed(2)} /{' '}
+                    {result.usableWindowWidth_mm.toFixed(2)} mm (
+                    {Number.isFinite(result.widthUtilPct)
+                      ? result.widthUtilPct.toFixed(1)
+                      : '∞'}
+                    %)
+                  </span>
+                </div>
+                <div className="h-2 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+                  <div
+                    className={`h-full rounded-full transition-all ${
+                      !result.widthFits
+                        ? 'bg-rose-500'
+                        : result.widthUtilPct > 92
+                          ? 'bg-amber-500'
+                          : 'bg-cyan-500'
+                    }`}
+                    style={{
+                      width: `${Math.min(100, Number.isFinite(result.widthUtilPct) ? result.widthUtilPct : 100)}%`,
+                    }}
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-1">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="font-medium text-slate-700 dark:text-slate-200">
+                    径向高度占用（共 {result.layers} 层，含层间胶带）
+                  </span>
+                  <span
+                    className={`font-mono font-semibold ${
+                      result.heightFits
+                        ? 'text-slate-700 dark:text-slate-200'
+                        : 'text-rose-600 dark:text-rose-400'
+                    }`}
+                  >
+                    {result.usedHeight_mm.toFixed(2)} /{' '}
+                    {result.usableWindowHeight_mm.toFixed(2)} mm (
+                    {Number.isFinite(result.heightUtilPct)
+                      ? result.heightUtilPct.toFixed(1)
+                      : '∞'}
+                    %)
+                  </span>
+                </div>
+                <div className="h-2 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+                  <div
+                    className={`h-full rounded-full transition-all ${
+                      !result.heightFits
+                        ? 'bg-rose-500'
+                        : result.heightUtilPct > 90
+                          ? 'bg-amber-500'
+                          : 'bg-indigo-500'
+                    }`}
+                    style={{
+                      width: `${Math.min(100, Number.isFinite(result.heightUtilPct) ? result.heightUtilPct : 100)}%`,
+                    }}
+                  />
+                </div>
+              </div>
+            </div>
+
+            {/* Key Geometry Metrics Grid */}
+            <div className="grid grid-cols-2 gap-2 rounded-lg bg-slate-50 p-3 text-xs dark:bg-slate-900/70 sm:grid-cols-3">
+              <div>
+                <div className="text-[10px] text-slate-500 dark:text-slate-400">
+                  裸窗口面积 A_w
+                </div>
+                <div className="font-mono font-semibold text-slate-800 dark:text-slate-100">
+                  {result.coreWindowArea_mm2.toFixed(1)} mm²
+                </div>
+              </div>
+              <div>
+                <div className="text-[10px] text-slate-500 dark:text-slate-400">
+                  裸铜填充系数 K_u
+                </div>
+                <div className="font-mono font-semibold text-slate-800 dark:text-slate-100">
+                  {(result.copperFillFactor_Ku * 100).toFixed(1)} %
+                </div>
+              </div>
+              <div>
+                <div className="text-[10px] text-slate-500 dark:text-slate-400">
+                  单层最多 / 窗口最多
+                </div>
+                <div className="font-mono font-semibold text-slate-800 dark:text-slate-100">
+                  {result.maxTurnsPerLayer} 匝 / {result.maxTotalTurnsFit} 匝
+                </div>
+              </div>
+              <div>
+                <div className="text-[10px] text-slate-500 dark:text-slate-400">
+                  单根 / 总导体截面积
+                </div>
+                <div className="font-mono font-semibold text-slate-800 dark:text-slate-100">
+                  {result.singleConductorBareArea_mm2.toFixed(2)} /{' '}
+                  {result.totalConductorBareArea_mm2.toFixed(2)} mm²
+                </div>
+              </div>
+              <div>
+                <div className="text-[10px] text-slate-500 dark:text-slate-400">
+                  绕组净长 / 含引线
+                </div>
+                <div className="font-mono font-semibold text-slate-800 dark:text-slate-100">
+                  {result.windingLengthNoLeads_m.toFixed(3)} /{' '}
+                  {result.totalLength_m.toFixed(3)} m
+                </div>
+              </div>
+              <div>
+                <div className="text-[10px] text-slate-500 dark:text-slate-400">
+                  导体重量 / 总重
+                </div>
+                <div className="font-mono font-semibold text-slate-800 dark:text-slate-100">
+                  {result.conductorWeight_g.toFixed(1)} g /{' '}
+                  {result.totalWeight_g !== null
+                    ? `${result.totalWeight_g.toFixed(1)} g`
+                    : '—'}
+                </div>
+              </div>
+            </div>
+
+            {/* Layer-by-Layer MLT Breakdown Table */}
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead>
+                  <tr className="border-b border-slate-100 text-[10px] text-slate-500 dark:border-slate-800 dark:text-slate-400">
+                    <th className="py-1.5 font-semibold">层号</th>
+                    <th className="px-2 py-1.5 font-semibold">本层匝数</th>
+                    <th className="px-2 py-1.5 font-semibold">中心偏置 (mm)</th>
+                    <th className="px-2 py-1.5 font-semibold">本层 MLT (mm)</th>
+                    <th className="py-1.5 pl-2 text-right font-semibold">
+                      本层线长 (m)
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 font-mono text-[11px] dark:divide-slate-800/70">
+                  {result.layerDetails.map((row) => (
+                    <tr key={row.layerIndex}>
+                      <td className="py-1.5 font-sans font-semibold text-slate-700 dark:text-slate-200">
+                        第 {row.layerIndex} 层
+                      </td>
+                      <td className="px-2 py-1.5 text-slate-700 dark:text-slate-300">
+                        {row.turns} Ts
+                      </td>
+                      <td className="px-2 py-1.5 text-slate-600 dark:text-slate-400">
+                        {row.radialOffset_mm.toFixed(2)}
+                      </td>
+                      <td className="px-2 py-1.5 text-slate-700 dark:text-slate-300">
+                        {row.mlt_mm.toFixed(1)}
+                      </td>
+                      <td className="py-1.5 pl-2 text-right font-semibold text-cyan-700 dark:text-cyan-300">
+                        {row.length_m.toFixed(4)}
+                      </td>
+                    </tr>
+                  ))}
+                  <tr className="bg-slate-50/80 font-semibold dark:bg-slate-900/60">
+                    <td className="py-1.5 font-sans text-slate-700 dark:text-slate-200">
+                      合计 (+引线 {designInput.bobbin.leadLength_mm}mm)
+                    </td>
+                    <td className="px-2 py-1.5 text-slate-800 dark:text-slate-100">
+                      {result.turns} Ts
+                    </td>
+                    <td className="px-2 py-1.5 text-slate-400">—</td>
+                    <td className="px-2 py-1.5 text-slate-800 dark:text-slate-100">
+                      均 {result.avgMlt_mm.toFixed(1)}
+                    </td>
+                    <td className="py-1.5 pl-2 text-right text-cyan-700 dark:text-cyan-300">
+                      {result.totalLength_m.toFixed(4)} m
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          {/* Card B: Electromagnetic, Air Gap & Loss Breakdown */}
+          <div className="space-y-4 rounded-xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-[#0e1726]">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-2.5 dark:border-slate-800">
+              <div className="flex items-center gap-2">
+                <Magnet className="h-4 w-4 text-violet-500" />
+                <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
+                  磁路气隙、饱和裕量与损耗温升
+                </h3>
+              </div>
+              <span className="font-mono text-[11px] text-slate-500 dark:text-slate-400">
+                评估温度 {designInput.operating.operatingTemp_C}°C ·{' '}
+                {designInput.operating.fsw_kHz} kHz
+              </span>
+            </div>
+
+            {/* Flux Saturation Progress Bar */}
+            <div className="space-y-1.5 rounded-lg bg-slate-50 p-3 dark:bg-slate-900/70">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <span className="font-semibold text-slate-700 dark:text-slate-200">
+                  磁通密度与饱和裕量
+                </span>
+                <div className="flex items-center gap-3 font-mono text-[11px]">
+                  <span className="text-slate-600 dark:text-slate-300">
+                    B_ac = <strong>{result.bac_mT.toFixed(1)}</strong> mT
+                  </span>
+                  <span
+                    className={
+                      result.saturationRatio >= 1
+                        ? 'font-bold text-rose-600 dark:text-rose-400'
+                        : result.saturationRatio >= 0.8
+                          ? 'font-bold text-amber-600 dark:text-amber-400'
+                          : 'font-bold text-emerald-600 dark:text-emerald-400'
+                    }
+                  >
+                    B_pk {result.bpk_mT.toFixed(1)} / B_sat{' '}
+                    {result.bsat_mT.toFixed(0)} mT (
+                    {(result.saturationRatio * 100).toFixed(1)}%)
+                  </span>
+                </div>
+              </div>
+              <div className="h-2 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
+                <div
+                  className={`h-full rounded-full transition-all ${
+                    result.saturationRatio >= 1
+                      ? 'bg-rose-500'
+                      : result.saturationRatio >= 0.8
+                        ? 'bg-amber-500'
+                        : 'bg-emerald-500'
+                  }`}
+                  style={{
+                    width: `${Math.min(100, result.saturationRatio * 100)}%`,
+                  }}
+                />
+              </div>
+            </div>
+
+            {/* Air Gap & Magnetic Reluctance Table */}
+            <div className="grid grid-cols-2 gap-2.5 text-xs sm:grid-cols-3">
+              <div className="rounded-lg border border-slate-100 p-2.5 dark:border-slate-800">
+                <div className="text-[10px] text-slate-500 dark:text-slate-400">
+                  未开气隙最大电感
+                </div>
+                <div className="mt-0.5 font-mono text-sm font-bold text-slate-800 dark:text-slate-100">
+                  {result.ungappedL_uH >= 1000
+                    ? `${(result.ungappedL_uH / 1000).toFixed(2)} mH`
+                    : `${result.ungappedL_uH.toFixed(1)} µH`}
+                </div>
+                <div className="font-mono text-[10px] text-slate-400">
+                  AL₀ = {result.ungappedAl_nH.toFixed(0)} nH/N²
+                </div>
+              </div>
+
+              <div className="rounded-lg border border-slate-100 p-2.5 dark:border-slate-800">
+                <div className="text-[10px] text-slate-500 dark:text-slate-400">
+                  理想气隙 → 修正气隙 l_g
+                </div>
+                <div className="mt-0.5 font-mono text-sm font-bold text-violet-700 dark:text-violet-300">
+                  {result.idealGap_mm.toFixed(2)} →{' '}
+                  {result.requiredGap_mm.toFixed(2)} mm
+                </div>
+                <div className="font-mono text-[10px] text-slate-400">
+                  边缘系数 F_f = {result.fringingFactor.toFixed(3)}
+                </div>
+              </div>
+
+              <div className="rounded-lg border border-slate-100 p-2.5 dark:border-slate-800">
+                <div className="text-[10px] text-slate-500 dark:text-slate-400">
+                  开隙后 AL / 有效 μ_e
+                </div>
+                <div className="mt-0.5 font-mono text-sm font-bold text-slate-800 dark:text-slate-100">
+                  {result.gappedAl_nH.toFixed(1)} nH/N²
+                </div>
+                <div className="font-mono text-[10px] text-slate-400">
+                  μ_e ≈ {result.effectiveMu.toFixed(1)}
+                </div>
+              </div>
+            </div>
+
+            {/* Resistance, Loss & Thermal Breakdown */}
+            <div className="space-y-2 border-t border-slate-100 pt-3 dark:border-slate-800">
+              <div className="text-xs font-semibold text-slate-700 dark:text-slate-200">
+                交流效应、损耗分布与温升估算
+              </div>
+              <div className="grid grid-cols-2 gap-2 rounded-lg bg-slate-50 p-3 text-xs dark:bg-slate-900/70 sm:grid-cols-3">
+                <div>
+                  <div className="text-[10px] text-slate-500 dark:text-slate-400">
+                    趋肤深度 δ ({designInput.operating.fsw_kHz}kHz)
+                  </div>
+                  <div className="font-mono font-semibold text-slate-800 dark:text-slate-100">
+                    {result.skinDepth_mm.toFixed(3)} mm
+                  </div>
+                </div>
+                <div>
+                  <div className="text-[10px] text-slate-500 dark:text-slate-400">
+                    高频系数 R_ac / R_dc
+                  </div>
+                  <div className="font-mono font-semibold text-slate-800 dark:text-slate-100">
+                    {result.racOverRdc.toFixed(3)}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-[10px] text-slate-500 dark:text-slate-400">
+                    DCR₂₅ / 热态 DCR
+                  </div>
+                  <div className="font-mono font-semibold text-slate-800 dark:text-slate-100">
+                    {formatResistance(result.dcr25_mOhm)} /{' '}
+                    {formatResistance(result.dcrHot_mOhm)}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-[10px] text-slate-500 dark:text-slate-400">
+                    直流铜损 P_cu,dc
+                  </div>
+                  <div className="font-mono font-semibold text-amber-700 dark:text-amber-300">
+                    {result.copperDc_W.toFixed(2)} W
+                  </div>
+                </div>
+                <div>
+                  <div className="text-[10px] text-slate-500 dark:text-slate-400">
+                    交流铜损 P_cu,ac
+                  </div>
+                  <div className="font-mono font-semibold text-amber-700 dark:text-amber-300">
+                    {result.copperAc_W.toFixed(2)} W
+                  </div>
+                </div>
+                <div>
+                  <div className="text-[10px] text-slate-500 dark:text-slate-400">
+                    磁芯铁损 P_core
+                  </div>
+                  <div className="font-mono font-semibold text-cyan-700 dark:text-cyan-300">
+                    {result.coreLoss_W.toFixed(2)} W
+                  </div>
+                </div>
+              </div>
+
+              {/* Loss Share Bar */}
+              {result.totalLoss_W > 0 ? (
+                <div className="space-y-1">
+                  <div className="flex h-2.5 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+                    <div
+                      className="bg-amber-500"
+                      style={{
+                        width: `${(result.copperDc_W / result.totalLoss_W) * 100}%`,
+                      }}
+                      title={`DC铜损 ${result.copperDc_W.toFixed(2)}W`}
+                    />
+                    <div
+                      className="bg-orange-400"
+                      style={{
+                        width: `${(result.copperAc_W / result.totalLoss_W) * 100}%`,
+                      }}
+                      title={`AC铜损 ${result.copperAc_W.toFixed(2)}W`}
+                    />
+                    <div
+                      className="bg-cyan-500"
+                      style={{
+                        width: `${(result.coreLoss_W / result.totalLoss_W) * 100}%`,
+                      }}
+                      title={`磁芯铁损 ${result.coreLoss_W.toFixed(2)}W`}
+                    />
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-[10px] text-slate-500 dark:text-slate-400">
+                    <div className="flex items-center gap-3">
+                      <span className="flex items-center gap-1">
+                        <span className="h-2 w-2 rounded-full bg-amber-500" />
+                        DC铜损{' '}
+                        {((result.copperDc_W / result.totalLoss_W) * 100).toFixed(0)}
+                        %
+                      </span>
+                      <span className="flex items-center gap-1">
+                        <span className="h-2 w-2 rounded-full bg-orange-400" />
+                        AC铜损{' '}
+                        {((result.copperAc_W / result.totalLoss_W) * 100).toFixed(0)}
+                        %
+                      </span>
+                      <span className="flex items-center gap-1">
+                        <span className="h-2 w-2 rounded-full bg-cyan-500" />
+                        铁损{' '}
+                        {((result.coreLoss_W / result.totalLoss_W) * 100).toFixed(0)}
+                        %
+                      </span>
+                    </div>
+                    <span>
+                      估算热点：{designInput.operating.tAmb_C}°C +{' '}
+                      {result.tempRise_C.toFixed(1)}°C ={' '}
+                      <strong className="text-slate-800 dark:text-slate-100">
+                        {result.estimatedHotSpot_C.toFixed(1)}°C
+                      </strong>
+                    </span>
+                  </div>
+                </div>
+              ) : null}
+            </div>
+          </div>
+        </section>
+
+        {/* Saved Magnetics Library Management */}
+        <MagneticsLibraryCard
+          presets={presets}
+          activePresetId={activePresetId}
+          canApplyToTopology={topologyContext.supported}
+          topologyLabel={topologyContext.topologyLabel}
+          onSelectPreset={handleSelectPreset}
+          onNewDesign={handleNewDesign}
+          onRenamePreset={handleRenamePreset}
+          onDeletePreset={handleDeletePreset}
+          onFactoryReset={handleFactoryReset}
+          onApplyPresetToTopology={onApplyPresetToTopology}
+        />
+      </main>
+    </div>
+  );
+}
