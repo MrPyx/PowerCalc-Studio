@@ -88,6 +88,9 @@ export function KpiCards({ result }: KpiCardsProps) {
               <span className="whitespace-nowrap">
                 电容 {breakdown.capacitorEsr_W.toFixed(2)}W
               </span>
+              <span className="whitespace-nowrap">
+                线路 {breakdown.lineResistance_W.toFixed(2)}W
+              </span>
             </>
           ) : (
             '--'

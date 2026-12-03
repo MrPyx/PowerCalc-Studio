@@ -30,6 +30,8 @@ export const interleavedBidirHalfBridgePlugin: TopologyPlugin<InterleavedHalfBri
     autoTrackEfficiency: 0,
     inductance_uH: 10,
     deadTime_ns: 50,
+    rLineIn_mOhm: 0,
+    rLineOut_mOhm: 0,
   },
   onManualParamChange: (prev, key) => {
     if (Number(prev.autoTrackEfficiency) && key === 'fsw_kHz') {
@@ -53,7 +55,7 @@ export const interleavedBidirHalfBridgePlugin: TopologyPlugin<InterleavedHalfBri
     {
       id: 'electrical',
       title: '工况与功率级参数',
-      description: '端口电压、负载功率、开关频率与单相磁元件/死区配置',
+      description: '端口电压、负载功率、开关频率、磁元件/死区与输入输出线路电阻配置',
     },
   ],
   inputSchema: [
@@ -193,6 +195,34 @@ export const interleavedBidirHalfBridgePlugin: TopologyPlugin<InterleavedHalfBri
       step: 0.01,
       precision: 2,
       tooltip: '上下管切换时的开通与关断死区时间（t_dt,on = t_dt,off）。',
+    },
+    {
+      key: 'rLineIn_mOhm',
+      label: '输入线路电阻 R_in',
+      shortLabel: 'R_in',
+      unit: 'mΩ',
+      type: 'number',
+      group: 'electrical',
+      min: 0,
+      max: 100,
+      step: 0.01,
+      precision: 2,
+      tooltip:
+        '串联在输入电容与同步半桥电路之间的输入侧线路等效电阻，流过含开关纹波的总电流 (I_rms² = I_dc² + I_ripple,rms²)。',
+    },
+    {
+      key: 'rLineOut_mOhm',
+      label: '输出线路电阻 R_out',
+      shortLabel: 'R_out',
+      unit: 'mΩ',
+      type: 'number',
+      group: 'electrical',
+      min: 0,
+      max: 100,
+      step: 0.01,
+      precision: 2,
+      tooltip:
+        '串联在同步半桥电路与输出电容之间的输出侧线路等效电阻，流过含开关纹波的总电流 (I_rms² = I_dc² + I_ripple,rms²)。',
     },
   ],
   calculateStress: calculateInterleavedHalfBridgeStress,

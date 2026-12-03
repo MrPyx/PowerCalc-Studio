@@ -15,6 +15,8 @@ export function StressSummaryTable({ result }: StressSummaryTableProps) {
   const lsLoss = switches.find((s) => s.id === 'ls');
   const highCap = stress.capacitors.find((c) => c.id === 'high-side');
   const lowCap = stress.capacitors.find((c) => c.id === 'low-side');
+  const inLine = stress.lineResistances?.find((l) => l.portRole === 'input');
+  const outLine = stress.lineResistances?.find((l) => l.portRole === 'output');
 
   const metrics = [
     {
@@ -49,6 +51,18 @@ export function StressSummaryTable({ result }: StressSummaryTableProps) {
       label: '低压侧电容纹波 I_CL,rms',
       value: `${(lowCap?.iRms_A ?? 0).toFixed(2)} A`,
     },
+    ...(inLine && outLine
+      ? [
+          {
+            label: '输入线路有效值 I_Rin,rms',
+            value: `${inLine.iRms_A.toFixed(2)} A`,
+          },
+          {
+            label: '输出线路有效值 I_Rout,rms',
+            value: `${outLine.iRms_A.toFixed(2)} A`,
+          },
+        ]
+      : []),
     {
       label: '热态上管 R_ds(on)(T_j)',
       value: `${(hsLoss?.rdsOnHot_mOhm ?? 0).toFixed(2)} mΩ`,

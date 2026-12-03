@@ -6,11 +6,13 @@ import type {
 import type {
   CapacitorLossResult,
   InductorLossResult,
+  LineResistanceLossResult,
   SwitchLossResult,
 } from '../types/engine';
 import type {
   CapacitorStress,
   InductorStress,
+  LineResistanceStress,
   SwitchPositionStress,
 } from '../types/topology';
 import {
@@ -275,5 +277,39 @@ export function calcCapacitorLoss(
     highSide_W,
     lowSide_W,
     total_W: highSide_W + lowSide_W,
+  };
+}
+
+export function calcLineResistanceLoss(
+  lineResistances?: LineResistanceStress[],
+): LineResistanceLossResult {
+  let input_W = 0;
+  let output_W = 0;
+  let highSide_W = 0;
+  let lowSide_W = 0;
+
+  if (lineResistances) {
+    for (const line of lineResistances) {
+      const r_Ohm = mOhmToOhm(Math.max(0, line.resistance_mOhm));
+      const loss_W = line.iRms_A * line.iRms_A * r_Ohm;
+      if (line.portRole === 'input') {
+        input_W += loss_W;
+      } else {
+        output_W += loss_W;
+      }
+      if (line.side === 'high-side') {
+        highSide_W += loss_W;
+      } else {
+        lowSide_W += loss_W;
+      }
+    }
+  }
+
+  return {
+    input_W,
+    output_W,
+    highSide_W,
+    lowSide_W,
+    total_W: input_W + output_W,
   };
 }

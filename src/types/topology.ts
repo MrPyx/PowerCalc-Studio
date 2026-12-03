@@ -87,6 +87,17 @@ export interface CapacitorStress {
   iRms_A: number;
 }
 
+export interface LineResistanceStress {
+  id: 'input' | 'output' | string;
+  side: 'high-side' | 'low-side';
+  portRole: 'input' | 'output';
+  label: string;
+  resistance_mOhm: number;
+  iDc_A: number;
+  iRippleRms_A: number;
+  iRms_A: number;
+}
+
 export interface WaveformSeries {
   id: string;
   name: string;
@@ -124,6 +135,7 @@ export interface TopologyStressResult {
   switches: SwitchPositionStress[];
   inductor: InductorStress;
   capacitors: CapacitorStress[];
+  lineResistances?: LineResistanceStress[];
   waveforms?: TopologyWaveforms;
 }
 

@@ -6,6 +6,7 @@ import type {
 import type {
   CapacitorLossResult,
   InductorLossResult,
+  LineResistanceLossResult,
   LossBreakdown,
   SwitchLossResult,
   ThermalConvergenceInfo,
@@ -14,6 +15,7 @@ import type { SwitchPositionStress, TopologyStressResult } from '../types/topolo
 import {
   calcCapacitorLoss,
   calcInductorLossAtTemp,
+  calcLineResistanceLoss,
   calcSwitchLossAtTj,
   type ComplementDiodeInfo,
 } from './lossModel';
@@ -48,6 +50,7 @@ export interface ElectroThermalOutput {
   switches: SwitchLossResult[];
   inductor: InductorLossResult;
   capacitors: CapacitorLossResult;
+  lineResistances: LineResistanceLossResult;
   breakdown: LossBreakdown;
   totalLoss_W: number;
   pIn_W: number;
@@ -160,6 +163,7 @@ export function solveElectroThermal(
     inductorTemp,
   );
   const capacitors = calcCapacitorLoss(stress.capacitors, components.capacitors);
+  const lineResistances = calcLineResistanceLoss(stress.lineResistances);
 
   const hsSwitch = switches.find((s) => s.role === 'high-side' || s.id === 'hs');
   const lsSwitch = switches.find((s) => s.role === 'low-side' || s.id === 'ls');
@@ -177,6 +181,7 @@ export function solveElectroThermal(
   const coss_W = switches.reduce((acc, s) => acc + s.coss_W, 0);
   const inductorTotal_W = inductor.total_W;
   const capacitorEsr_W = capacitors.total_W;
+  const lineResistance_W = lineResistances.total_W;
 
   const breakdown: LossBreakdown = {
     hsConduction_W,
@@ -189,6 +194,7 @@ export function solveElectroThermal(
     coss_W,
     inductorTotal_W,
     capacitorEsr_W,
+    lineResistance_W,
   };
 
   const totalLoss_W =
@@ -201,7 +207,8 @@ export function solveElectroThermal(
     gateDrive_W +
     coss_W +
     inductorTotal_W +
-    capacitorEsr_W;
+    capacitorEsr_W +
+    lineResistance_W;
 
   const pIn_W = stress.pOut_W + totalLoss_W;
   const efficiency_pct = pIn_W > 0 ? (stress.pOut_W / pIn_W) * 100 : 0;
@@ -231,6 +238,7 @@ export function solveElectroThermal(
     switches,
     inductor,
     capacitors,
+    lineResistances,
     breakdown,
     totalLoss_W,
     pIn_W,

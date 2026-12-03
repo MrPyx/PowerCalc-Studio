@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   BatteryCharging,
+  Cable,
   ChevronUp,
   CircuitBoard,
   Magnet,
@@ -15,6 +16,7 @@ import type { SwitchPositionStress } from '../../types/topology';
 import {
   buildCapacitorDetail,
   buildInductorDetails,
+  buildLineResistanceDetail,
   buildMosfetDetails,
   f,
   resolveMosfetFor,
@@ -248,6 +250,7 @@ interface GroupCardProps {
   badges: string[];
   total_W: number;
   totalLoss_W: number;
+  className?: string;
   children: React.ReactNode;
 }
 
@@ -257,11 +260,14 @@ function GroupCard({
   badges,
   total_W,
   totalLoss_W,
+  className = '',
   children,
 }: GroupCardProps) {
   const share = totalLoss_W > 0 ? (total_W / totalLoss_W) * 100 : 0;
   return (
-    <div className="rounded-xl border border-slate-200 bg-white p-3 shadow-sm dark:border-slate-800 dark:bg-[#0e1726]">
+    <div
+      className={`rounded-xl border border-slate-200 bg-white p-3 shadow-sm dark:border-slate-800 dark:bg-[#0e1726] ${className}`}
+    >
       <div className="mb-2.5 flex items-start justify-between gap-2">
         <div className="min-w-0">
           <div className="flex items-center gap-2">
@@ -423,7 +429,8 @@ export function DetailedLossBreakdown({
   result,
   components,
 }: DetailedLossBreakdownProps) {
-  const { stress, switches, inductor, capacitors, totalLoss_W } = result;
+  const { stress, switches, inductor, capacitors, lineResistances, totalLoss_W } =
+    result;
   if (!stress.valid) return null;
 
   const indDetails = buildInductorDetails(
@@ -479,6 +486,25 @@ export function DetailedLossBreakdown({
       total: loss_W,
       sub: `${cap.voltage_V} V 母线 · ESR ${f(esr)} mΩ · I_rms ${f(cap.iRms_A)} A`,
       detail: buildCapacitorDetail(cap, esr, loss_W),
+    };
+  });
+
+  const lineItems = (stress.lineResistances ?? []).map((line) => {
+    const loss_W =
+      line.portRole === 'input'
+        ? lineResistances.input_W
+        : lineResistances.output_W;
+    const busTag = line.side === 'high-side' ? '高压侧 V_H' : '低压侧 V_L';
+    return {
+      id: line.id,
+      name:
+        line.portRole === 'input'
+          ? '输入线路电阻 R_in'
+          : '输出线路电阻 R_out',
+      color: line.portRole === 'input' ? '#0d9488' : '#f59e0b',
+      total: loss_W,
+      sub: `${busTag} · R ${f(line.resistance_mOhm)} mΩ · I_rms ${f(line.iRms_A)} A (DC ${f(line.iDc_A)} A + 纹波 ${f(line.iRippleRms_A)} A)`,
+      detail: buildLineResistanceDetail(line, loss_W),
     };
   });
 
@@ -579,6 +605,41 @@ export function DetailedLossBreakdown({
             ))}
           </div>
         </GroupCard>
+
+        {lineItems.length > 0 ? (
+          <GroupCard
+            icon={
+              <span className="flex h-6 w-6 items-center justify-center rounded-md bg-amber-500/15">
+                <Cable className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" />
+              </span>
+            }
+            title="输入 / 输出线路电阻"
+            badges={[
+              '位于同步半桥与输入/输出电容之间',
+              '含开关纹波电流 I_rms',
+            ]}
+            total_W={lineResistances.total_W}
+            totalLoss_W={totalLoss_W}
+            className="xl:col-span-2"
+          >
+            <ColumnHeader labels={['损耗 (W)']} />
+            <div className="mt-1 space-y-0.5">
+              {lineItems.map((it) => (
+                <LossRow
+                  key={it.id}
+                  name={it.name}
+                  sub={it.sub}
+                  color={it.color}
+                  values={[it.total]}
+                  sharePct={
+                    totalLoss_W > 0 ? (it.total / totalLoss_W) * 100 : 0
+                  }
+                  detail={it.detail}
+                />
+              ))}
+            </div>
+          </GroupCard>
+        ) : null}
       </div>
     </CollapsibleSection>
   );

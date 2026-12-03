@@ -224,7 +224,7 @@ describe('Interleaved Bidirectional Half-Bridge Physics (Layer 1)', () => {
 });
 
 describe('Electro-Thermal Coupling & Loss Engine (Layer 2)', () => {
-  it('sums all 10 loss breakdown buckets identically to totalLoss_W and satisfies efficiency formula', () => {
+  it('sums all 11 loss breakdown buckets identically to totalLoss_W and satisfies efficiency formula', () => {
     const components = createDefaultComponents();
     const result = runSimulation(
       interleavedBidirHalfBridgePlugin,
@@ -236,7 +236,7 @@ describe('Electro-Thermal Coupling & Loss Engine (Layer 2)', () => {
     assert.equal(result.thermal.converged, true);
 
     const b = result.breakdown;
-    const sum10 =
+    const sum11 =
       b.hsConduction_W +
       b.hsSwitching_W +
       b.lsConduction_W +
@@ -246,9 +246,10 @@ describe('Electro-Thermal Coupling & Loss Engine (Layer 2)', () => {
       b.gateDrive_W +
       b.coss_W +
       b.inductorTotal_W +
-      b.capacitorEsr_W;
+      b.capacitorEsr_W +
+      b.lineResistance_W;
 
-    assertClose(sum10, result.totalLoss_W, 1e-9);
+    assertClose(sum11, result.totalLoss_W, 1e-9);
     const expectedEff =
       (result.stress.pOut_W / (result.stress.pOut_W + result.totalLoss_W)) * 100;
     assertClose(result.efficiency_pct, expectedEff, 1e-9);

@@ -20,13 +20,14 @@ const LOSS_COLORS = [
   '#f472b6', // Coss 损耗
   '#fb7185', // 电感总损耗
   '#94a3b8', // 电容 ESR 损耗
+  '#14b8a6', // 线路电阻损耗
 ];
 
 export function LossBreakdownChart({ result, isDark }: LossBreakdownChartProps) {
   const [chartType, setChartType] = useState<'pie' | 'bar'>('pie');
 
   const option = useMemo<echarts.EChartsOption>(() => {
-    const { breakdown, totalLoss_W, inductor, capacitors, stress } = result;
+    const { breakdown, totalLoss_W, inductor, capacitors, lineResistances, stress } = result;
     const textColor = isDark ? '#94a3b8' : '#475569';
     const gridColor = isDark ? 'rgba(51, 65, 85, 0.45)' : 'rgba(203, 213, 225, 0.7)';
     const tooltipBg = isDark ? 'rgba(15, 23, 42, 0.96)' : 'rgba(255, 255, 255, 0.96)';
@@ -53,6 +54,7 @@ export function LossBreakdownChart({ result, isDark }: LossBreakdownChartProps) 
       { name: 'Coss 损耗', value: breakdown.coss_W },
       { name: '电感总损耗', value: breakdown.inductorTotal_W },
       { name: '电容 ESR 损耗', value: breakdown.capacitorEsr_W },
+      { name: '线路电阻损耗', value: breakdown.lineResistance_W },
     ];
 
     const formatTooltipExtra = (name: string) => {
@@ -61,6 +63,9 @@ export function LossBreakdownChart({ result, isDark }: LossBreakdownChartProps) 
       }
       if (name === '电容 ESR 损耗') {
         return `<br/><span style="color:#94a3b8">高压侧 ${capacitors.highSide_W.toFixed(2)} W · 低压侧 ${capacitors.lowSide_W.toFixed(2)} W</span>`;
+      }
+      if (name === '线路电阻损耗') {
+        return `<br/><span style="color:#94a3b8">输入线路 ${lineResistances.input_W.toFixed(2)} W · 输出线路 ${lineResistances.output_W.toFixed(2)} W</span>`;
       }
       return '';
     };
@@ -224,8 +229,8 @@ export function LossBreakdownChart({ result, isDark }: LossBreakdownChartProps) 
 
   return (
     <CollapsibleSection
-      title="损耗拆解分析 (10 项细分)"
-      subtitle="含热态 R_ds(on)(T_j) 与铜损 DCR(T_L) 温度修正"
+      title="损耗拆解分析 (11 项细分)"
+      subtitle="含热态 R_ds(on)(T_j)、铜损 DCR(T_L) 温度修正及输入/输出线路电阻损耗"
       actions={
         <div className="flex rounded-lg border border-slate-200 bg-slate-100 p-0.5 dark:border-slate-700 dark:bg-slate-900">
           <button
@@ -253,7 +258,7 @@ export function LossBreakdownChart({ result, isDark }: LossBreakdownChartProps) 
         </div>
       }
     >
-      <EChartBox option={option} className="h-[280px] w-full" />
+      <EChartBox option={option} className="h-[296px] w-full" />
     </CollapsibleSection>
   );
 }

@@ -2,6 +2,7 @@ import type {
   CapacitorStress,
   ConductionMode,
   InductorStress,
+  LineResistanceStress,
   SwitchPositionStress,
   TopologyStressResult,
   TopologyWaveforms,
@@ -103,6 +104,7 @@ function makeInvalidResult(
       rippleCancelVsInPhasePct: 0,
     },
     capacitors: [],
+    lineResistances: [],
   };
 }
 
@@ -118,6 +120,10 @@ export function calculateInterleavedHalfBridgeStress(
   const fsw_kHz = Number(params.fsw_kHz);
   const inductance_uH = Number(params.inductance_uH);
   const deadTime_ns = Math.max(0, Number(params.deadTime_ns));
+  const rLineIn_mOhm =
+    params.rLineIn_mOhm === undefined ? 0 : Number(params.rLineIn_mOhm);
+  const rLineOut_mOhm =
+    params.rLineOut_mOhm === undefined ? 0 : Number(params.rLineOut_mOhm);
   const enableDcm = Boolean(Number(params.enableDcm));
   const dcmSyncRect =
     params.dcmSyncRect === undefined ? true : Boolean(Number(params.dcmSyncRect));
@@ -129,7 +135,9 @@ export function calculateInterleavedHalfBridgeStress(
     !Number.isFinite(pOut_W) ||
     !Number.isFinite(fsw_kHz) ||
     !Number.isFinite(inductance_uH) ||
-    !Number.isFinite(deadTime_ns)
+    !Number.isFinite(deadTime_ns) ||
+    !Number.isFinite(rLineIn_mOhm) ||
+    !Number.isFinite(rLineOut_mOhm)
   ) {
     return makeInvalidResult('存在无效数值输入，请检查所有参数。', params);
   }
@@ -151,6 +159,9 @@ export function calculateInterleavedHalfBridgeStress(
   }
   if (pOut_W < 0) {
     return makeInvalidResult('输出功率 P_out 不能为负数。', params);
+  }
+  if (rLineIn_mOhm < 0 || rLineOut_mOhm < 0) {
+    return makeInvalidResult('输入/输出线路电阻不能为负数。', params);
   }
 
   // Unit conversions (SI)
@@ -516,6 +527,40 @@ export function calculateInterleavedHalfBridgeStress(
     },
   ];
 
+  // Input/output line resistors sit between the synchronous half-bridge power stage and C_in/C_out,
+  // carrying both the DC bus current and the AC switching ripple: I_rms = sqrt(I_dc^2 + I_ripple,rms^2).
+  const iHighLineRms = Math.hypot(meanHTotal, iHighCapRms);
+  const iLowLineRms = Math.hypot(meanLTotal, iLowCapRms);
+
+  const lineResistances: LineResistanceStress[] = [
+    {
+      id: 'input',
+      side: mode === 'buck' ? 'high-side' : 'low-side',
+      portRole: 'input',
+      label:
+        mode === 'buck'
+          ? '输入线路电阻 R_in (高压侧 V_H)'
+          : '输入线路电阻 R_in (低压侧 V_L)',
+      resistance_mOhm: rLineIn_mOhm,
+      iDc_A: mode === 'buck' ? meanHTotal : meanLTotal,
+      iRippleRms_A: mode === 'buck' ? iHighCapRms : iLowCapRms,
+      iRms_A: mode === 'buck' ? iHighLineRms : iLowLineRms,
+    },
+    {
+      id: 'output',
+      side: mode === 'buck' ? 'low-side' : 'high-side',
+      portRole: 'output',
+      label:
+        mode === 'buck'
+          ? '输出线路电阻 R_out (低压侧 V_L)'
+          : '输出线路电阻 R_out (高压侧 V_H)',
+      resistance_mOhm: rLineOut_mOhm,
+      iDc_A: mode === 'buck' ? meanLTotal : meanHTotal,
+      iRippleRms_A: mode === 'buck' ? iLowCapRms : iHighCapRms,
+      iRms_A: mode === 'buck' ? iLowLineRms : iHighLineRms,
+    },
+  ];
+
   let waveforms: TopologyWaveforms | undefined;
   if (options?.includeWaveforms !== false) {
     const cycles = 2;
@@ -588,6 +633,7 @@ export function calculateInterleavedHalfBridgeStress(
     switches,
     inductor,
     capacitors,
+    lineResistances,
     waveforms,
   };
 }

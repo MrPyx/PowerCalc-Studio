@@ -45,6 +45,8 @@ export function InterleavedHalfBridgeSchematicSvg({
   const fsw = Number(params?.fsw_kHz ?? 100);
   const inductance = Number(params?.inductance_uH ?? 10);
   const deadTime = Number(params?.deadTime_ns ?? 50);
+  const rLineIn = Math.max(0, Number(params?.rLineIn_mOhm ?? 0));
+  const rLineOut = Math.max(0, Number(params?.rLineOut_mOhm ?? 0));
 
   const valid = Boolean(simulation?.stress.valid);
   const stress = simulation?.stress;
@@ -54,6 +56,12 @@ export function InterleavedHalfBridgeSchematicSvg({
   const lsLoss = simulation?.switches.find((s) => s.id === 'ls');
   const cHighStress = stress?.capacitors.find((c) => c.id === 'high-side');
   const cLowStress = stress?.capacitors.find((c) => c.id === 'low-side');
+  const rHighStress = stress?.lineResistances?.find((r) => r.side === 'high-side');
+  const rLowStress = stress?.lineResistances?.find((r) => r.side === 'low-side');
+  const rHighVal = isBuck ? rLineIn : rLineOut;
+  const rLowVal = isBuck ? rLineOut : rLineIn;
+  const rHighLoss = simulation?.lineResistances?.highSide_W;
+  const rLowLoss = simulation?.lineResistances?.lowSide_W;
 
   const nParHs = Math.max(1, Math.round(components?.hsMosfet.nParallel ?? hsLoss?.nParallel ?? 1));
   const nParLs = Math.max(1, Math.round(components?.lsMosfet.nParallel ?? lsLoss?.nParallel ?? 1));
@@ -237,6 +245,68 @@ export function InterleavedHalfBridgeSchematicSvg({
     );
   };
 
+  const renderLineResistor = (
+    cx: number,
+    cy: number,
+    name: string,
+    r_mOhm: number,
+    iRms_A: number | undefined,
+    loss_W: number | undefined,
+    accent: string,
+  ) => {
+    const active = r_mOhm > 0;
+    const strokeCol = active ? warnColor : textMuted;
+    const halfW = 16;
+    const halfH = 5.5;
+    return (
+      <g>
+        <rect
+          x={cx - halfW}
+          y={cy - halfH}
+          width={halfW * 2}
+          height={halfH * 2}
+          rx="2"
+          fill={surface}
+          stroke={strokeCol}
+          strokeWidth={active ? '1.8' : '1.3'}
+          strokeDasharray={active ? undefined : '2.5 2'}
+        />
+        <text
+          x={cx}
+          y={cy - 10}
+          textAnchor="middle"
+          fill={active ? warnColor : textMuted}
+          fontSize="8.6"
+          fontWeight="700"
+          fontFamily="JetBrains Mono, monospace"
+        >
+          {name} {fmtNum(r_mOhm, r_mOhm < 10 ? 2 : 1)}mΩ
+        </text>
+        <text
+          x={cx}
+          y={cy + 17}
+          textAnchor="middle"
+          fill={active ? accent : textMuted}
+          fontSize="8.2"
+          fontWeight="600"
+          fontFamily="JetBrains Mono, monospace"
+        >
+          {valid && iRms_A !== undefined ? `I_rms ${fmtNum(iRms_A, 1)}A` : '--'}
+        </text>
+        <text
+          x={cx}
+          y={cy + 28}
+          textAnchor="middle"
+          fill={active ? warnColor : textMuted}
+          fontSize="8"
+          fontFamily="JetBrains Mono, monospace"
+        >
+          {valid && loss_W !== undefined ? `${fmtNum(loss_W, 2)}W` : '--'}
+        </text>
+      </g>
+    );
+  };
+
   const mosScale = N >= 4 ? 0.78 : N === 3 ? 0.86 : 0.96;
 
   return (
@@ -352,13 +422,25 @@ export function InterleavedHalfBridgeSchematicSvg({
         </text>
 
         {/* === 1. High-Side Bus & C_H === */}
-        {/* Main +V_H rail from Stage 1 into Stage 2 vertical rail */}
-        <line x1="68" y1={topBusY} x2="278" y2={topBusY} stroke={wire} strokeWidth="2.2" />
+        {/* Main +V_H rail from Stage 1 into Stage 2 vertical rail (split around high-side line resistor) */}
+        <line x1="68" y1={topBusY} x2="178" y2={topBusY} stroke={wire} strokeWidth="2.2" />
+        <line x1="210" y1={topBusY} x2="278" y2={topBusY} stroke={wire} strokeWidth="2.2" />
         {/* Main GND rail across Stage 1, 2, 3, 4 */}
         <line x1="68" y1={gndRailY} x2="1104" y2={gndRailY} stroke={wire} strokeWidth="2.2" />
 
+        {/* High-Side Line Resistor (between C_H and Half-Bridge Stage) */}
+        {renderLineResistor(
+          194,
+          topBusY,
+          isBuck ? 'R_in' : 'R_out',
+          rHighVal,
+          rHighStress?.iRms_A,
+          rHighLoss,
+          hsAccent,
+        )}
+
         {/* Power flow arrow on +V_H rail */}
-        {renderFlowArrow(236, topBusY - 11, isBuck, modeAccent)}
+        {renderFlowArrow(248, topBusY - 11, isBuck, modeAccent)}
 
         {/* High-Side Port: DC Source (Buck) or Load Box (Boost) */}
         <line x1="68" y1={topBusY} x2="68" y2={portMidY - 28} stroke={wire} strokeWidth="1.8" />
@@ -422,14 +504,14 @@ export function InterleavedHalfBridgeSchematicSvg({
         </text>
 
         {/* High-Side Capacitor C_H */}
-        <circle cx="176" cy={topBusY} r="3" fill={wire} />
-        <circle cx="176" cy={gndRailY} r="3" fill={wire} />
-        <line x1="176" y1={topBusY} x2="176" y2={portMidY - 5} stroke={wire} strokeWidth="1.6" />
-        <line x1="160" y1={portMidY - 5} x2="192" y2={portMidY - 5} stroke={hsAccent} strokeWidth="2.5" />
-        <line x1="160" y1={portMidY + 5} x2="192" y2={portMidY + 5} stroke={hsAccent} strokeWidth="2.5" />
-        <line x1="176" y1={portMidY + 5} x2="176" y2={gndRailY} stroke={wire} strokeWidth="1.6" />
+        <circle cx="140" cy={topBusY} r="3" fill={wire} />
+        <circle cx="140" cy={gndRailY} r="3" fill={wire} />
+        <line x1="140" y1={topBusY} x2="140" y2={portMidY - 5} stroke={wire} strokeWidth="1.6" />
+        <line x1="126" y1={portMidY - 5} x2="154" y2={portMidY - 5} stroke={hsAccent} strokeWidth="2.5" />
+        <line x1="126" y1={portMidY + 5} x2="154" y2={portMidY + 5} stroke={hsAccent} strokeWidth="2.5" />
+        <line x1="140" y1={portMidY + 5} x2="140" y2={gndRailY} stroke={wire} strokeWidth="1.6" />
         <text
-          x="176"
+          x="140"
           y={portMidY + 23}
           textAnchor="middle"
           fill={textMain}
@@ -440,7 +522,7 @@ export function InterleavedHalfBridgeSchematicSvg({
           C_H
         </text>
         <text
-          x="176"
+          x="140"
           y={portMidY + 36}
           textAnchor="middle"
           fill={hsAccent}
@@ -451,7 +533,7 @@ export function InterleavedHalfBridgeSchematicSvg({
           {valid && cHighStress ? `${fmtNum(cHighStress.iRms_A, 1)}A` : '--'}
         </text>
         <text
-          x="176"
+          x="140"
           y={portMidY + 48}
           textAnchor="middle"
           fill={textMuted}
@@ -703,24 +785,36 @@ export function InterleavedHalfBridgeSchematicSvg({
         })}
 
         {/* === 4. Low-Side Bus & C_L === */}
-        {/* Horizontal summing output bus from x=886 into Stage 4 */}
-        <line x1="886" y1={topBusY} x2="1104" y2={topBusY} stroke={wire} strokeWidth="2.2" />
+        {/* Horizontal summing output bus from x=886 into Stage 4 (split around low-side line resistor) */}
+        <line x1="886" y1={topBusY} x2="950" y2={topBusY} stroke={wire} strokeWidth="2.2" />
+        <line x1="982" y1={topBusY} x2="1104" y2={topBusY} stroke={wire} strokeWidth="2.2" />
         {/* Connect vertical summing bus up to topBusY */}
         <line x1="886" y1={topBusY} x2="886" y2={firstPhase.midY} stroke={lsAccent} strokeWidth="2.4" />
         <circle cx="886" cy={topBusY} r="3.4" fill={lsAccent} />
 
         {/* Power flow arrow entering/leaving Stage 4 */}
-        {renderFlowArrow(944, topBusY - 11, isBuck, modeAccent)}
+        {renderFlowArrow(916, topBusY - 11, isBuck, modeAccent)}
+
+        {/* Low-Side Line Resistor (between Half-Bridge/Inductors and C_L) */}
+        {renderLineResistor(
+          966,
+          topBusY,
+          isBuck ? 'R_out' : 'R_in',
+          rLowVal,
+          rLowStress?.iRms_A,
+          rLowLoss,
+          lsAccent,
+        )}
 
         {/* Low-Side Capacitor C_L */}
-        <circle cx="990" cy={topBusY} r="3" fill={wire} />
-        <circle cx="990" cy={gndRailY} r="3" fill={wire} />
-        <line x1="990" y1={topBusY} x2="990" y2={portMidY - 5} stroke={wire} strokeWidth="1.6" />
-        <line x1="974" y1={portMidY - 5} x2="1006" y2={portMidY - 5} stroke={lsAccent} strokeWidth="2.5" />
-        <line x1="974" y1={portMidY + 5} x2="1006" y2={portMidY + 5} stroke={lsAccent} strokeWidth="2.5" />
-        <line x1="990" y1={portMidY + 5} x2="990" y2={gndRailY} stroke={wire} strokeWidth="1.6" />
+        <circle cx="1022" cy={topBusY} r="3" fill={wire} />
+        <circle cx="1022" cy={gndRailY} r="3" fill={wire} />
+        <line x1="1022" y1={topBusY} x2="1022" y2={portMidY - 5} stroke={wire} strokeWidth="1.6" />
+        <line x1="1008" y1={portMidY - 5} x2="1036" y2={portMidY - 5} stroke={lsAccent} strokeWidth="2.5" />
+        <line x1="1008" y1={portMidY + 5} x2="1036" y2={portMidY + 5} stroke={lsAccent} strokeWidth="2.5" />
+        <line x1="1022" y1={portMidY + 5} x2="1022" y2={gndRailY} stroke={wire} strokeWidth="1.6" />
         <text
-          x="990"
+          x="1022"
           y={portMidY + 23}
           textAnchor="middle"
           fill={textMain}
@@ -731,7 +825,7 @@ export function InterleavedHalfBridgeSchematicSvg({
           C_L
         </text>
         <text
-          x="990"
+          x="1022"
           y={portMidY + 36}
           textAnchor="middle"
           fill={lsAccent}
@@ -742,7 +836,7 @@ export function InterleavedHalfBridgeSchematicSvg({
           {valid && cLowStress ? `${fmtNum(cLowStress.iRms_A, 1)}A` : '--'}
         </text>
         <text
-          x="990"
+          x="1022"
           y={portMidY + 48}
           textAnchor="middle"
           fill={textMuted}

@@ -450,3 +450,263 @@ describe('Optimal Frequency Tracking + Simultaneous DCM Mode Verification', () =
     }
   });
 });
+
+describe('Input/Output Line Resistance (between Half-Bridge and Bus Capacitors)', () => {
+  it('computes ripple-inclusive RMS line losses in Buck N=1 and verifies ripple increases loss beyond DC-only', () => {
+    const components = createDefaultComponents();
+    const params: InterleavedHalfBridgeParams = {
+      ...BASE_PARAMS,
+      mode: 'buck',
+      phaseCount: 1,
+      vHigh_V: 48,
+      vLow_V: 24,
+      pOut_W: 1000,
+      fsw_kHz: 100,
+      inductance_uH: 10,
+      rLineIn_mOhm: 5,
+      rLineOut_mOhm: 4,
+    };
+
+    const stress = calculateInterleavedHalfBridgeStress(params, {
+      includeWaveforms: false,
+    });
+    assert.equal(stress.valid, true);
+    assert.ok(stress.lineResistances && stress.lineResistances.length === 2);
+
+    const inLine = stress.lineResistances.find((l) => l.portRole === 'input')!;
+    const outLine = stress.lineResistances.find((l) => l.portRole === 'output')!;
+    const highCap = stress.capacitors.find((c) => c.id === 'high-side')!;
+    const lowCap = stress.capacitors.find((c) => c.id === 'low-side')!;
+
+    assert.equal(inLine.side, 'high-side');
+    assert.equal(outLine.side, 'low-side');
+
+    // Exact analytical N=1 D=0.5: Io = 1000/24, dI = 12 A
+    const io = 1000 / 24;
+    const iInDc = 1000 / 48;
+    const dI = 12;
+    const expectedOutRipRms = dI / (2 * Math.sqrt(3));
+    const expectedInRipRms = Math.sqrt(io * io * 0.25 + (0.5 * dI * dI) / 12);
+
+    assertClose(inLine.iDc_A, iInDc, 1e-2);
+    assertClose(inLine.iRippleRms_A, highCap.iRms_A, 1e-9);
+    assertClose(inLine.iRms_A, Math.hypot(iInDc, expectedInRipRms), 2e-2);
+
+    assertClose(outLine.iDc_A, io, 1e-3);
+    assertClose(outLine.iRippleRms_A, lowCap.iRms_A, 1e-9);
+    assertClose(outLine.iRms_A, Math.hypot(io, expectedOutRipRms), 2e-2);
+
+    const et = solveElectroThermal(stress, components);
+    const pInDcOnly = iInDc * iInDc * 5e-3;
+    const pOutDcOnly = io * io * 4e-3;
+    assert.ok(
+      et.lineResistances.input_W > pInDcOnly + 0.5,
+      'Input line loss must significantly exceed DC-only loss due to chopped switching ripple',
+    );
+    assert.ok(
+      et.lineResistances.output_W > pOutDcOnly + 0.01,
+      'Output line loss must exceed DC-only loss due to inductor ripple current',
+    );
+    assertClose(
+      et.lineResistances.input_W,
+      inLine.iRms_A * inLine.iRms_A * 5e-3,
+      1e-9,
+    );
+    assertClose(
+      et.lineResistances.output_W,
+      outLine.iRms_A * outLine.iRms_A * 4e-3,
+      1e-9,
+    );
+    assertClose(
+      et.lineResistances.total_W,
+      et.lineResistances.input_W + et.lineResistances.output_W,
+      1e-9,
+    );
+    assertClose(et.breakdown.lineResistance_W, et.lineResistances.total_W, 1e-9);
+
+    // Lower inductance -> larger ripple at same DC power -> strictly higher line resistor losses
+    const biggerRipple = solveElectroThermal(
+      calculateInterleavedHalfBridgeStress(
+        { ...params, inductance_uH: 3 },
+        { includeWaveforms: false },
+      ),
+      components,
+    );
+    assert.ok(biggerRipple.lineResistances.input_W > et.lineResistances.input_W);
+    assert.ok(biggerRipple.lineResistances.output_W > et.lineResistances.output_W);
+  });
+
+  it('respects N=2 D=0.5 ripple cancellation on low-side while preserving high-side ripple loss', () => {
+    const components = createDefaultComponents();
+    const params: InterleavedHalfBridgeParams = {
+      ...BASE_PARAMS,
+      mode: 'buck',
+      phaseCount: 2,
+      vHigh_V: 48,
+      vLow_V: 24,
+      pOut_W: 1000,
+      fsw_kHz: 100,
+      inductance_uH: 10,
+      rLineIn_mOhm: 10,
+      rLineOut_mOhm: 10,
+    };
+
+    const stress = calculateInterleavedHalfBridgeStress(params, {
+      includeWaveforms: false,
+    });
+    const et = solveElectroThermal(stress, components);
+
+    const io = 1000 / 24;
+    const iInDc = 1000 / 48;
+    const expectedHighCapRms = 12 / (2 * Math.sqrt(3));
+
+    // Low-side ripple cancels 100% -> output line loss equals exact DC loss
+    assertClose(et.lineResistances.output_W, io * io * 10e-3, 1e-4);
+    // High-side ripple is non-zero -> input line loss = (I_dc^2 + I_rip^2) * R_in
+    assertClose(
+      et.lineResistances.input_W,
+      (iInDc * iInDc + expectedHighCapRms * expectedHighCapRms) * 10e-3,
+      5e-3,
+    );
+  });
+
+  it('maps R_in to low-side and R_out to high-side in Boost mode and converges with loss feedback', () => {
+    const components = createDefaultComponents();
+    const baseBoost: InterleavedHalfBridgeParams = {
+      ...BASE_PARAMS,
+      mode: 'boost',
+      phaseCount: 1,
+      vHigh_V: 48,
+      vLow_V: 24,
+      pOut_W: 1000,
+      fsw_kHz: 100,
+      inductance_uH: 10,
+      rLineIn_mOhm: 0,
+      rLineOut_mOhm: 0,
+    };
+    const withLineR: InterleavedHalfBridgeParams = {
+      ...baseBoost,
+      rLineIn_mOhm: 6,
+      rLineOut_mOhm: 8,
+    };
+
+    const zeroR = solveWithLossFeedback(PLUGIN_STUB, baseBoost, components, {
+      includeWaveforms: false,
+    });
+    const res = solveWithLossFeedback(PLUGIN_STUB, withLineR, components, {
+      includeWaveforms: false,
+    });
+
+    assert.equal(res.stress.valid, true);
+    assert.ok(res.et && zeroR.et);
+
+    const inLine = res.stress.lineResistances!.find((l) => l.portRole === 'input')!;
+    const outLine = res.stress.lineResistances!.find((l) => l.portRole === 'output')!;
+    assert.equal(inLine.side, 'low-side');
+    assert.equal(outLine.side, 'high-side');
+    assertClose(res.et.lineResistances.input_W, res.et.lineResistances.lowSide_W, 1e-12);
+    assertClose(res.et.lineResistances.output_W, res.et.lineResistances.highSide_W, 1e-12);
+
+    // Line resistance losses are included in total loss, efficiency, and Boost input power feedback
+    const b = res.et.breakdown;
+    const sum11 =
+      b.hsConduction_W +
+      b.hsSwitching_W +
+      b.lsConduction_W +
+      b.lsSwitching_W +
+      b.reverseRecovery_W +
+      b.deadTime_W +
+      b.gateDrive_W +
+      b.coss_W +
+      b.inductorTotal_W +
+      b.capacitorEsr_W +
+      b.lineResistance_W;
+    assertClose(sum11, res.et.totalLoss_W, 1e-9);
+    assertClose(
+      res.et.efficiency_pct,
+      (res.stress.pOut_W / (res.stress.pOut_W + res.et.totalLoss_W)) * 100,
+      1e-9,
+    );
+    assert.ok(res.et.totalLoss_W > zeroR.et.totalLoss_W);
+    assert.ok(res.et.efficiency_pct < zeroR.et.efficiency_pct);
+
+    // Closed-loop power conservation in Boost: inductor input power = P_out + totalLoss (including line loss)
+    const indPower = res.stress.inductor.iAvg_A * res.stress.phaseCount * 24;
+    assertClose(indPower, res.stress.pOut_W + res.et.totalLoss_W, 0.05);
+  });
+
+  it('handles disjoint DCM pulses, zero-load FCCM circulating ripple, and rejects negative line resistance', () => {
+    const components = createDefaultComponents();
+
+    // Disjoint DCM: N=2, 48V->24V, P=72W -> D1=0.25, D2=0.25, N*(D1+D2)=1.0
+    const dcmStress = calculateInterleavedHalfBridgeStress(
+      {
+        ...BASE_PARAMS,
+        pOut_W: 72,
+        enableDcm: 1,
+        rLineIn_mOhm: 10,
+        rLineOut_mOhm: 10,
+      },
+      { includeWaveforms: false },
+    );
+    const inLine = dcmStress.lineResistances!.find((l) => l.portRole === 'input')!;
+    const outLine = dcmStress.lineResistances!.find((l) => l.portRole === 'output')!;
+    const hs = dcmStress.switches.find((s) => s.id === 'hs')!;
+    assertClose(inLine.iRms_A, Math.sqrt(2) * hs.iRms_A, 1e-6);
+    assertClose(outLine.iRms_A, Math.sqrt(2) * dcmStress.inductor.iRms_A, 1e-6);
+
+    // Zero-load FCCM: DC current = 0, but circulating ripple still dissipates power in line resistors
+    const fccmZero = solveElectroThermal(
+      calculateInterleavedHalfBridgeStress(
+        {
+          ...BASE_PARAMS,
+          phaseCount: 1,
+          pOut_W: 0,
+          enableDcm: 0,
+          rLineIn_mOhm: 10,
+          rLineOut_mOhm: 10,
+        },
+        { includeWaveforms: false },
+      ),
+      components,
+    );
+    assert.ok(fccmZero.lineResistances.input_W > 0);
+    assert.ok(fccmZero.lineResistances.output_W > 0);
+
+    // Negative line resistance validation
+    const negIn = calculateInterleavedHalfBridgeStress(
+      { ...BASE_PARAMS, rLineIn_mOhm: -1 },
+      { includeWaveforms: false },
+    );
+    assert.equal(negIn.valid, false);
+    assert.ok(negIn.validationError);
+
+    const negOut = calculateInterleavedHalfBridgeStress(
+      { ...BASE_PARAMS, rLineOut_mOhm: -0.5 },
+      { includeWaveforms: false },
+    );
+    assert.equal(negOut.valid, false);
+    assert.ok(negOut.validationError);
+  });
+
+  it('tracks optimal frequency accurately when input/output line resistances are non-zero', () => {
+    const components = createDefaultComponents();
+    const bounds = { min: 20, max: 300 };
+    const params: InterleavedHalfBridgeParams = {
+      ...BASE_PARAMS,
+      phaseCount: 1,
+      pOut_W: 600,
+      enableDcm: 1,
+      autoTrackEfficiency: 1,
+      rLineIn_mOhm: 12,
+      rLineOut_mOhm: 8,
+    };
+    const tracked = findOptimalFsw_kHz(params, components, bounds);
+    assert.equal(tracked.valid, true);
+    const ref = denseBruteForceBest(params, components, bounds.min, bounds.max, 100);
+    assert.ok(
+      tracked.efficiency_pct >= ref.bestEff - 0.03,
+      `Tracked eff ${tracked.efficiency_pct.toFixed(3)}% vs ref ${ref.bestEff.toFixed(3)}%`,
+    );
+  });
+});

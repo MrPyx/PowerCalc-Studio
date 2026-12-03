@@ -49,6 +49,14 @@ export interface CapacitorLossResult {
   total_W: number;
 }
 
+export interface LineResistanceLossResult {
+  input_W: number;
+  output_W: number;
+  highSide_W: number;
+  lowSide_W: number;
+  total_W: number;
+}
+
 export interface LossBreakdown {
   hsConduction_W: number;
   hsSwitching_W: number;
@@ -60,6 +68,7 @@ export interface LossBreakdown {
   coss_W: number;
   inductorTotal_W: number;
   capacitorEsr_W: number;
+  lineResistance_W: number;
 }
 
 export interface ThermalConvergenceInfo {
@@ -97,6 +106,7 @@ export interface SimulationResult {
   switches: SwitchLossResult[];
   inductor: InductorLossResult;
   capacitors: CapacitorLossResult;
+  lineResistances: LineResistanceLossResult;
   breakdown: LossBreakdown;
   totalLoss_W: number;
   pIn_W: number;

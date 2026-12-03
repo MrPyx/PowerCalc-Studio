@@ -15,6 +15,7 @@ import type {
 import type {
   CapacitorStress,
   InductorStress,
+  LineResistanceStress,
   SwitchPositionStress,
 } from '../../types/topology';
 
@@ -465,6 +466,40 @@ export function buildCapacitorDetail(
       cap.portRole === 'input'
         ? '输入电容承受开关管斩波电流的交流分量；多相交错可显著降低该纹波（纹波抵消效应）。'
         : '输出电容承受电感电流的交流纹波；交错并联在甜蜜占空比点可实现近似完全抵消。',
+  };
+}
+
+export function buildLineResistanceDetail(
+  line: LineResistanceStress,
+  loss_W: number,
+): CalcDetail {
+  const r_Ohm = Math.max(0, line.resistance_mOhm) * 1e-3;
+  const pDc = line.iDc_A * line.iDc_A * r_Ohm;
+  const pRipple = line.iRippleRms_A * line.iRippleRms_A * r_Ohm;
+  return {
+    formula: 'P_line = I_line,rms² × R_line = (I_dc² + I_ripple,rms²) × R_line',
+    steps: [
+      {
+        label: '线路总有效值电流（直流分量 + 开关纹波合成）',
+        expr: `I_line,rms = √(${f(line.iDc_A)}² + ${f(line.iRippleRms_A)}²) = ${f(line.iRms_A)} A`,
+      },
+      {
+        label: '线路等效电阻',
+        expr: `R_line = ${f(line.resistance_mOhm)} mΩ = ${f(r_Ohm, 4)} Ω`,
+      },
+      {
+        label: '直流分量损耗与纹波分量损耗拆分',
+        expr: `P_dc = ${f(line.iDc_A)}² × R = ${f(pDc)} W；P_ripple = ${f(line.iRippleRms_A)}² × R = ${f(pRipple)} W`,
+      },
+      {
+        label: '线路电阻总损耗',
+        expr: `P_line = ${f(line.iRms_A)}² A² × ${f(line.resistance_mOhm)}×10⁻³ Ω = ${f(loss_W)} W`,
+      },
+    ],
+    note:
+      line.portRole === 'input'
+        ? '输入线路电阻串联在输入电容与同步半桥电路之间，同时流过直流电流与开关纹波电流；多相交错纹波抵消可减小纹波损耗分量。'
+        : '输出线路电阻串联在同步半桥电路与输出电容之间，同时流过直流电流与电感合成纹波电流；交错甜蜜点可使纹波分量趋近于 0。',
   };
 }
 
