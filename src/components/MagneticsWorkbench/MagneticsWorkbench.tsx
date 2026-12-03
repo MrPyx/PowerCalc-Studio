@@ -392,6 +392,7 @@ export function MagneticsWorkbench({
           input={designInput}
           result={result}
           onChange={setDesignInput}
+          onNotify={onNotify}
         />
       </aside>
 
@@ -915,6 +916,327 @@ export function MagneticsWorkbench({
                 />
               </div>
             </div>
+
+            {/* OCP B_max Saturation Margin Chart */}
+            {(() => {
+              const bsat = Math.max(1, result.bsat_mT);
+              const bpk = Math.max(0, result.bpk_mT);
+              const bOcp = Math.max(0, result.bMaxOcp_mT);
+              const maxAxis = Math.max(bsat * 1.22, bOcp * 1.12, bpk * 1.12, 100);
+              const plotX = 76;
+              const plotW = 356;
+              const xAt = (val: number) =>
+                plotX + Math.min(1, Math.max(0, val / maxAxis)) * plotW;
+
+              const x80 = xAt(bsat * 0.8);
+              const xSat = xAt(bsat);
+              const xBpk = xAt(bpk);
+              const xOcp = xAt(bOcp);
+              const ocpSaturated = result.ocpSaturationRatio >= 1;
+              const ocpWarn = !ocpSaturated && result.ocpSaturationRatio >= 0.85;
+              const ocpBarColor = ocpSaturated
+                ? '#f43f5e'
+                : ocpWarn
+                  ? '#f59e0b'
+                  : '#10b981';
+              const marginPct = (1 - result.ocpSaturationRatio) * 100;
+
+              return (
+                <div className="space-y-2 rounded-lg border border-violet-500/20 bg-slate-50 p-3 dark:border-violet-500/20 dark:bg-slate-900/70">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <span className="font-semibold text-slate-700 dark:text-slate-200">
+                      过流保护饱和裕量展示图（I_ocp ={' '}
+                      {result.effectiveIOcp_A.toFixed(1)} A）
+                    </span>
+                    <div className="flex items-center gap-2 font-mono text-[11px]">
+                      <span
+                        className={
+                          ocpSaturated
+                            ? 'font-bold text-rose-600 dark:text-rose-400'
+                            : ocpWarn
+                              ? 'font-bold text-amber-600 dark:text-amber-400'
+                              : 'font-bold text-emerald-600 dark:text-emerald-400'
+                        }
+                      >
+                        B_max = {bOcp.toFixed(1)} / {bsat.toFixed(0)} mT (
+                        {(result.ocpSaturationRatio * 100).toFixed(1)}%)
+                      </span>
+                      <span
+                        className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${
+                          ocpSaturated
+                            ? 'bg-rose-500/15 text-rose-700 dark:text-rose-300'
+                            : ocpWarn
+                              ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
+                              : 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                        }`}
+                      >
+                        {ocpSaturated
+                          ? `超饱和 +${Math.abs(result.ocpMargin_mT).toFixed(1)}mT`
+                          : `裕量 +${result.ocpMargin_mT.toFixed(1)}mT (${marginPct.toFixed(1)}%)`}
+                      </span>
+                    </div>
+                  </div>
+
+                  <svg
+                    viewBox="0 0 460 112"
+                    className="w-full overflow-visible"
+                    role="img"
+                    aria-label="过流保护电流 B_max 饱和裕量展示图"
+                  >
+                    {/* Shaded operating zones: Safe (<80%), Warning (80-100%), Saturation (>100%) */}
+                    <rect
+                      x={plotX}
+                      y={18}
+                      width={Math.max(0, x80 - plotX)}
+                      height={64}
+                      rx={4}
+                      fill="rgba(16, 185, 129, 0.08)"
+                    />
+                    <rect
+                      x={x80}
+                      y={18}
+                      width={Math.max(0, xSat - x80)}
+                      height={64}
+                      fill="rgba(245, 158, 11, 0.10)"
+                    />
+                    <rect
+                      x={xSat}
+                      y={18}
+                      width={Math.max(0, plotX + plotW - xSat)}
+                      height={64}
+                      rx={4}
+                      fill="rgba(244, 63, 94, 0.10)"
+                    />
+
+                    {/* 80% B_sat reference line */}
+                    <line
+                      x1={x80}
+                      y1={14}
+                      x2={x80}
+                      y2={86}
+                      stroke="#f59e0b"
+                      strokeWidth={1.2}
+                      strokeDasharray="3 3"
+                    />
+                    <text
+                      x={x80}
+                      y={11}
+                      textAnchor="middle"
+                      fontSize={9}
+                      fill="#d97706"
+                      fontFamily="monospace"
+                    >
+                      80% ({(bsat * 0.8).toFixed(0)})
+                    </text>
+
+                    {/* 100% B_sat reference line */}
+                    <line
+                      x1={xSat}
+                      y1={14}
+                      x2={xSat}
+                      y2={86}
+                      stroke="#f43f5e"
+                      strokeWidth={1.5}
+                      strokeDasharray="4 2"
+                    />
+                    <text
+                      x={xSat}
+                      y={11}
+                      textAnchor="middle"
+                      fontSize={9.5}
+                      fontWeight="700"
+                      fill="#e11d48"
+                      fontFamily="monospace"
+                    >
+                      B_sat {bsat.toFixed(0)}mT
+                    </text>
+
+                    {/* Row 1: Normal Peak B_pk */}
+                    <text
+                      x={plotX - 6}
+                      y={37}
+                      textAnchor="end"
+                      fontSize={10}
+                      className="fill-slate-600 dark:fill-slate-300"
+                    >
+                      正常 B_pk
+                    </text>
+                    <rect
+                      x={plotX}
+                      y={27}
+                      width={Math.max(2, xBpk - plotX)}
+                      height={14}
+                      rx={3}
+                      fill="#06b6d4"
+                      opacity={0.85}
+                    />
+                    <text
+                      x={Math.min(plotX + plotW - 2, xBpk + 5)}
+                      y={37}
+                      fontSize={9.5}
+                      fontWeight="600"
+                      fontFamily="monospace"
+                      className="fill-slate-700 dark:fill-slate-200"
+                    >
+                      {bpk.toFixed(1)}mT
+                    </text>
+
+                    {/* Row 2: OCP B_max */}
+                    <text
+                      x={plotX - 6}
+                      y={67}
+                      textAnchor="end"
+                      fontSize={10}
+                      fontWeight="700"
+                      className="fill-slate-700 dark:fill-slate-200"
+                    >
+                      过流 B_max
+                    </text>
+                    <rect
+                      x={plotX}
+                      y={55}
+                      width={Math.max(2, Math.min(xOcp, xSat) - plotX)}
+                      height={18}
+                      rx={3}
+                      fill={ocpBarColor}
+                    />
+
+                    {/* Remaining Margin Band OR Overflow Band */}
+                    {!ocpSaturated ? (
+                      <>
+                        <rect
+                          x={xOcp}
+                          y={57}
+                          width={Math.max(0, xSat - xOcp)}
+                          height={14}
+                          rx={2}
+                          fill="rgba(16, 185, 129, 0.22)"
+                          stroke="#10b981"
+                          strokeWidth={1}
+                          strokeDasharray="2 2"
+                        />
+                        {xSat - xOcp > 46 ? (
+                          <text
+                            x={(xOcp + xSat) / 2}
+                            y={67}
+                            textAnchor="middle"
+                            fontSize={9}
+                            fontWeight="700"
+                            fill="#059669"
+                            fontFamily="monospace"
+                          >
+                            +{result.ocpMargin_mT.toFixed(0)}mT
+                          </text>
+                        ) : null}
+                      </>
+                    ) : (
+                      <rect
+                        x={xSat}
+                        y={55}
+                        width={Math.max(3, xOcp - xSat)}
+                        height={18}
+                        rx={3}
+                        fill="#e11d48"
+                        stroke="#be123c"
+                        strokeWidth={1}
+                      />
+                    )}
+
+                    {xOcp - plotX > 52 ? (
+                      <text
+                        x={Math.min(xOcp, xSat) - 5}
+                        y={67}
+                        textAnchor="end"
+                        fontSize={9.5}
+                        fontWeight="700"
+                        fontFamily="monospace"
+                        fill="#ffffff"
+                      >
+                        {bOcp.toFixed(1)}mT
+                      </text>
+                    ) : (
+                      <text
+                        x={Math.min(plotX + plotW - 2, xOcp + 5)}
+                        y={67}
+                        fontSize={9.5}
+                        fontWeight="700"
+                        fontFamily="monospace"
+                        fill={ocpBarColor}
+                      >
+                        {bOcp.toFixed(1)}mT
+                      </text>
+                    )}
+
+                    {/* Bottom Axis */}
+                    <line
+                      x1={plotX}
+                      y1={86}
+                      x2={plotX + plotW}
+                      y2={86}
+                      stroke="currentColor"
+                      className="text-slate-300 dark:text-slate-700"
+                      strokeWidth={1}
+                    />
+                    <text
+                      x={plotX}
+                      y={99}
+                      textAnchor="start"
+                      fontSize={9}
+                      fontFamily="monospace"
+                      className="fill-slate-400"
+                    >
+                      0 mT
+                    </text>
+                    <text
+                      x={xSat}
+                      y={99}
+                      textAnchor="middle"
+                      fontSize={9}
+                      fontFamily="monospace"
+                      className="fill-rose-500"
+                    >
+                      {bsat.toFixed(0)} mT
+                    </text>
+                    <text
+                      x={plotX + plotW}
+                      y={99}
+                      textAnchor="end"
+                      fontSize={9}
+                      fontFamily="monospace"
+                      className="fill-slate-400"
+                    >
+                      {maxAxis.toFixed(0)} mT
+                    </text>
+                  </svg>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-[10px] text-slate-500 dark:text-slate-400">
+                    <span>
+                      正常裕量：{(bsat - bpk).toFixed(1)} mT
+                    </span>
+                    <span>
+                      过流裕量：
+                      <strong
+                        className={
+                          ocpSaturated
+                            ? 'text-rose-600 dark:text-rose-400'
+                            : 'text-emerald-600 dark:text-emerald-400'
+                        }
+                      >
+                        {result.ocpMargin_mT >= 0 ? '+' : ''}
+                        {result.ocpMargin_mT.toFixed(1)} mT
+                      </strong>
+                    </span>
+                    <span>
+                      过流倍数 I_ocp/I_pk ={' '}
+                      {result.effectiveIPeak_A > 0
+                        ? (result.effectiveIOcp_A / result.effectiveIPeak_A).toFixed(2)
+                        : '—'}
+                      ×
+                    </span>
+                  </div>
+                </div>
+              );
+            })()}
 
             {/* Air Gap & Magnetic Reluctance Table */}
             <div className="grid grid-cols-2 gap-2.5 text-xs sm:grid-cols-3">

@@ -1,11 +1,13 @@
 import { useMemo, useState } from 'react';
 import {
+  Calculator,
   ChevronDown,
   ChevronRight,
   Cpu,
   Flame,
   Layers,
   Ruler,
+  ShieldAlert,
   Sparkles,
 } from 'lucide-react';
 import {
@@ -17,6 +19,7 @@ import {
 } from '../../data/magneticsData';
 import {
   DEFAULT_BOBBIN_GEOMETRY,
+  solveInductanceFromBmax_uH,
   type InductorDesignInput,
   type InductorDesignResult,
 } from '../../engine/magneticsDesigner';
@@ -36,6 +39,7 @@ interface MagneticsSidebarProps {
   input: InductorDesignInput;
   result: InductorDesignResult;
   onChange: (next: InductorDesignInput) => void;
+  onNotify?: (kind: 'success' | 'error', text: string) => void;
 }
 
 const selectCls =
@@ -74,9 +78,13 @@ export function MagneticsSidebar({
   input,
   result,
   onChange,
+  onNotify,
 }: MagneticsSidebarProps) {
   const [coreSeries, setCoreSeries] = useState<string>('all');
   const [coreSearch, setCoreSearch] = useState('');
+  const [lastManualSolveText, setLastManualSolveText] = useState<string | null>(
+    null,
+  );
   const [openSec, setOpenSec] = useState({
     core: true,
     winding: true,
@@ -972,6 +980,104 @@ export function MagneticsSidebar({
               计算电流：I_rms = {result.effectiveIRms_A.toFixed(2)} A · I_pk ={' '}
               {result.effectiveIPeak_A.toFixed(2)} A · ΔI ={' '}
               {result.effectiveDeltaI_A.toFixed(2)} A
+            </div>
+
+            {/* 过流保护电流 I_ocp 与手动 B_max 反解电感量 */}
+            <div className="space-y-2 rounded-lg border border-violet-500/25 bg-violet-500/5 p-2.5 dark:border-violet-500/25 dark:bg-violet-950/20">
+              <div className="flex items-center justify-between gap-2">
+                <span className="flex items-center gap-1 text-[11px] font-semibold text-violet-800 dark:text-violet-300">
+                  <ShieldAlert className="h-3.5 w-3.5" />
+                  过流保护电流与 B_max 反解
+                </span>
+                <button
+                  type="button"
+                  onClick={() =>
+                    updateOperating({
+                      iOcp_A: Number((result.effectiveIPeak_A * 1.3).toFixed(1)),
+                    })
+                  }
+                  className="text-[10px] font-semibold text-violet-600 hover:underline dark:text-violet-400"
+                >
+                  设为 1.3×I_pk
+                </button>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <CompactNumericInput
+                  label="过流保护电流 I_ocp"
+                  value={operating.iOcp_A ?? result.effectiveIOcp_A}
+                  unit="A"
+                  step={1}
+                  min={0}
+                  onChange={(v) => updateOperating({ iOcp_A: v })}
+                />
+                <CompactNumericInput
+                  label="设定 B_max (反解用)"
+                  value={operating.bMaxTarget_mT ?? 320}
+                  unit="mT"
+                  step={10}
+                  min={10}
+                  onChange={(v) => updateOperating({ bMaxTarget_mT: v })}
+                />
+              </div>
+
+              <div className="flex items-center justify-between gap-2 text-[10px] text-slate-500 dark:text-slate-400">
+                <span className="font-mono">
+                  参考 B_sat@{operating.operatingTemp_C}°C ={' '}
+                  {result.bsat_mT.toFixed(0)} mT
+                </span>
+                <span className="font-mono">
+                  当前 N={result.turns}Ts · Ae={core.ae_mm2.toFixed(1)}mm²
+                </span>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  const bMax = operating.bMaxTarget_mT ?? 320;
+                  const iOcp = operating.iOcp_A ?? result.effectiveIOcp_A;
+                  const solved_uH = solveInductanceFromBmax_uH(
+                    bMax,
+                    iOcp,
+                    core.turns,
+                    core.ae_mm2,
+                  );
+                  if (solved_uH === null) {
+                    const msg =
+                      '反解失败：请确保设定 B_max、过流保护电流 I_ocp、匝数 N 与 Ae 均大于 0';
+                    setLastManualSolveText(msg);
+                    onNotify?.('error', msg);
+                    return;
+                  }
+                  const rounded_uH = Number(solved_uH.toFixed(3));
+                  onChange({
+                    ...input,
+                    targetInductance_uH: rounded_uH,
+                    operating: {
+                      ...operating,
+                      iOcp_A: iOcp,
+                      bMaxTarget_mT: bMax,
+                    },
+                  });
+                  const summary = `已手动反解：L = ${rounded_uH.toFixed(2)} µH（B_max ${bMax}mT · I_ocp ${iOcp}A · ${Math.round(core.turns)}Ts）`;
+                  setLastManualSolveText(summary);
+                  onNotify?.('success', summary);
+                }}
+                className="flex w-full items-center justify-center gap-1.5 rounded-lg bg-violet-600 px-2.5 py-1.5 text-[11px] font-bold text-white transition hover:bg-violet-500"
+              >
+                <Calculator className="h-3.5 w-3.5" />
+                手动按 B_max、I_ocp、匝数反解电感量 L
+              </button>
+
+              {lastManualSolveText ? (
+                <p className="rounded bg-white/80 px-2 py-1 font-mono text-[10px] text-violet-700 dark:bg-slate-950/70 dark:text-violet-300">
+                  {lastManualSolveText}
+                </p>
+              ) : (
+                <p className="text-[10px] text-slate-400 dark:text-slate-500">
+                  仅点击上方按钮时按 L = B_max·N·Ae / I_ocp 反解并更新目标电感量，平时不自动改写 L。
+                </p>
+              )}
             </div>
 
             <div className="grid grid-cols-3 gap-2 border-t border-slate-100 pt-2.5 dark:border-slate-800">

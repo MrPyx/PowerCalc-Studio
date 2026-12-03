@@ -8,6 +8,7 @@ import {
   calculateInductorDesign,
   extractCoreWindowGeometry,
   extractDesignInputFromInductorParams,
+  solveInductanceFromBmax_uH,
   type InductorDesignInput,
 } from '../src/engine/magneticsDesigner';
 import { isValidInductorPreset } from '../src/presets/inductorPresetLibrary';
@@ -216,6 +217,52 @@ describe('Magnetics Design Engine (Winding Fit, MLT, DCR, J, Air Gap, Losses)', 
     assert.equal(resHf.effectiveIRms_A, 25);
     assert.equal(resHf.effectiveIPeak_A, 35);
     assert.ok(Math.abs(resHf.bac_mT - resHf.bpk_mT) < 1e-6);
+  });
+
+  it('computes OCP B_max, saturation margin, warnings, and exact manual reverse-solved inductance L', () => {
+    const input = makeBaseInput();
+    input.targetInductance_uH = 10;
+    input.core.turns = 8; // PQ26/25 Ae = 118 mm²
+    input.operating = {
+      ...DEFAULT_OPERATING_SPEC,
+      iDc_A: 20,
+      deltaI_A: 6,
+      iOcp_A: 30,
+      bMaxTarget_mT: 320,
+      operatingTemp_C: 85,
+    };
+
+    const res = calculateInductorDesign(input);
+    const expectedBmax = ((10 * 30) / (8 * input.core.ae_mm2)) * 1e3;
+    assert.equal(res.effectiveIOcp_A, 30);
+    assert.ok(Math.abs(res.bMaxOcp_mT - expectedBmax) < 1e-6);
+    assert.ok(Math.abs(res.ocpMargin_mT - (res.bsat_mT - expectedBmax)) < 1e-6);
+    assert.ok(res.ocpSaturationRatio < 1);
+
+    // Reverse solve L from target B_max=320 mT, I_ocp=30 A, N=8, Ae=118 mm²
+    const solvedL = solveInductanceFromBmax_uH(320, 30, 8, input.core.ae_mm2);
+    assert.ok(solvedL !== null && solvedL > 0);
+    const verifyInput = { ...input, targetInductance_uH: solvedL };
+    const verifyRes = calculateInductorDesign(verifyInput);
+    assert.ok(
+      Math.abs(verifyRes.bMaxOcp_mT - 320) < 1e-6,
+      'applying reverse-solved L should yield exact target B_max at I_ocp',
+    );
+
+    // Invalid inputs return null
+    assert.equal(solveInductanceFromBmax_uH(320, 0, 8, 118), null);
+    assert.equal(solveInductanceFromBmax_uH(0, 30, 8, 118), null);
+    assert.equal(solveInductanceFromBmax_uH(320, 30, 0, 118), null);
+
+    // Extreme I_ocp triggers OCP saturation error warning
+    const satInput = makeBaseInput();
+    satInput.operating = { ...DEFAULT_OPERATING_SPEC, iOcp_A: 60 };
+    const satRes = calculateInductorDesign(satInput);
+    assert.ok(satRes.ocpSaturationRatio >= 1);
+    assert.ok(satRes.ocpMargin_mT <= 0);
+    assert.ok(
+      satRes.warnings.some((w) => w.severity === 'error' && w.text.includes('过流保护饱和')),
+    );
   });
 });
 

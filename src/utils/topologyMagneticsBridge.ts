@@ -71,6 +71,8 @@ export function extractTopologyInductorContext(
       deltaI_A: Number(deltaI_A.toFixed(2)),
       iRms_A: Number(iRms_A.toFixed(2)),
       iPeak_A: Number(iPeak_A.toFixed(2)),
+      iOcp_A: Number((iPeak_A * 1.3).toFixed(2)),
+      bMaxTarget_mT: 320,
       tAmb_C,
       operatingTemp_C,
     };
@@ -108,6 +110,8 @@ export function extractTopologyInductorContext(
       deltaI_A: Number(deltaI_A.toFixed(2)),
       iRms_A: Number(iRms_A.toFixed(2)),
       iPeak_A: Number(iPeak_A.toFixed(2)),
+      iOcp_A: Number((iPeak_A * 1.3).toFixed(2)),
+      bMaxTarget_mT: 320,
       tAmb_C,
       operatingTemp_C,
     };
@@ -176,6 +180,8 @@ export function extractTopologyInductorContext(
       deltaI_A: Number(deltaI_A.toFixed(2)),
       iRms_A: Number(iRms_A.toFixed(2)),
       iPeak_A: Number(iPeak_A.toFixed(2)),
+      iOcp_A: Number((iPeak_A * 1.3).toFixed(2)),
+      bMaxTarget_mT: 320,
       tAmb_C,
       operatingTemp_C,
     };
@@ -240,6 +246,8 @@ export function extractTopologyInductorContext(
       deltaI_A: Number((2 * iPeak_A).toFixed(2)),
       iRms_A: Number(iRms_A.toFixed(2)),
       iPeak_A: Number(iPeak_A.toFixed(2)),
+      iOcp_A: Number((iPeak_A * 1.3).toFixed(2)),
+      bMaxTarget_mT: 320,
       tAmb_C,
       operatingTemp_C,
     };

@@ -62,6 +62,10 @@ export interface InductorDesignOperatingSpec {
   iRms_A: number;
   /** Peak current (used in 'ac_ripple' and 'hf_ac'). */
   iPeak_A: number;
+  /** Over-current protection threshold current (A) for OCP B_max saturation check & reverse L calculation. */
+  iOcp_A?: number;
+  /** Optional target B_max (mT) used for manual reverse-solving inductance L from (B_max, I_ocp, N, Ae). */
+  bMaxTarget_mT?: number;
   /** Ambient temperature (°C) for temperature rise estimation. */
   tAmb_C: number;
   /** Winding/core evaluation temperature (°C) for DCR_hot, B_sat(T) and P_cv(T). */

@@ -97,7 +97,9 @@ export function isValidInductorPreset(x: unknown): x is InductorPreset {
       !['dc_ripple', 'ac_ripple', 'hf_ac'].includes(o.currentMode as string) ||
       !['fsw_kHz', 'iDc_A', 'deltaI_A', 'iRms_A', 'iPeak_A', 'tAmb_C', 'operatingTemp_C'].every((k) =>
         isNum(o[k]),
-      )
+      ) ||
+      (o.iOcp_A !== undefined && !isNum(o.iOcp_A)) ||
+      (o.bMaxTarget_mT !== undefined && !isNum(o.bMaxTarget_mT))
     ) {
       return false;
     }

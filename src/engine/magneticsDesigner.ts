@@ -68,6 +68,8 @@ export const DEFAULT_OPERATING_SPEC: InductorDesignOperatingSpec = {
   deltaI_A: 6,
   iRms_A: 20.1,
   iPeak_A: 23,
+  iOcp_A: 30,
+  bMaxTarget_mT: 320,
   tAmb_C: 45,
   operatingTemp_C: 85,
 };
@@ -314,6 +316,14 @@ export interface InductorDesignResult {
   bpk_mT: number;
   bsat_mT: number;
   saturationRatio: number;
+  /** Effective over-current protection current (A). */
+  effectiveIOcp_A: number;
+  /** Peak flux density at I_ocp: B_max = L * I_ocp / (N * Ae) in mT. */
+  bMaxOcp_mT: number;
+  /** Saturation ratio at I_ocp: B_max(OCP) / B_sat(T). */
+  ocpSaturationRatio: number;
+  /** Saturation margin at I_ocp: B_sat(T) - B_max(OCP) in mT (negative when saturated). */
+  ocpMargin_mT: number;
 
   // Losses & Thermal
   copperDc_W: number;
@@ -328,6 +338,33 @@ export interface InductorDesignResult {
   // Derived WindingSpec with calculated length_m
   resolvedWinding: WindingSpec;
   warnings: DesignWarning[];
+}
+
+/**
+ * Reverse-solves inductance L (µH) from target B_max (mT), OCP current I_ocp (A),
+ * turns N, and effective core area Ae (mm²):
+ *   L [µH] = (B_max [mT] * 1e-3 * N * Ae [mm²]) / I_ocp [A]
+ */
+export function solveInductanceFromBmax_uH(
+  bMax_mT: number,
+  iOcp_A: number,
+  turns: number,
+  ae_mm2: number,
+): number | null {
+  const n = Math.round(turns);
+  if (
+    !Number.isFinite(bMax_mT) ||
+    !Number.isFinite(iOcp_A) ||
+    !Number.isFinite(n) ||
+    !Number.isFinite(ae_mm2) ||
+    bMax_mT <= 0 ||
+    iOcp_A <= 0 ||
+    n <= 0 ||
+    ae_mm2 <= 0
+  ) {
+    return null;
+  }
+  return (bMax_mT * 1e-3 * n * ae_mm2) / iOcp_A;
 }
 
 export function estimateInductorRth_CPerW(ve_mm3: number): number {
@@ -780,6 +817,15 @@ export function calculateInductorDesign(
     coreWarnings = coreRes.warnings;
   }
 
+  // Over-current protection (OCP) peak flux density B_max & saturation margin
+  const effectiveIOcp_A =
+    operating.iOcp_A !== undefined && Number.isFinite(operating.iOcp_A)
+      ? Math.max(0, operating.iOcp_A)
+      : Number((effectiveIPeak_A * 1.3).toFixed(2));
+  const bMaxOcp_mT = ((targetL_H * effectiveIOcp_A) / (turns * ae_m2)) * 1e3;
+  const ocpSaturationRatio = bsat_mT > 0 ? bMaxOcp_mT / bsat_mT : 0;
+  const ocpMargin_mT = bsat_mT - bMaxOcp_mT;
+
   // 8. Total loss & thermal estimate
   const totalLoss_W = copperTotal_W + coreLoss_W;
   const estimatedRth_CPerW = estimateInductorRth_CPerW(core.ve_mm3);
@@ -835,6 +881,19 @@ export function calculateInductorDesign(
       severity: w.includes('饱和') && !w.includes('接近') ? 'error' : 'warn',
       text: w,
     });
+  }
+  if (effectiveIOcp_A > 0) {
+    if (ocpSaturationRatio >= 1) {
+      warnings.push({
+        severity: 'error',
+        text: `过流保护饱和：I_ocp ${effectiveIOcp_A.toFixed(1)}A 时 B_max = ${bMaxOcp_mT.toFixed(1)}mT ≥ B_sat ${bsat_mT.toFixed(0)}mT（${temp_C.toFixed(0)}°C），过流保护触发前磁芯将饱和`,
+      });
+    } else if (ocpSaturationRatio >= 0.85) {
+      warnings.push({
+        severity: 'warn',
+        text: `过流保护裕量偏紧：I_ocp ${effectiveIOcp_A.toFixed(1)}A 时 B_max = ${bMaxOcp_mT.toFixed(1)}mT 已达 B_sat 的 ${(ocpSaturationRatio * 100).toFixed(0)}%（余量 ${ocpMargin_mT.toFixed(1)}mT）`,
+      });
+    }
   }
   for (const w of copperWarnings) {
     warnings.push({ severity: 'warn', text: w });
@@ -918,6 +977,10 @@ export function calculateInductorDesign(
     bpk_mT,
     bsat_mT,
     saturationRatio,
+    effectiveIOcp_A,
+    bMaxOcp_mT,
+    ocpSaturationRatio,
+    ocpMargin_mT,
 
     copperDc_W,
     copperAc_W,
@@ -987,7 +1050,13 @@ export function extractDesignInputFromInductorParams(
     ? { ...DEFAULT_BOBBIN_GEOMETRY, ...params.bobbin }
     : { ...DEFAULT_BOBBIN_GEOMETRY };
   const operating: InductorDesignOperatingSpec = params.designOperating
-    ? { ...DEFAULT_OPERATING_SPEC, ...params.designOperating }
+    ? {
+        ...DEFAULT_OPERATING_SPEC,
+        ...params.designOperating,
+        iOcp_A:
+          params.designOperating.iOcp_A ??
+          Number((Math.max(1, params.designOperating.iPeak_A) * 1.3).toFixed(1)),
+      }
     : { ...DEFAULT_OPERATING_SPEC };
 
   return {
