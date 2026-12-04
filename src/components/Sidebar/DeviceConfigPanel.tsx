@@ -18,6 +18,11 @@ import {
 } from '../../presets/inductorPresets';
 import { loadInductorPresetLibrary } from '../../presets/inductorPresetLibrary';
 import {
+  loadInductorFolders,
+  loadMosfetFolders,
+  type PresetFolder,
+} from '../../presets/presetFolders';
+import {
   loadMosfetPresetLibrary,
   saveMosfetPresetLibrary,
 } from '../../presets/presetLibrary';
@@ -31,6 +36,7 @@ import type { InductorLossResult } from '../../types/engine';
 import { CompactNumericInput } from './CompactNumericInput';
 import { InductorForm } from './InductorForm';
 import { PresetManagerModal } from './PresetManagerModal';
+import { PresetSelectOptions } from './PresetSelectOptions';
 import { SliderNumberInput } from './SliderNumberInput';
 
 const MOSFET_VALUE_KEYS: (keyof MosfetParams)[] = [
@@ -88,9 +94,15 @@ export function DeviceConfigPanel({
   const [presets, setPresets] = useState<MosfetPreset[]>(() =>
     loadMosfetPresetLibrary(),
   );
+  const [mosfetFolders, setMosfetFolders] = useState<PresetFolder[]>(() =>
+    loadMosfetFolders(),
+  );
   const [managerOpen, setManagerOpen] = useState(false);
   const [indPresets, setIndPresets] = useState<InductorPreset[]>(() =>
     loadInductorPresetLibrary(),
+  );
+  const [indFolders, setIndFolders] = useState<PresetFolder[]>(() =>
+    loadInductorFolders(),
   );
 
   useEffect(() => {
@@ -100,7 +112,9 @@ export function DeviceConfigPanel({
   useEffect(() => {
     const sync = () => {
       setPresets(loadMosfetPresetLibrary());
+      setMosfetFolders(loadMosfetFolders());
       setIndPresets(loadInductorPresetLibrary());
+      setIndFolders(loadInductorFolders());
     };
     window.addEventListener(PRESET_LIBRARIES_UPDATED_EVENT, sync);
     return () => window.removeEventListener(PRESET_LIBRARIES_UPDATED_EVENT, sync);
@@ -292,11 +306,10 @@ export function DeviceConfigPanel({
                 }}
                 className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 outline-none focus:border-cyan-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
               >
-                {presets.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.label}
-                  </option>
-                ))}
+                <PresetSelectOptions
+                  presets={presets}
+                  folders={mosfetFolders}
+                />
                 {!presets.some((p) => p.id === activeFet.presetId) ? (
                   <option value="custom">自定义器件参数</option>
                 ) : null}
@@ -502,11 +515,10 @@ export function DeviceConfigPanel({
                 }}
                 className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
               >
-                {indPresets.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.label}
-                  </option>
-                ))}
+                <PresetSelectOptions
+                  presets={indPresets}
+                  folders={indFolders}
+                />
                 {!indPresets.some((p) => p.id === indPresetId) ? (
                   <option value="custom">自定义电感参数</option>
                 ) : null}

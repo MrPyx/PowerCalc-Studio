@@ -28,7 +28,8 @@ export function isValidMosfetPreset(x: unknown): x is MosfetPreset {
   if (
     typeof p.id !== 'string' ||
     typeof p.label !== 'string' ||
-    typeof p.subtitle !== 'string'
+    typeof p.subtitle !== 'string' ||
+    (p.folderId !== undefined && typeof p.folderId !== 'string')
   ) {
     return false;
   }

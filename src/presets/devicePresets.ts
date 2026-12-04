@@ -30,6 +30,7 @@ export interface MosfetPreset {
   id: string;
   label: string;
   subtitle: string;
+  folderId?: string;
   params: MosfetParams;
 }
 

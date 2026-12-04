@@ -28,6 +28,10 @@ import {
   type InductorPreset,
 } from './presets/inductorPresetLibrary';
 import { cloneInductorParams } from './presets/inductorPresets';
+import {
+  loadInductorFolders,
+  loadMosfetFolders,
+} from './presets/presetFolders';
 import { loadMosfetPresetLibrary } from './presets/presetLibrary';
 import {
   cloneScenarioPreset,
@@ -518,6 +522,8 @@ export function App() {
             scenarios: scenarioPresets,
             mosfets: loadMosfetPresetLibrary(),
             inductors: loadInductorPresetLibrary(),
+            mosfetFolders: loadMosfetFolders(),
+            inductorFolders: loadInductorFolders(),
             sliderRanges: loadAllSliderRanges(),
           },
           allTopologyIds: topologies.map((t) => t.id),
@@ -527,6 +533,8 @@ export function App() {
           scenarios: merged.scenarios,
           mosfets: merged.mosfets,
           inductors: merged.inductors,
+          mosfetFolders: merged.mosfetFolders,
+          inductorFolders: merged.inductorFolders,
           sliderRanges: merged.sliderRanges,
           seededTopologyIds: merged.seededTopologyIds,
         });
@@ -624,6 +632,7 @@ export function App() {
       {activeView === 'magnetics' && topologyInductorContext ? (
         <MagneticsWorkbench
           presets={inductorPresets}
+          isDark={isDark}
           onChangePresets={handleInductorPresetsChange}
           topologyContext={topologyInductorContext}
           launchSeed={magneticsSeed}

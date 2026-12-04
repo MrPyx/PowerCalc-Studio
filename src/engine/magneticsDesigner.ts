@@ -1096,3 +1096,275 @@ export function autoDescribeInductorDesign(
     subtitle: `${result.turns}匝/${result.layers}层 · 气隙 ${result.requiredGap_mm.toFixed(2)}mm · DCR ${result.dcr25_mOhm.toFixed(2)}mΩ · 长 ${result.totalLength_m.toFixed(2)}m`,
   };
 }
+
+export interface DcBiasPoint {
+  iDc_A: number;
+  inductance_uH: number;
+  retentionPct: number;
+  b_mT: number;
+  muDiffCore: number;
+}
+
+export interface DcBiasOperatingSample {
+  i_A: number;
+  l_uH: number;
+  retentionPct: number;
+  b_mT: number;
+}
+
+export interface DcBiasCurveOptions {
+  xMin_A?: number;
+  xMax_A?: number;
+  sampleCount?: number;
+  /** Ferrite B-H knee sharpness exponent (typ. 2.5–3.5 for MnZn power ferrite). Defaults to 3.0. */
+  kneeSharpness?: number;
+}
+
+export interface DcBiasCurveResult {
+  l0_uH: number;
+  lAir_uH: number;
+  bsatOp_mT: number;
+  bsat25_mT: number;
+  operatingTemp_C: number;
+  hasTemp25Ref: boolean;
+  /** DC current where incremental inductance drops to 80% of L0 (-20%). */
+  iSat20_A: number | null;
+  /** DC current where incremental inductance drops to 70% of L0 (-30%). */
+  iSat30_A: number | null;
+  /** 25°C reference DC current where L drops to 70% of L0 (-30%). */
+  iSat30At25_A: number | null;
+  atIDc: DcBiasOperatingSample;
+  atIPeak: DcBiasOperatingSample;
+  atIOcp: DcBiasOperatingSample;
+  xMin_A: number;
+  xMax_A: number;
+  suggestedXMax_A: number;
+  suggestedYMax_uH: number;
+  pointsOp: DcBiasPoint[];
+  points25: DcBiasPoint[];
+}
+
+function niceAxisCeiling(val: number): number {
+  if (!Number.isFinite(val) || val <= 0) return 10;
+  const exp = Math.floor(Math.log10(val));
+  const base = Math.pow(10, exp);
+  const norm = val / base;
+  let step: number;
+  if (norm <= 1.2) step = 1.2;
+  else if (norm <= 1.5) step = 1.5;
+  else if (norm <= 2) step = 2;
+  else if (norm <= 2.5) step = 2.5;
+  else if (norm <= 3) step = 3;
+  else if (norm <= 4) step = 4;
+  else if (norm <= 5) step = 5;
+  else if (norm <= 6) step = 6;
+  else if (norm <= 8) step = 8;
+  else step = 10;
+  return Number((step * base).toPrecision(4));
+}
+
+/**
+ * Computes the incremental inductance DC bias characteristic L(I_dc) for a gapped or ungapped
+ * ferrite inductor using a smooth algebraic MnZn saturation B(H) model:
+ *   B(H_c) = μ0·H_c + B_sat(T) · x / (1 + x^p)^(1/p),  x = μ0·(μ_i - 1)·H_c / B_sat(T)
+ *   μ_diff,core(H_c) = 1 + (μ_i - 1) / (1 + x^p)^(1 + 1/p)
+ *   N·I = H_c·l_e + (B(H_c)/μ0)·l_g,eff
+ *   L_inc(I) = μ0·N²·A_e / (l_e / μ_diff,core(H_c) + l_g,eff)
+ */
+export function calculateInductorDcBiasCurve(
+  input: InductorDesignInput,
+  result: InductorDesignResult,
+  options: DcBiasCurveOptions = {},
+): DcBiasCurveResult {
+  const material = findMaterial(input.core.materialId);
+  const turns = Math.max(1, result.turns);
+  const ae_m2 = mm2ToM2(Math.max(1e-3, input.core.ae_mm2));
+  const le_m = Math.max(1e-4, input.core.le_mm) * 1e-3;
+  const p = Math.max(1.2, options.kneeSharpness ?? 3.0);
+
+  const rawMuI = material?.mu_i ?? 2400;
+  const muFromAl =
+    result.ungappedAl_nH > 0
+      ? (result.ungappedAl_nH * 1e-9 * le_m) / (MU0 * ae_m2)
+      : rawMuI;
+  const muI = Math.max(2, Number.isFinite(muFromAl) && muFromAl > 1 ? muFromAl : rawMuI);
+
+  const targetL_uH = Math.max(0, input.targetInductance_uH);
+  const l0_uH =
+    targetL_uH > 0 && !result.needsMoreTurnsForL
+      ? targetL_uH
+      : Math.max(0, result.ungappedL_uH);
+  const l0_H = uHToH(l0_uH);
+
+  const rCore0 = le_m / (MU0 * muI * ae_m2);
+  const rTotal0 = l0_H > 0 ? (turns * turns) / l0_H : rCore0;
+  const rGap = Math.max(0, rTotal0 - rCore0);
+  const lgEff_m = rGap * MU0 * ae_m2;
+  const lAir_uH = ((MU0 * turns * turns * ae_m2) / (le_m + lgEff_m)) * 1e6;
+
+  const operatingTemp_C = input.operating.operatingTemp_C;
+  const bsatOp_mT = Math.max(10, result.bsat_mT);
+  const bsat25_mT = Math.max(
+    10,
+    material ? interpByTemp(material.bs_mT, 25) : bsatOp_mT,
+  );
+  const hasTemp25Ref = Math.abs(bsat25_mT - bsatOp_mT) >= 5;
+
+  const evalAtCurrent = (i_A: number, bsat_mT: number): DcBiasPoint => {
+    const iClamped = Math.max(0, i_A);
+    const bsat_T = bsat_mT * 1e-3;
+    const denomBase = le_m / muI + lgEff_m;
+    const lZero_uH = denomBase > 0 ? ((MU0 * turns * turns * ae_m2) / denomBase) * 1e6 : 0;
+
+    if (iClamped <= 1e-12 || lZero_uH <= 0) {
+      return {
+        iDc_A: iClamped,
+        inductance_uH: lZero_uH,
+        retentionPct: 100,
+        b_mT: 0,
+        muDiffCore: muI,
+      };
+    }
+
+    const mmfTarget = turns * iClamped;
+    const bOfH = (hc: number): number => {
+      const x = (MU0 * (muI - 1) * hc) / bsat_T;
+      const xp = Math.pow(x, p);
+      return MU0 * hc + (bsat_T * x) / Math.pow(1 + xp, 1 / p);
+    };
+    const mmfOfH = (hc: number): number =>
+      hc * le_m + (bOfH(hc) / MU0) * lgEff_m;
+
+    // Proven upper bracket: since B(H) >= μ0*H, mmfOfH(H_hi) >= mmfTarget
+    let lo = 0;
+    let hi = mmfTarget / (le_m + lgEff_m);
+    for (let iter = 0; iter < 52; iter++) {
+      const mid = 0.5 * (lo + hi);
+      if (mmfOfH(mid) < mmfTarget) lo = mid;
+      else hi = mid;
+    }
+    const hc = 0.5 * (lo + hi);
+    const x = (MU0 * (muI - 1) * hc) / bsat_T;
+    const xp = Math.pow(x, p);
+    const b_T = MU0 * hc + (bsat_T * x) / Math.pow(1 + xp, 1 / p);
+    const muDiffCore = 1 + (muI - 1) / Math.pow(1 + xp, 1 + 1 / p);
+    const l_uH =
+      ((MU0 * turns * turns * ae_m2) / (le_m / muDiffCore + lgEff_m)) * 1e6;
+    const retentionPct = lZero_uH > 0 ? (l_uH / lZero_uH) * 100 : 0;
+
+    return {
+      iDc_A: iClamped,
+      inductance_uH: l_uH,
+      retentionPct,
+      b_mT: b_T * 1e3,
+      muDiffCore,
+    };
+  };
+
+  const solveISat = (fraction: number, bsat_mT: number): number | null => {
+    if (l0_uH <= 0 || fraction <= 0 || fraction >= 1) return null;
+    const targetDenom = (le_m / muI + lgEff_m) / fraction;
+    const reqCoreTerm = targetDenom - lgEff_m;
+    if (reqCoreTerm <= 0) return null;
+    const muDiffTarget = le_m / reqCoreTerm;
+    if (muDiffTarget <= 1 + 1e-9 || muDiffTarget >= muI) return null;
+    const ratio = (muI - 1) / (muDiffTarget - 1);
+    const xp = Math.pow(ratio, p / (p + 1)) - 1;
+    if (xp <= 0) return null;
+    const x = Math.pow(xp, 1 / p);
+    const bsat_T = bsat_mT * 1e-3;
+    const hc = (x * bsat_T) / (MU0 * (muI - 1));
+    const b_T = MU0 * hc + (bsat_T * x) / Math.pow(1 + xp, 1 / p);
+    return (hc * le_m + (b_T / MU0) * lgEff_m) / turns;
+  };
+
+  const iSat20_A = solveISat(0.8, bsatOp_mT);
+  const iSat30_A = solveISat(0.7, bsatOp_mT);
+  const iSat30At25_A = hasTemp25Ref ? solveISat(0.7, bsat25_mT) : null;
+
+  const sampleOp = (i_A: number): DcBiasOperatingSample => {
+    const pt = evalAtCurrent(i_A, bsatOp_mT);
+    return {
+      i_A: pt.iDc_A,
+      l_uH: pt.inductance_uH,
+      retentionPct: pt.retentionPct,
+      b_mT: pt.b_mT,
+    };
+  };
+
+  const atIDc = sampleOp(result.effectiveIDc_A);
+  const atIPeak = sampleOp(result.effectiveIPeak_A);
+  const atIOcp = sampleOp(result.effectiveIOcp_A);
+
+  const refMaxI = Math.max(
+    (iSat30At25_A ?? iSat30_A ?? 10) * 1.4,
+    (iSat30_A ?? 10) * 1.5,
+    result.effectiveIOcp_A * 1.25,
+    result.effectiveIPeak_A * 1.4,
+    result.effectiveIDc_A * 1.6,
+    1,
+  );
+  const suggestedXMax_A = niceAxisCeiling(refMaxI);
+  const suggestedYMax_uH = niceAxisCeiling(Math.max(0.1, l0_uH * 1.15));
+
+  const xMin_A = Math.max(
+    0,
+    options.xMin_A !== undefined && Number.isFinite(options.xMin_A)
+      ? options.xMin_A
+      : 0,
+  );
+  const rawXMax =
+    options.xMax_A !== undefined && Number.isFinite(options.xMax_A)
+      ? options.xMax_A
+      : suggestedXMax_A;
+  const xMax_A = rawXMax > xMin_A ? rawXMax : xMin_A + Math.max(1, suggestedXMax_A);
+
+  const sampleCount = Math.max(40, Math.min(300, Math.round(options.sampleCount ?? 120)));
+
+  // Build non-uniform dense sampling around the saturation knee + uniform grid for crisp curves
+  const xGridSet = new Set<number>();
+  for (let k = 0; k <= sampleCount; k++) {
+    xGridSet.add(xMin_A + ((xMax_A - xMin_A) * k) / sampleCount);
+  }
+  const keyCurrents = [
+    result.effectiveIDc_A,
+    result.effectiveIPeak_A,
+    result.effectiveIOcp_A,
+    iSat20_A,
+    iSat30_A,
+    iSat30At25_A,
+  ];
+  for (const kc of keyCurrents) {
+    if (kc !== null && Number.isFinite(kc) && kc >= xMin_A && kc <= xMax_A) {
+      xGridSet.add(kc);
+    }
+  }
+  const sortedI = Array.from(xGridSet).sort((a, b) => a - b);
+
+  const pointsOp = sortedI.map((i) => evalAtCurrent(i, bsatOp_mT));
+  const points25 = hasTemp25Ref
+    ? sortedI.map((i) => evalAtCurrent(i, bsat25_mT))
+    : [];
+
+  return {
+    l0_uH,
+    lAir_uH,
+    bsatOp_mT,
+    bsat25_mT,
+    operatingTemp_C,
+    hasTemp25Ref,
+    iSat20_A,
+    iSat30_A,
+    iSat30At25_A,
+    atIDc,
+    atIPeak,
+    atIOcp,
+    xMin_A,
+    xMax_A,
+    suggestedXMax_A,
+    suggestedYMax_uH,
+    pointsOp,
+    points25,
+  };
+}
+

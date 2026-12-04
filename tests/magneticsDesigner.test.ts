@@ -5,6 +5,7 @@ import {
   DEFAULT_BOBBIN_GEOMETRY,
   DEFAULT_OPERATING_SPEC,
   buildInductorParamsFromDesign,
+  calculateInductorDcBiasCurve,
   calculateInductorDesign,
   extractCoreWindowGeometry,
   extractDesignInputFromInductorParams,
@@ -18,6 +19,13 @@ import {
   INDUCTOR_PRESETS,
   type InductorPreset,
 } from '../src/presets/inductorPresets';
+import {
+  groupPresetsByFolder,
+  isValidPresetFolder,
+  type PresetFolder,
+} from '../src/presets/presetFolders';
+import { isValidMosfetPreset } from '../src/presets/presetLibrary';
+import { MOSFET_PRESETS } from '../src/presets/devicePresets';
 import { applyInductorPresetToTopologyParams } from '../src/utils/topologyMagneticsBridge';
 import { buildMagneticsCalcDetails } from '../src/components/MagneticsWorkbench/magneticsCalcDetails';
 
@@ -435,4 +443,109 @@ describe('Magnetics Calculation Process Details', () => {
     assert.ok(details.coreGeometrySummary.steps.some((s) => s.expr.includes('手动覆盖')));
   });
 });
+
+describe('Inductor DC Bias Curve L(I_dc)', () => {
+  it('matches zero-bias L0, decreases monotonically, and verifies analytical I_sat (-20% / -30%)', () => {
+    const input = makeBaseInput();
+    const res = calculateInductorDesign(input);
+    const curve = calculateInductorDcBiasCurve(input, res);
+
+    assert.ok(Math.abs(curve.l0_uH - input.targetInductance_uH) < 1e-6);
+    assert.ok(curve.pointsOp.length >= 100);
+    assert.ok(Math.abs(curve.pointsOp[0].inductance_uH - curve.l0_uH) < 1e-4);
+
+    // Strictly non-increasing L(I) and non-decreasing B(I)
+    for (let i = 1; i < curve.pointsOp.length; i++) {
+      assert.ok(
+        curve.pointsOp[i].inductance_uH <= curve.pointsOp[i - 1].inductance_uH + 1e-9,
+        `L should not increase with DC bias at index ${i}`,
+      );
+      assert.ok(
+        curve.pointsOp[i].b_mT >= curve.pointsOp[i - 1].b_mT - 1e-9,
+        `B should not decrease with DC bias at index ${i}`,
+      );
+    }
+
+    // Exact analytical saturation currents
+    assert.ok(curve.iSat20_A !== null && curve.iSat30_A !== null);
+    assert.ok(curve.iSat20_A! > 0 && curve.iSat30_A! > curve.iSat20_A!);
+
+    const pt20 = curve.pointsOp.find((p) => Math.abs(p.iDc_A - curve.iSat20_A!) < 1e-6);
+    const pt30 = curve.pointsOp.find((p) => Math.abs(p.iDc_A - curve.iSat30_A!) < 1e-6);
+    assert.ok(pt20 && Math.abs(pt20.retentionPct - 80) < 0.05);
+    assert.ok(pt30 && Math.abs(pt30.retentionPct - 70) < 0.05);
+
+    // 25°C reference curve should have higher B_sat and higher I_sat(-30%) than 85°C hot curve
+    assert.equal(curve.hasTemp25Ref, true);
+    assert.ok(curve.iSat30At25_A !== null && curve.iSat30At25_A! > curve.iSat30_A!);
+  });
+
+  it('supports custom X-axis range resampling and ungapped cores without NaN', () => {
+    const input = makeBaseInput();
+    const res = calculateInductorDesign(input);
+    const zoomed = calculateInductorDcBiasCurve(input, res, {
+      xMin_A: 15,
+      xMax_A: 45,
+      sampleCount: 60,
+    });
+    assert.equal(zoomed.xMin_A, 15);
+    assert.equal(zoomed.xMax_A, 45);
+    assert.ok(Math.abs(zoomed.pointsOp[0].iDc_A - 15) < 1e-9);
+    assert.ok(Math.abs(zoomed.pointsOp[zoomed.pointsOp.length - 1].iDc_A - 45) < 1e-9);
+
+    // Ungapped core (target L exceeds ungapped L)
+    const ungapped = makeBaseInput();
+    ungapped.targetInductance_uH = 50000;
+    const resUngapped = calculateInductorDesign(ungapped);
+    const curveUngapped = calculateInductorDcBiasCurve(ungapped, resUngapped);
+    assert.ok(Number.isFinite(curveUngapped.l0_uH) && curveUngapped.l0_uH > 0);
+    assert.ok(Math.abs(curveUngapped.l0_uH - resUngapped.ungappedL_uH) < 1e-4);
+    assert.ok(curveUngapped.pointsOp.every((p) => Number.isFinite(p.inductance_uH)));
+  });
+});
+
+describe('Preset Folder Validation & Grouping (Inductors & MOSFETs)', () => {
+  it('validates PresetFolder records and optional folderId on Inductor & MOSFET presets', () => {
+    assert.equal(
+      isValidPresetFolder({ id: 'f1', name: '48V 平台', description: '双向半桥', color: 'indigo' }),
+      true,
+    );
+    assert.equal(isValidPresetFolder({ id: '', name: 'empty-id' }), false);
+    assert.equal(isValidPresetFolder({ id: 'f1', name: '   ' }), false);
+    assert.equal(isValidPresetFolder({ id: 'f1', name: 'bad-color', color: 'neon' }), false);
+
+    const indWithFolder: InductorPreset = { ...INDUCTOR_PRESETS[0], folderId: 'f1' };
+    assert.equal(isValidInductorPreset(indWithFolder), true);
+    assert.equal(
+      isValidInductorPreset({ ...INDUCTOR_PRESETS[0], folderId: 123 as unknown as string }),
+      false,
+    );
+
+    const mosWithFolder = { ...MOSFET_PRESETS[0], folderId: 'f1' };
+    assert.equal(isValidMosfetPreset(mosWithFolder), true);
+    assert.equal(
+      isValidMosfetPreset({ ...MOSFET_PRESETS[0], folderId: null as unknown as string }),
+      false,
+    );
+  });
+
+  it('groups presets by folder and cleanly falls back orphaned folderIds to unfiled', () => {
+    const folders: PresetFolder[] = [
+      { id: 'f1', name: '48V 平台', color: 'cyan' },
+      { id: 'f2', name: '高压 SiC', color: 'emerald' },
+    ];
+    const items = [
+      { id: 'a', folderId: 'f1' },
+      { id: 'b', folderId: 'f2' },
+      { id: 'c', folderId: 'deleted-folder' },
+      { id: 'd' },
+    ];
+    const { grouped, unfiled } = groupPresetsByFolder(items, folders);
+    assert.equal(grouped.length, 2);
+    assert.deepEqual(grouped[0].items.map((x) => x.id), ['a']);
+    assert.deepEqual(grouped[1].items.map((x) => x.id), ['b']);
+    assert.deepEqual(unfiled.map((x) => x.id), ['c', 'd']);
+  });
+});
+
 

@@ -15,6 +15,15 @@ import {
   saveInductorPresetLibrary,
 } from '../presets/inductorPresetLibrary';
 import {
+  clonePresetFolder,
+  isValidPresetFolder,
+  loadInductorFolders,
+  loadMosfetFolders,
+  saveInductorFolders,
+  saveMosfetFolders,
+  type PresetFolder,
+} from '../presets/presetFolders';
+import {
   factoryPresets as factoryMosfetPresets,
   isValidMosfetPreset,
   loadMosfetPresetLibrary,
@@ -72,6 +81,8 @@ export interface ConfigSnapshotLibraries {
   scenarios: ScenarioPreset[];
   mosfets: MosfetPreset[];
   inductors?: InductorPreset[];
+  mosfetFolders?: PresetFolder[];
+  inductorFolders?: PresetFolder[];
   sliderRanges: Record<string, Record<string, SliderRange>>;
 }
 
@@ -420,6 +431,8 @@ export interface BuildConfigSnapshotOptions {
   scenarios?: ScenarioPreset[];
   mosfets?: MosfetPreset[];
   inductors?: InductorPreset[];
+  mosfetFolders?: PresetFolder[];
+  inductorFolders?: PresetFolder[];
   sliderRanges?: Record<string, Record<string, SliderRange>>;
   topologies?: TopologyPlugin[];
 }
@@ -479,6 +492,13 @@ export function buildConfigSnapshot(
       }))
     : undefined;
 
+  const mosfetFolders = (options.mosfetFolders ?? loadMosfetFolders()).map(
+    clonePresetFolder,
+  );
+  const inductorFolders = includesSharedDeviceTopology
+    ? (options.inductorFolders ?? loadInductorFolders()).map(clonePresetFolder)
+    : undefined;
+
   const allSliderRanges = options.sliderRanges ?? loadAllSliderRanges();
   const sliderRanges: Record<string, Record<string, SliderRange>> = {};
   for (const id of topologyIds) {
@@ -515,6 +535,10 @@ export function buildConfigSnapshot(
       scenarios,
       mosfets,
       ...(inductors !== undefined ? { inductors } : {}),
+      ...(mosfetFolders.length > 0 ? { mosfetFolders } : {}),
+      ...(inductorFolders && inductorFolders.length > 0
+        ? { inductorFolders }
+        : {}),
       sliderRanges,
     },
   };
@@ -679,6 +703,20 @@ function parseSnapshotRecord(
     rawLibs.inductors !== undefined
       ? sanitizeInductorPresets(rawLibs.inductors)
       : undefined;
+  const mosfetFolders = Array.isArray(rawLibs.mosfetFolders)
+    ? dedupeById(
+        rawLibs.mosfetFolders
+          .filter((item): item is PresetFolder => isValidPresetFolder(item))
+          .map(clonePresetFolder),
+      )
+    : undefined;
+  const inductorFolders = Array.isArray(rawLibs.inductorFolders)
+    ? dedupeById(
+        rawLibs.inductorFolders
+          .filter((item): item is PresetFolder => isValidPresetFolder(item))
+          .map(clonePresetFolder),
+      )
+    : undefined;
   const sliderRanges = sanitizeSliderRangesMap(
     rawLibs.sliderRanges,
     allowedSet,
@@ -716,6 +754,8 @@ function parseSnapshotRecord(
         scenarios,
         mosfets,
         ...(inductors !== undefined ? { inductors } : {}),
+        ...(mosfetFolders !== undefined ? { mosfetFolders } : {}),
+        ...(inductorFolders !== undefined ? { inductorFolders } : {}),
         sliderRanges,
       },
     },
@@ -779,6 +819,8 @@ export interface SnapshotMergeInput {
     scenarios: ScenarioPreset[];
     mosfets: MosfetPreset[];
     inductors: InductorPreset[];
+    mosfetFolders?: PresetFolder[];
+    inductorFolders?: PresetFolder[];
     sliderRanges: Record<string, Record<string, SliderRange>>;
   };
   allTopologyIds?: string[];
@@ -792,6 +834,8 @@ export interface SnapshotMergeResult {
   scenarios: ScenarioPreset[];
   mosfets: MosfetPreset[];
   inductors: InductorPreset[];
+  mosfetFolders?: PresetFolder[];
+  inductorFolders?: PresetFolder[];
   sliderRanges: Record<string, Record<string, SliderRange>>;
   seededTopologyIds: string[];
 }
@@ -871,6 +915,30 @@ export function mergeImportedSnapshotState(
           params: cloneInductorParams(p.params),
         }));
 
+  const currentMosfetFolders = current.mosfetFolders ?? [];
+  const nextMosfetFolders: PresetFolder[] | undefined =
+    snapshot.libraries.mosfetFolders !== undefined
+      ? isAll
+        ? snapshot.libraries.mosfetFolders.map(clonePresetFolder)
+        : dedupeById([
+            ...snapshot.libraries.mosfetFolders.map(clonePresetFolder),
+            ...currentMosfetFolders.map(clonePresetFolder),
+          ])
+      : isAll
+        ? []
+        : current.mosfetFolders?.map(clonePresetFolder);
+
+  const currentInductorFolders = current.inductorFolders ?? [];
+  const nextInductorFolders: PresetFolder[] | undefined =
+    snapshot.libraries.inductorFolders !== undefined
+      ? snapshot.libraries.inductorFolders.map(clonePresetFolder)
+      : snapshot.libraries.inductors !== undefined && isAll
+        ? []
+        : current.inductorFolders?.map(clonePresetFolder) ??
+          (currentInductorFolders.length > 0
+            ? currentInductorFolders.map(clonePresetFolder)
+            : undefined);
+
   let nextSliderRanges: Record<string, Record<string, SliderRange>>;
   if (isAll) {
     nextSliderRanges = {};
@@ -918,6 +986,12 @@ export function mergeImportedSnapshotState(
     scenarios: nextScenarios,
     mosfets: nextMosfets,
     inductors: nextInductors,
+    ...(nextMosfetFolders !== undefined
+      ? { mosfetFolders: nextMosfetFolders }
+      : {}),
+    ...(nextInductorFolders !== undefined
+      ? { inductorFolders: nextInductorFolders }
+      : {}),
     sliderRanges: nextSliderRanges,
     seededTopologyIds,
   };
@@ -927,6 +1001,8 @@ export function persistImportedLibraries(data: {
   scenarios: ScenarioPreset[];
   mosfets: MosfetPreset[];
   inductors: InductorPreset[];
+  mosfetFolders?: PresetFolder[];
+  inductorFolders?: PresetFolder[];
   sliderRanges: Record<string, Record<string, SliderRange>>;
   seededTopologyIds?: string[];
 }): void {
@@ -936,6 +1012,12 @@ export function persistImportedLibraries(data: {
   saveScenarioPresetLibrary(data.scenarios);
   saveMosfetPresetLibrary(data.mosfets);
   saveInductorPresetLibrary(data.inductors);
+  if (data.mosfetFolders !== undefined) {
+    saveMosfetFolders(data.mosfetFolders);
+  }
+  if (data.inductorFolders !== undefined) {
+    saveInductorFolders(data.inductorFolders);
+  }
   saveAllSliderRanges(data.sliderRanges);
   if (typeof window !== 'undefined') {
     window.dispatchEvent(new Event(PRESET_LIBRARIES_UPDATED_EVENT));

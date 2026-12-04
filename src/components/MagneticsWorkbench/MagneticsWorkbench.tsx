@@ -34,8 +34,20 @@ import {
   DEFAULT_WINDING,
   type InductorPreset,
 } from '../../presets/inductorPresets';
+import {
+  loadInductorFolders,
+  makeFolderId,
+  saveInductorFolders,
+  type FolderColorId,
+  type PresetFolder,
+} from '../../presets/presetFolders';
 import type { InductorParams } from '../../types/components';
-import type { TopologyInductorContext } from '../../utils/topologyMagneticsBridge';
+import { PRESET_LIBRARIES_UPDATED_EVENT } from '../../utils/presetBundleIO';
+import {
+  notifyInductorLibraryUpdated,
+  type TopologyInductorContext,
+} from '../../utils/topologyMagneticsBridge';
+import { DcBiasCurveCard } from './DcBiasCurveCard';
 import {
   CalcPanelTray,
   CalcRevealBox,
@@ -43,8 +55,12 @@ import {
   CalcRevealTableRow,
   type CalcTrayItem,
 } from './MagneticsCalcReveal';
-import { MagneticsLibraryCard } from './MagneticsLibraryCard';
+import {
+  MagneticsLibraryCard,
+  type FolderFilterId,
+} from './MagneticsLibraryCard';
 import { MagneticsSidebar } from './MagneticsSidebar';
+import { WindingWindowSvg } from './WindingWindowSvg';
 import { buildMagneticsCalcDetails } from './magneticsCalcDetails';
 
 export interface MagneticsLaunchSeed {
@@ -55,6 +71,7 @@ export interface MagneticsLaunchSeed {
 
 interface MagneticsWorkbenchProps {
   presets: InductorPreset[];
+  isDark: boolean;
   onChangePresets: (next: InductorPreset[]) => void;
   topologyContext: TopologyInductorContext;
   launchSeed: MagneticsLaunchSeed | null;
@@ -87,6 +104,7 @@ function formatResistance(mOhm: number): string {
 
 export function MagneticsWorkbench({
   presets,
+  isDark,
   onChangePresets,
   topologyContext,
   launchSeed,
@@ -96,6 +114,11 @@ export function MagneticsWorkbench({
 }: MagneticsWorkbenchProps) {
   const initialPreset = presets[0] ?? null;
 
+  const [folders, setFolders] = useState<PresetFolder[]>(() =>
+    loadInductorFolders(),
+  );
+  const [activeFolderFilter, setActiveFolderFilter] =
+    useState<FolderFilterId>('all');
   const [activePresetId, setActivePresetId] = useState<string | null>(
     initialPreset?.id ?? null,
   );
@@ -104,6 +127,9 @@ export function MagneticsWorkbench({
   );
   const [subtitle, setSubtitle] = useState<string>(
     initialPreset?.subtitle ?? '',
+  );
+  const [folderId, setFolderId] = useState<string | undefined>(
+    initialPreset?.folderId,
   );
   const [designInput, setDesignInput] = useState<InductorDesignInput>(() =>
     initialPreset
@@ -116,6 +142,19 @@ export function MagneticsWorkbench({
   );
   const [savedFlash, setSavedFlash] = useState(false);
 
+  const persistFolders = (next: PresetFolder[]) => {
+    setFolders(next);
+    saveInductorFolders(next);
+    notifyInductorLibraryUpdated();
+  };
+
+  useEffect(() => {
+    const syncFolders = () => setFolders(loadInductorFolders());
+    window.addEventListener(PRESET_LIBRARIES_UPDATED_EVENT, syncFolders);
+    return () =>
+      window.removeEventListener(PRESET_LIBRARIES_UPDATED_EVENT, syncFolders);
+  }, []);
+
   // When launched from a topology sidebar's "设计/管理" button, hydrate editor
   useEffect(() => {
     if (!launchSeed) return;
@@ -125,6 +164,7 @@ export function MagneticsWorkbench({
         setActivePresetId(found.id);
         setLabel(found.label);
         setSubtitle(found.subtitle);
+        setFolderId(found.folderId);
         setDesignInput(
           extractDesignInputFromInductorParams(
             found.params,
@@ -152,6 +192,7 @@ export function MagneticsWorkbench({
           : `${topologyContext.topologyLabel} · ${topologyContext.componentLabel}`,
       );
       setSubtitle(topologyContext.summaryText);
+      setFolderId(undefined);
       setDesignInput(seedInput);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -285,14 +326,22 @@ export function MagneticsWorkbench({
     [designInput, result, activePreset?.id, label],
   );
 
+  const validFolderId =
+    folderId && folders.some((f) => f.id === folderId) ? folderId : undefined;
+
   const isDirty = useMemo(() => {
     if (!activePreset) return true;
+    const activeValidFolder =
+      activePreset.folderId && folders.some((f) => f.id === activePreset.folderId)
+        ? activePreset.folderId
+        : undefined;
     return (
       label.trim() !== activePreset.label ||
       subtitle.trim() !== activePreset.subtitle ||
+      validFolderId !== activeValidFolder ||
       JSON.stringify(draftParams) !== JSON.stringify(activePreset.params)
     );
-  }, [activePreset, label, subtitle, draftParams]);
+  }, [activePreset, label, subtitle, validFolderId, folders, draftParams]);
 
   const triggerSavedFlash = () => {
     setSavedFlash(true);
@@ -330,11 +379,13 @@ export function MagneticsWorkbench({
         ...activePreset,
         label: finalLabel,
         subtitle: finalSubtitle,
+        ...(validFolderId ? { folderId: validFolderId } : { folderId: undefined }),
         params: buildInductorParamsFromDesign(designInput, result, {
           presetId: activePreset.id,
           name: finalLabel,
         }),
       };
+      if (!validFolderId) delete updated.folderId;
       onChangePresets(
         presets.map((p) => (p.id === updated.id ? updated : p)),
       );
@@ -350,6 +401,7 @@ export function MagneticsWorkbench({
       id,
       label: finalLabel,
       subtitle: finalSubtitle,
+      ...(validFolderId ? { folderId: validFolderId } : {}),
       params: buildInductorParamsFromDesign(designInput, result, {
         presetId: id,
         name: finalLabel,
@@ -375,6 +427,7 @@ export function MagneticsWorkbench({
     setActivePresetId(preset.id);
     setLabel(preset.label);
     setSubtitle(preset.subtitle);
+    setFolderId(preset.folderId);
     setDesignInput(
       extractDesignInputFromInductorParams(
         preset.params,
@@ -395,6 +448,11 @@ export function MagneticsWorkbench({
     setActivePresetId(null);
     setLabel('');
     setSubtitle('');
+    setFolderId(
+      activeFolderFilter !== 'all' && activeFolderFilter !== 'unfiled'
+        ? activeFolderFilter
+        : undefined,
+    );
     setDesignInput(base);
   };
 
@@ -425,8 +483,104 @@ export function MagneticsWorkbench({
     onNotify('success', '已从磁件库删除该电感预设');
   };
 
+  const handleMovePresetToFolder = (
+    presetId: string,
+    nextFolderId: string | undefined,
+  ) => {
+    const targetFolder = nextFolderId
+      ? folders.find((f) => f.id === nextFolderId)
+      : undefined;
+    onChangePresets(
+      presets.map((p) => {
+        if (p.id !== presetId) return p;
+        const copy = { ...p };
+        if (targetFolder) copy.folderId = targetFolder.id;
+        else delete copy.folderId;
+        return copy;
+      }),
+    );
+    if (activePresetId === presetId) {
+      setFolderId(targetFolder?.id);
+    }
+    onNotify(
+      'success',
+      targetFolder
+        ? `已移动到文件夹「${targetFolder.name}」`
+        : '已移出文件夹（归入未分类）',
+    );
+  };
+
+  const handleCreateFolder = (draft: {
+    name: string;
+    description?: string;
+    color: FolderColorId;
+  }) => {
+    const created: PresetFolder = {
+      id: makeFolderId('indf'),
+      name: draft.name,
+      ...(draft.description ? { description: draft.description } : {}),
+      color: draft.color,
+    };
+    persistFolders([...folders, created]);
+    setActiveFolderFilter(created.id);
+    onNotify('success', `已新建文件夹：${created.name}`);
+  };
+
+  const handleUpdateFolder = (
+    id: string,
+    patch: { name: string; description?: string; color: FolderColorId },
+  ) => {
+    persistFolders(
+      folders.map((f) =>
+        f.id === id
+          ? {
+              id: f.id,
+              name: patch.name,
+              ...(patch.description ? { description: patch.description } : {}),
+              color: patch.color,
+            }
+          : f,
+      ),
+    );
+    onNotify('success', `已修改文件夹：${patch.name}`);
+  };
+
+  const handleRenameFolder = (id: string, nextName: string) => {
+    persistFolders(
+      folders.map((f) => (f.id === id ? { ...f, name: nextName } : f)),
+    );
+    onNotify('success', `已重命名文件夹：${nextName}`);
+  };
+
+  const handleDeleteFolder = (id: string) => {
+    const target = folders.find((f) => f.id === id);
+    persistFolders(folders.filter((f) => f.id !== id));
+    // Safely move contained inductors back to unfiled
+    const affected = presets.some((p) => p.folderId === id);
+    if (affected) {
+      onChangePresets(
+        presets.map((p) => {
+          if (p.folderId !== id) return p;
+          const copy = { ...p };
+          delete copy.folderId;
+          return copy;
+        }),
+      );
+    }
+    if (folderId === id) setFolderId(undefined);
+    if (activeFolderFilter === id) setActiveFolderFilter('all');
+    onNotify(
+      'success',
+      target
+        ? `已删除文件夹「${target.name}」，其中电感已移回未分类`
+        : '已删除文件夹',
+    );
+  };
+
   const handleFactoryReset = () => {
     const next = factoryInductorPresets();
+    persistFolders([]);
+    setActiveFolderFilter('all');
     onChangePresets(next);
     if (next[0]) handleSelectPreset(next[0]);
     onNotify('success', '已恢复出厂电感磁件库');
@@ -523,7 +677,11 @@ export function MagneticsWorkbench({
         {/* Top Design Identity & Save/Sync Bar */}
         <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-[#0e1726]">
           <div className="flex flex-col gap-3 xl:flex-row xl:items-end xl:justify-between">
-            <div className="grid min-w-0 flex-1 grid-cols-1 gap-2.5 sm:grid-cols-2">
+            <div
+              className={`grid min-w-0 flex-1 grid-cols-1 gap-2.5 ${
+                folders.length > 0 ? 'sm:grid-cols-3' : 'sm:grid-cols-2'
+              }`}
+            >
               <label className="block space-y-1">
                 <div className="flex items-center justify-between">
                   <span className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-600 dark:text-slate-300">
@@ -573,6 +731,29 @@ export function MagneticsWorkbench({
                   className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs text-slate-800 outline-none focus:border-indigo-500 focus:bg-white dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
                 />
               </label>
+
+              {folders.length > 0 ? (
+                <label className="block space-y-1">
+                  <span className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                    所属文件夹
+                  </span>
+                  <select
+                    aria-label="选择电感所属文件夹"
+                    value={validFolderId ?? ''}
+                    onChange={(e) =>
+                      setFolderId(e.target.value ? e.target.value : undefined)
+                    }
+                    className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-medium text-slate-800 outline-none focus:border-indigo-500 focus:bg-white dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                  >
+                    <option value="">未分类（根目录）</option>
+                    {folders.map((f) => (
+                      <option key={f.id} value={f.id}>
+                        {f.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              ) : null}
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
@@ -961,6 +1142,9 @@ export function MagneticsWorkbench({
               </CalcRevealBox>
             </div>
 
+            {/* SVG Winding Window Cross-Section Schematic */}
+            <WindingWindowSvg input={designInput} result={result} />
+
             {/* Key Geometry Metrics Grid */}
             <div className="space-y-2">
               <div className="grid grid-cols-2 gap-1.5 rounded-lg bg-slate-50 p-2 text-xs dark:bg-slate-900/70 sm:grid-cols-3">
@@ -1130,8 +1314,10 @@ export function MagneticsWorkbench({
             </div>
           </div>
 
-          {/* Card B: Electromagnetic, Air Gap & Loss Breakdown */}
-          <div className="space-y-4 rounded-xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-[#0e1726]">
+          {/* Right Column: Card B + Inductor DC Bias Curve */}
+          <div className="flex flex-col gap-4">
+            {/* Card B: Electromagnetic, Air Gap & Loss Breakdown */}
+            <div className="space-y-4 rounded-xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-[#0e1726]">
             <div className="flex items-center justify-between border-b border-slate-100 pb-2.5 dark:border-slate-800">
               <div className="flex items-center gap-2">
                 <Magnet className="h-4 w-4 text-violet-500" />
@@ -1760,19 +1946,35 @@ export function MagneticsWorkbench({
                 </CalcRevealBox>
               ) : null}
             </div>
+            </div>
+
+            {/* Bottom of Right Side: Inductor DC Bias Curve */}
+            <DcBiasCurveCard
+              input={designInput}
+              result={result}
+              isDark={isDark}
+            />
           </div>
         </section>
 
         {/* Saved Magnetics Library Management */}
         <MagneticsLibraryCard
           presets={presets}
+          folders={folders}
           activePresetId={activePresetId}
+          activeFolderFilter={activeFolderFilter}
           canApplyToTopology={topologyContext.supported}
           topologyLabel={topologyContext.topologyLabel}
+          onChangeFolderFilter={setActiveFolderFilter}
           onSelectPreset={handleSelectPreset}
           onNewDesign={handleNewDesign}
           onRenamePreset={handleRenamePreset}
           onDeletePreset={handleDeletePreset}
+          onMovePresetToFolder={handleMovePresetToFolder}
+          onCreateFolder={handleCreateFolder}
+          onUpdateFolder={handleUpdateFolder}
+          onRenameFolder={handleRenameFolder}
+          onDeleteFolder={handleDeleteFolder}
           onFactoryReset={handleFactoryReset}
           onApplyPresetToTopology={onApplyPresetToTopology}
         />

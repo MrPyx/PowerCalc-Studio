@@ -12,6 +12,7 @@ export interface InductorPreset {
   id: string;
   label: string;
   subtitle: string;
+  folderId?: string;
   params: InductorParams;
 }
 

@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { CompactNumericInput } from '../../components/Sidebar/CompactNumericInput';
 import { PresetManagerModal } from '../../components/Sidebar/PresetManagerModal';
+import { PresetSelectOptions } from '../../components/Sidebar/PresetSelectOptions';
 import {
   CORE_CATALOG,
   CORE_MATERIALS,
@@ -364,11 +365,7 @@ export function HericDevicePanel({
                 }}
                 className={selectCls}
               >
-                {presets.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.label}
-                  </option>
-                ))}
+                <PresetSelectOptions presets={presets} libraryKind="mosfet" />
                 {!presets.some((p) => p.id === activePresetId) ? (
                   <option value="custom">自定义器件参数</option>
                 ) : null}
@@ -599,11 +596,10 @@ export function HericDevicePanel({
                 className={selectCls}
               >
                 <option value="">选择已有电感预设载入参数…</option>
-                {inductorPresets.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.label}
-                  </option>
-                ))}
+                <PresetSelectOptions
+                  presets={inductorPresets}
+                  libraryKind="inductor"
+                />
               </select>
             </div>
 

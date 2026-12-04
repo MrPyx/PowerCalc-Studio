@@ -6,6 +6,15 @@ import {
   type InductorPreset,
 } from '../presets/inductorPresetLibrary';
 import {
+  clonePresetFolder,
+  isValidPresetFolder,
+  loadInductorFolders,
+  loadMosfetFolders,
+  saveInductorFolders,
+  saveMosfetFolders,
+  type PresetFolder,
+} from '../presets/presetFolders';
+import {
   factoryPresets as factoryMosfetPresets,
   isValidMosfetPreset,
   loadMosfetPresetLibrary,
@@ -31,6 +40,8 @@ export interface PresetBundleData {
   scenarios: ScenarioPreset[];
   mosfets: MosfetPreset[];
   inductors: InductorPreset[];
+  mosfetFolders?: PresetFolder[];
+  inductorFolders?: PresetFolder[];
   sliderRanges: Record<string, Record<string, SliderRange>>;
 }
 
@@ -56,6 +67,8 @@ export function buildPresetBundle(
     scenarios: (scenarios ?? loadScenarioPresetLibrary()).map(cloneScenarioPreset),
     mosfets: loadMosfetPresetLibrary(),
     inductors: loadInductorPresetLibrary(),
+    mosfetFolders: loadMosfetFolders(),
+    inductorFolders: loadInductorFolders(),
     sliderRanges: loadAllSliderRanges(),
   };
 }
@@ -158,6 +171,22 @@ export function parsePresetBundleJson(
     ),
   );
 
+  const mosfetFolders = Array.isArray(record.mosfetFolders)
+    ? dedupeById(
+        record.mosfetFolders
+          .filter((item): item is PresetFolder => isValidPresetFolder(item))
+          .map(clonePresetFolder),
+      )
+    : undefined;
+
+  const inductorFolders = Array.isArray(record.inductorFolders)
+    ? dedupeById(
+        record.inductorFolders
+          .filter((item): item is PresetFolder => isValidPresetFolder(item))
+          .map(clonePresetFolder),
+      )
+    : undefined;
+
   const sliderRanges: Record<string, Record<string, SliderRange>> = {};
   if (
     record.sliderRanges &&
@@ -188,6 +217,8 @@ export function parsePresetBundleJson(
       scenarios,
       mosfets,
       inductors,
+      ...(mosfetFolders !== undefined ? { mosfetFolders } : {}),
+      ...(inductorFolders !== undefined ? { inductorFolders } : {}),
       sliderRanges,
     },
   };
@@ -197,6 +228,12 @@ export function applyPresetBundle(data: PresetBundleData): void {
   saveScenarioPresetLibrary(data.scenarios);
   saveMosfetPresetLibrary(data.mosfets);
   saveInductorPresetLibrary(data.inductors);
+  if (data.mosfetFolders !== undefined) {
+    saveMosfetFolders(data.mosfetFolders);
+  }
+  if (data.inductorFolders !== undefined) {
+    saveInductorFolders(data.inductorFolders);
+  }
   saveAllSliderRanges(data.sliderRanges);
   if (typeof window !== 'undefined') {
     window.dispatchEvent(new Event(PRESET_LIBRARIES_UPDATED_EVENT));
