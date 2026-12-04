@@ -34,10 +34,15 @@ import type {
   WindingSpec,
 } from '../../types/magnetics';
 import { CompactNumericInput } from '../Sidebar/CompactNumericInput';
+import { CalcRevealBox } from './MagneticsCalcReveal';
+import type { MagneticsCalcDetailSet } from './magneticsCalcDetails';
 
 interface MagneticsSidebarProps {
   input: InductorDesignInput;
   result: InductorDesignResult;
+  calcDetails: MagneticsCalcDetailSet;
+  expandedCalcIds: ReadonlySet<string>;
+  onToggleCalc: (id: string) => void;
   onChange: (next: InductorDesignInput) => void;
   onNotify?: (kind: 'success' | 'error', text: string) => void;
 }
@@ -77,6 +82,9 @@ function Segmented<T extends string>({
 export function MagneticsSidebar({
   input,
   result,
+  calcDetails,
+  expandedCalcIds,
+  onToggleCalc,
   onChange,
   onNotify,
 }: MagneticsSidebarProps) {
@@ -287,26 +295,34 @@ export function MagneticsSidebar({
               </div>
             )}
 
-            <div className="grid grid-cols-2 gap-x-2 gap-y-1 rounded-lg bg-slate-50 px-2.5 py-1.5 font-mono text-[10px] text-slate-600 dark:bg-slate-900/80 dark:text-slate-300">
-              <span>Ae = {core.ae_mm2.toFixed(1)} mm²</span>
-              <span>Le = {core.le_mm.toFixed(1)} mm</span>
-              <span>Ve = {(core.ve_mm3 / 1000).toFixed(2)} cm³</span>
-              <span>
-                窗口 = {result.coreWindowWidth_mm.toFixed(1)}×
-                {result.coreWindowHeight_mm.toFixed(1)} mm
-              </span>
-              <span>
-                中柱 ={' '}
-                {result.effectiveCenterLegShape === 'round'
-                  ? `Ø${result.effectiveCenterLegA_mm.toFixed(1)}mm`
-                  : `${result.effectiveCenterLegA_mm.toFixed(1)}×${result.effectiveCenterLegB_mm.toFixed(1)}mm`}
-              </span>
-              <span>
-                {result.coreWeight_g !== null
-                  ? `磁芯重 = ${result.coreWeight_g} g`
-                  : `AL(未隙) = ${result.ungappedAl_nH.toFixed(0)} nH`}
-              </span>
-            </div>
+            <CalcRevealBox
+              detail={calcDetails.coreGeometrySummary}
+              title="磁芯几何与未开隙 AL₀"
+              expanded={expandedCalcIds.has('sb-core-geo')}
+              onToggle={() => onToggleCalc('sb-core-geo')}
+              floatingTrigger
+            >
+              <div className="grid grid-cols-2 gap-x-2 gap-y-1 rounded-lg bg-slate-50 px-2.5 py-1.5 font-mono text-[10px] text-slate-600 dark:bg-slate-900/80 dark:text-slate-300">
+                <span>Ae = {core.ae_mm2.toFixed(1)} mm²</span>
+                <span>Le = {core.le_mm.toFixed(1)} mm</span>
+                <span>Ve = {(core.ve_mm3 / 1000).toFixed(2)} cm³</span>
+                <span>
+                  窗口 = {result.coreWindowWidth_mm.toFixed(1)}×
+                  {result.coreWindowHeight_mm.toFixed(1)} mm
+                </span>
+                <span>
+                  中柱 ={' '}
+                  {result.effectiveCenterLegShape === 'round'
+                    ? `Ø${result.effectiveCenterLegA_mm.toFixed(1)}mm`
+                    : `${result.effectiveCenterLegA_mm.toFixed(1)}×${result.effectiveCenterLegB_mm.toFixed(1)}mm`}
+                </span>
+                <span>
+                  {result.coreWeight_g !== null
+                    ? `磁芯重 = ${result.coreWeight_g} g`
+                    : `AL(未隙) = ${result.ungappedAl_nH.toFixed(0)} nH`}
+                </span>
+              </div>
+            </CalcRevealBox>
 
             {result.geometryNote ? (
               <p className="text-[10px] leading-snug text-amber-600 dark:text-amber-400">
@@ -524,13 +540,21 @@ export function MagneticsSidebar({
                     </div>
                   </label>
                 </div>
-                <div className="rounded bg-slate-50 px-2 py-1 font-mono text-[10px] text-slate-500 dark:bg-slate-900/70 dark:text-slate-400">
-                  单根估算外径 Ø ={' '}
-                  {(result.litzEstimatedOd_mm ?? 0).toFixed(2)} mm
-                  {winding.litzOuterDiameterOverride_mm
-                    ? ` · 当前采用实测 Ø ${winding.litzOuterDiameterOverride_mm.toFixed(2)} mm`
-                    : ''}
-                </div>
+                <CalcRevealBox
+                  detail={calcDetails.litzOuterDiameter}
+                  title="利兹线单根估算外径"
+                  expanded={expandedCalcIds.has('sb-litz-od')}
+                  onToggle={() => onToggleCalc('sb-litz-od')}
+                  floatingTrigger
+                >
+                  <div className="rounded bg-slate-50 px-2 py-1 font-mono text-[10px] text-slate-500 dark:bg-slate-900/70 dark:text-slate-400">
+                    单根估算外径 Ø ={' '}
+                    {(result.litzEstimatedOd_mm ?? 0).toFixed(2)} mm
+                    {winding.litzOuterDiameterOverride_mm
+                      ? ` · 当前采用实测 Ø ${winding.litzOuterDiameterOverride_mm.toFixed(2)} mm`
+                      : ''}
+                  </div>
+                </CalcRevealBox>
               </div>
             )}
 
@@ -583,24 +607,37 @@ export function MagneticsSidebar({
               </div>
             ) : null}
 
-            <div className="flex flex-wrap items-center justify-between gap-1.5 rounded-lg bg-slate-50 px-2.5 py-1.5 text-[10px] dark:bg-slate-900/70">
-              <span className="font-mono text-slate-600 dark:text-slate-300">
-                单层最多 {result.maxTurnsPerLayer} 匝 · 最多 {result.maxLayersFit} 层
-              </span>
-              {Number.isFinite(result.minRequiredLayers) &&
-              result.minRequiredLayers !== winding.layers ? (
-                <button
-                  type="button"
-                  onClick={() =>
-                    updateWinding({ layers: result.minRequiredLayers })
-                  }
-                  className="inline-flex items-center gap-1 rounded border border-cyan-500/40 bg-cyan-500/10 px-1.5 py-0.5 font-semibold text-cyan-700 transition hover:bg-cyan-500/20 dark:text-cyan-300"
-                >
-                  <Sparkles className="h-2.5 w-2.5" />
-                  套用最少 {result.minRequiredLayers} 层
-                </button>
-              ) : null}
-            </div>
+            <CalcRevealBox
+              detail={calcDetails.windowCapacity}
+              title="窗口容纳上限与最少层数"
+              expanded={expandedCalcIds.has('sb-win-cap')}
+              onToggle={() => onToggleCalc('sb-win-cap')}
+            >
+              {(trigger) => (
+                <div className="flex flex-wrap items-center justify-between gap-1.5 rounded-lg bg-slate-50 px-2.5 py-1.5 text-[10px] dark:bg-slate-900/70">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="font-mono text-slate-600 dark:text-slate-300">
+                      单层最多 {result.maxTurnsPerLayer} 匝 · 最多{' '}
+                      {result.maxLayersFit} 层
+                    </span>
+                    {trigger}
+                  </div>
+                  {Number.isFinite(result.minRequiredLayers) &&
+                  result.minRequiredLayers !== winding.layers ? (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updateWinding({ layers: result.minRequiredLayers })
+                      }
+                      className="inline-flex items-center gap-1 rounded border border-cyan-500/40 bg-cyan-500/10 px-1.5 py-0.5 font-semibold text-cyan-700 transition hover:bg-cyan-500/20 dark:text-cyan-300"
+                    >
+                      <Sparkles className="h-2.5 w-2.5" />
+                      套用最少 {result.minRequiredLayers} 层
+                    </button>
+                  ) : null}
+                </div>
+              )}
+            </CalcRevealBox>
           </div>
         ) : null}
       </section>
@@ -976,11 +1013,19 @@ export function MagneticsSidebar({
               </div>
             )}
 
-            <div className="rounded bg-slate-50 px-2 py-1 font-mono text-[10px] text-slate-500 dark:bg-slate-900/70 dark:text-slate-400">
-              计算电流：I_rms = {result.effectiveIRms_A.toFixed(2)} A · I_pk ={' '}
-              {result.effectiveIPeak_A.toFixed(2)} A · ΔI ={' '}
-              {result.effectiveDeltaI_A.toFixed(2)} A
-            </div>
+            <CalcRevealBox
+              detail={calcDetails.operatingCurrents}
+              title="有效值与峰值电流计算"
+              expanded={expandedCalcIds.has('sb-op-curr')}
+              onToggle={() => onToggleCalc('sb-op-curr')}
+              floatingTrigger
+            >
+              <div className="rounded bg-slate-50 px-2 py-1 font-mono text-[10px] text-slate-500 dark:bg-slate-900/70 dark:text-slate-400">
+                计算电流：I_rms = {result.effectiveIRms_A.toFixed(2)} A · I_pk ={' '}
+                {result.effectiveIPeak_A.toFixed(2)} A · ΔI ={' '}
+                {result.effectiveDeltaI_A.toFixed(2)} A
+              </div>
+            </CalcRevealBox>
 
             {/* 过流保护电流 I_ocp 与手动 B_max 反解电感量 */}
             <div className="space-y-2 rounded-lg border border-violet-500/25 bg-violet-500/5 p-2.5 dark:border-violet-500/25 dark:bg-violet-950/20">
@@ -1021,15 +1066,27 @@ export function MagneticsSidebar({
                 />
               </div>
 
-              <div className="flex items-center justify-between gap-2 text-[10px] text-slate-500 dark:text-slate-400">
-                <span className="font-mono">
-                  参考 B_sat@{operating.operatingTemp_C}°C ={' '}
-                  {result.bsat_mT.toFixed(0)} mT
-                </span>
-                <span className="font-mono">
-                  当前 N={result.turns}Ts · Ae={core.ae_mm2.toFixed(1)}mm²
-                </span>
-              </div>
+              <CalcRevealBox
+                detail={calcDetails.bmaxReverseSolve}
+                title="B_max 反解电感量 L"
+                expanded={expandedCalcIds.has('sb-bmax-solve')}
+                onToggle={() => onToggleCalc('sb-bmax-solve')}
+              >
+                {(trigger) => (
+                  <div className="flex flex-wrap items-center justify-between gap-1.5 rounded px-1 py-0.5 text-[10px] text-slate-500 dark:text-slate-400">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="font-mono">
+                        参考 B_sat@{operating.operatingTemp_C}°C ={' '}
+                        {result.bsat_mT.toFixed(0)} mT
+                      </span>
+                      {trigger}
+                    </div>
+                    <span className="font-mono">
+                      当前 N={result.turns}Ts · Ae={core.ae_mm2.toFixed(1)}mm²
+                    </span>
+                  </div>
+                )}
+              </CalcRevealBox>
 
               <button
                 type="button"
@@ -1109,23 +1166,38 @@ export function MagneticsSidebar({
               />
             </div>
 
-            <div className="flex items-center justify-between text-[10px] text-slate-500 dark:text-slate-400">
-              <span className="font-mono">
-                磁芯体积经验热阻 ≈ {result.estimatedRth_CPerW.toFixed(1)} °C/W
-              </span>
-              <button
-                type="button"
-                onClick={() =>
-                  onChange({
-                    ...input,
-                    rth_CPerW: Number(result.estimatedRth_CPerW.toFixed(1)),
-                  })
-                }
-                className="font-semibold text-cyan-600 hover:underline dark:text-cyan-400"
-              >
-                套用估算热阻
-              </button>
-            </div>
+            <CalcRevealBox
+              detail={calcDetails.estimatedRth}
+              title="磁芯体积经验热阻"
+              expanded={expandedCalcIds.has('sb-est-rth')}
+              onToggle={() => onToggleCalc('sb-est-rth')}
+            >
+              {(trigger) => (
+                <div className="flex flex-wrap items-center justify-between gap-1.5 rounded px-1 py-0.5 text-[10px] text-slate-500 dark:text-slate-400">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="font-mono">
+                      磁芯体积经验热阻 ≈ {result.estimatedRth_CPerW.toFixed(1)}{' '}
+                      °C/W
+                    </span>
+                    {trigger}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onChange({
+                        ...input,
+                        rth_CPerW: Number(
+                          result.estimatedRth_CPerW.toFixed(1),
+                        ),
+                      })
+                    }
+                    className="font-semibold text-cyan-600 hover:underline dark:text-cyan-400"
+                  >
+                    套用估算热阻
+                  </button>
+                </div>
+              )}
+            </CalcRevealBox>
           </div>
         ) : null}
       </section>

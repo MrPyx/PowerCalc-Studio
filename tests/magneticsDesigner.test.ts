@@ -19,6 +19,7 @@ import {
   type InductorPreset,
 } from '../src/presets/inductorPresets';
 import { applyInductorPresetToTopologyParams } from '../src/utils/topologyMagneticsBridge';
+import { buildMagneticsCalcDetails } from '../src/components/MagneticsWorkbench/magneticsCalcDetails';
 
 function makeBaseInput(): InductorDesignInput {
   return {
@@ -333,3 +334,105 @@ describe('Preset Serialization, Backward Compatibility & Topology Bridge', () =>
     assert.equal(hericPatch.lfSingle_uH, designed.params.inductance_uH);
   });
 });
+
+describe('Magnetics Calculation Process Details', () => {
+  function assertValidDetailSet(input: InductorDesignInput) {
+    const res = calculateInductorDesign(input);
+    const details = buildMagneticsCalcDetails(input, res);
+
+    assert.equal(details.layerDetails.length, res.layers);
+
+    const checkOne = (name: string, d: { formula: string; steps: { label: string; expr: string }[]; note?: string }) => {
+      assert.ok(d.formula.trim().length > 0, `${name}: empty formula`);
+      assert.ok(d.steps.length > 0, `${name}: empty steps`);
+      assert.equal(d.formula.includes('NaN'), false, `${name}: NaN in formula`);
+      assert.equal(d.formula.includes('undefined'), false, `${name}: undefined in formula`);
+      for (const s of d.steps) {
+        assert.ok(s.label.trim().length > 0, `${name}: empty step label`);
+        assert.ok(s.expr.trim().length > 0, `${name}: empty step expr`);
+        assert.equal(s.expr.includes('NaN'), false, `${name}: NaN in "${s.expr}"`);
+        assert.equal(s.expr.includes('undefined'), false, `${name}: undefined in "${s.expr}"`);
+      }
+      if (d.note) {
+        assert.equal(d.note.includes('NaN'), false, `${name}: NaN in note`);
+        assert.equal(d.note.includes('undefined'), false, `${name}: undefined in note`);
+      }
+    };
+
+    for (const [k, v] of Object.entries(details)) {
+      if (k === 'layerDetails') {
+        (v as typeof details.layerDetails).forEach((ld, i) =>
+          checkOne(`layerDetails[${i}]`, ld),
+        );
+      } else {
+        checkOne(k, v as typeof details.coreLoss);
+      }
+    }
+    return { res, details };
+  }
+
+  it('builds complete NaN-free calculation steps for flat copper wire in dc_ripple mode', () => {
+    const input = makeBaseInput();
+    const { details } = assertValidDetailSet(input);
+    assert.ok(details.racOverRdc.formula.includes('sinh'));
+    assert.ok(details.copperAcLoss.steps.some((s) => s.label.includes('第 1 次谐波')));
+    assert.ok(details.airGapCalculation.formula.includes('F_f'));
+  });
+
+  it('covers litz wire (estimated & overridden OD), CCA material, ac_ripple and hf_ac modes', () => {
+    const litzCca = makeBaseInput();
+    litzCca.winding = {
+      ...litzCca.winding,
+      type: 'litz',
+      material: 'cca',
+      ccaCopperWeightPct: 30,
+      litzStrandDiameter_mm: 0.1,
+      litzStrandCount: 120,
+      litzOuterDiameterOverride_mm: 1.65,
+      parallel: 2,
+      parallelLayout: 'height',
+      layers: 3,
+    };
+    litzCca.operating = {
+      ...litzCca.operating,
+      currentMode: 'ac_ripple',
+      iRms_A: 12,
+      deltaI_A: 4,
+      iPeak_A: 19,
+    };
+    const { details: d1 } = assertValidDetailSet(litzCca);
+    assert.ok(d1.litzOuterDiameter.steps.some((s) => s.expr.includes('实测外径覆盖')));
+    assert.ok(d1.coilResistance.steps.some((s) => s.label.includes('铜包铝')));
+    assert.ok(d1.racOverRdc.formula.includes('J₀'));
+
+    const hfAc = makeBaseInput();
+    hfAc.winding.type = 'flat';
+    hfAc.winding.flatOrientation = 'edgewise';
+    hfAc.winding.material = 'aluminum';
+    hfAc.operating = {
+      ...hfAc.operating,
+      currentMode: 'hf_ac',
+      iRms_A: 15,
+      iPeak_A: 22,
+    };
+    const { details: d2 } = assertValidDetailSet(hfAc);
+    assert.ok(d2.copperAcLoss.formula.includes('F_r(f_sw) − 1'));
+  });
+
+  it('handles custom cores, manual geometry overrides, and needsMoreTurnsForL cleanly', () => {
+    const input = makeBaseInput();
+    input.targetInductance_uH = 50000; // exceeds ungapped max L
+    input.core.catalogId = null;
+    input.core.materialId = 'NON_EXISTENT';
+    input.bobbin.windowWidthOverride_mm = 18;
+    input.bobbin.windowHeightOverride_mm = 7;
+    input.bobbin.centerLegShapeOverride = 'rectangular';
+    input.bobbin.centerLegAOverride_mm = 10;
+    input.bobbin.centerLegBOverride_mm = 12;
+    const { res, details } = assertValidDetailSet(input);
+    assert.equal(res.needsMoreTurnsForL, true);
+    assert.ok(details.airGapCalculation.steps.some((s) => s.label.includes('未开隙最大电感不足')));
+    assert.ok(details.coreGeometrySummary.steps.some((s) => s.expr.includes('手动覆盖')));
+  });
+});
+
