@@ -1,4 +1,4 @@
-import { useDeferredValue, useEffect, useMemo, useState } from 'react';
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import type * as echarts from 'echarts';
 import {
   Activity,
@@ -68,6 +68,8 @@ export function CycloconverterResultView({
   const [drawerInitialTab, setDrawerInitialTab] = useState<'calc' | 'optimality'>('calc');
   const [appliedStrategyResult, setAppliedStrategyResult] =
     useState<OptimizationRunResult | null>(null);
+  const lineCycleLegendSelectedRef = useRef<Record<string, boolean>>({});
+  const hfLegendSelectedRef = useRef<Record<string, boolean>>({});
 
   const circuitFingerprint = `${params.vDc_V}|${params.vGridRms_V}|${params.fGrid_Hz}|${params.pRated_W}|${params.turnsRatio_n}|${params.lm_uH}|${params.lr_uH}|${params.cr_nF}`;
   useEffect(() => {
@@ -477,6 +479,10 @@ export function CycloconverterResultView({
             option={lineCycleOption}
             className="h-[300px] w-full"
             onClick={handleLineChartClick}
+            defaultLegendSelected={lineCycleLegendSelectedRef.current}
+            onLegendSelectChanged={(selected) => {
+              lineCycleLegendSelectedRef.current = selected;
+            }}
           />
 
           {/* High-Frequency Microscope Control Bar */}
@@ -592,7 +598,14 @@ export function CycloconverterResultView({
 
             {/* HF Microscope Chart */}
             <div className="mt-3">
-              <EChartBox option={hfOption} className="h-[270px] w-full" />
+              <EChartBox
+                option={hfOption}
+                className="h-[270px] w-full"
+                defaultLegendSelected={hfLegendSelectedRef.current}
+                onLegendSelectChanged={(selected) => {
+                  hfLegendSelectedRef.current = selected;
+                }}
+              />
             </div>
           </div>
         </div>
