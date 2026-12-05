@@ -65,8 +65,9 @@ function presetToPriPatch(preset: MosfetPreset): Partial<FlybackParams> {
 
 const ARRAY_COUNTS = [1, 2, 3, 4] as const;
 const MAX_WINDINGS = 6;
-const selectCls =
-  'w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 outline-none focus:border-cyan-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100';
+const selectBaseCls =
+  'rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 outline-none focus:border-cyan-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100';
+const selectCls = `w-full ${selectBaseCls}`;
 
 export function FlybackDevicePanel({
   params,
@@ -295,21 +296,21 @@ export function FlybackDevicePanel({
   return (
     <div className="space-y-3">
       {/* Live Derived Quantities Banner */}
-      <div className="grid grid-cols-3 gap-1.5 rounded-xl border border-slate-200 bg-white p-2.5 text-center shadow-sm dark:border-slate-800 dark:bg-[#0e1726]">
+      <div className="grid grid-cols-3 gap-1.5 rounded-xl border border-slate-200 bg-white p-2.5 text-center shadow-sm dark:border-slate-800 dark:bg-surface-card">
         <div className="rounded-lg bg-slate-50 px-1.5 py-1.5 dark:bg-slate-900/80">
-          <div className="text-[10px] text-slate-500 dark:text-slate-400">总输出 P_out</div>
+          <div className="text-2xs text-slate-500 dark:text-slate-400">总输出 P_out</div>
           <div className="mt-0.5 font-mono text-xs font-bold tabular-nums text-cyan-700 dark:text-cyan-300">
             {pOutTotal_W.toFixed(1)} W
           </div>
         </div>
         <div className="rounded-lg bg-slate-50 px-1.5 py-1.5 dark:bg-slate-900/80">
-          <div className="text-[10px] text-slate-500 dark:text-slate-400">主反馈 V_or</div>
+          <div className="text-2xs text-slate-500 dark:text-slate-400">主反馈 V_or</div>
           <div className="mt-0.5 font-mono text-xs font-bold tabular-nums text-violet-700 dark:text-violet-300">
             {vOr_V.toFixed(1)} V
           </div>
         </div>
         <div className="rounded-lg bg-slate-50 px-1.5 py-1.5 dark:bg-slate-900/80">
-          <div className="text-[10px] text-slate-500 dark:text-slate-400">原边漏感 L_lk</div>
+          <div className="text-2xs text-slate-500 dark:text-slate-400">原边漏感 L_lk</div>
           <div className="mt-0.5 font-mono text-xs font-bold tabular-nums text-amber-700 dark:text-amber-300">
             {lLk_uH.toFixed(1)} µH
           </div>
@@ -317,7 +318,7 @@ export function FlybackDevicePanel({
       </div>
 
       {/* 1. Secondary Multi-Winding Outputs */}
-      <section className="rounded-xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-[#0e1726]">
+      <section className="rounded-xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-surface-card">
         <button
           type="button"
           onClick={() => setOpenSection((s) => ({ ...s, windings: !s.windings }))}
@@ -330,7 +331,7 @@ export function FlybackDevicePanel({
             </span>
           </div>
           <div className="flex items-center gap-2">
-            <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 font-mono text-[10px] font-bold text-emerald-700 dark:text-emerald-300">
+            <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 font-mono text-2xs font-bold text-emerald-700 dark:text-emerald-300">
               {windings.length} 路绕组
             </span>
             {openSection.windings ? (
@@ -363,7 +364,7 @@ export function FlybackDevicePanel({
                 >
                   {/* Winding Header: Custom Name + Main FB Selector + Delete */}
                   <div className="flex items-center gap-1.5">
-                    <span className="font-mono text-[10px] font-bold text-slate-400">
+                    <span className="font-mono text-2xs font-bold text-slate-400">
                       #{idx + 1}
                     </span>
                     <input
@@ -382,7 +383,7 @@ export function FlybackDevicePanel({
                           ? '当前主反馈稳压绕组'
                           : '设为主反馈绕组（决定 V_or 与占空比）'
                       }
-                      className={`inline-flex shrink-0 items-center gap-1 rounded-md border px-1.5 py-1 text-[10px] font-bold transition ${
+                      className={`inline-flex shrink-0 items-center gap-1 rounded-md border px-1.5 py-1 text-2xs font-bold transition ${
                         w.isMainFeedback
                           ? 'border-amber-500/60 bg-amber-500/20 text-amber-700 dark:text-amber-300'
                           : 'border-slate-200 bg-white text-slate-500 hover:border-amber-400/50 hover:text-amber-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-400'
@@ -446,7 +447,7 @@ export function FlybackDevicePanel({
                           key={opt.value}
                           type="button"
                           onClick={() => updateWinding(w.id, { rectMode: opt.value })}
-                          className={`rounded px-1.5 py-0.5 text-[10px] font-semibold transition ${
+                          className={`rounded px-1.5 py-0.5 text-2xs font-semibold transition ${
                             w.rectMode === opt.value
                               ? 'bg-white text-cyan-700 shadow-sm dark:bg-cyan-500/20 dark:text-cyan-300'
                               : 'text-slate-500 dark:text-slate-400'
@@ -491,7 +492,7 @@ export function FlybackDevicePanel({
                   </div>
 
                   {/* Per-winding derived strip + Auto-Match Turns Ratio Button */}
-                  <div className="flex flex-wrap items-center justify-between gap-1 pt-0.5 font-mono text-[10px] text-slate-500 dark:text-slate-400">
+                  <div className="flex flex-wrap items-center justify-between gap-1 pt-0.5 font-mono text-2xs text-slate-500 dark:text-slate-400">
                     <span>
                       P={pW.toFixed(1)}W · V_or={vOrOwn.toFixed(1)}V
                     </span>
@@ -503,7 +504,7 @@ export function FlybackDevicePanel({
                             turnsRatio_n: Number(Math.max(0.2, idealN).toFixed(2)),
                           })
                         }
-                        className="inline-flex items-center gap-1 rounded border border-cyan-500/40 bg-cyan-500/10 px-1.5 py-0.5 text-[10px] font-semibold text-cyan-700 hover:bg-cyan-500/20 dark:text-cyan-300"
+                        className="inline-flex items-center gap-1 rounded border border-cyan-500/40 bg-cyan-500/10 px-1.5 py-0.5 text-2xs font-semibold text-cyan-700 hover:bg-cyan-500/20 dark:text-cyan-300"
                       >
                         <Wand2 className="h-2.5 w-2.5" />
                         匹配主反馈 (n={idealN.toFixed(2)})
@@ -529,7 +530,7 @@ export function FlybackDevicePanel({
       </section>
 
       {/* 1.5 Transformer Magnetics & Shared Core Catalog */}
-      <section className="rounded-xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-[#0e1726]">
+      <section className="rounded-xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-surface-card">
         <button
           type="button"
           onClick={() =>
@@ -544,7 +545,7 @@ export function FlybackDevicePanel({
             </span>
           </div>
           <div className="flex items-center gap-2">
-            <span className="rounded bg-violet-500/15 px-1.5 py-0.5 font-mono text-[10px] font-bold text-violet-700 dark:text-violet-300">
+            <span className="rounded bg-violet-500/15 px-1.5 py-0.5 font-mono text-2xs font-bold text-violet-700 dark:text-violet-300">
               {selectedCore ? selectedCore.type : '自定义'} · {params.xfmrMaterialId}
             </span>
             {openSection.transformer ? (
@@ -559,7 +560,7 @@ export function FlybackDevicePanel({
           <div className="space-y-2.5 border-t border-slate-100 p-3 dark:border-slate-800/80">
             {/* Core Source Toggle */}
             <div className="flex items-center justify-between">
-              <span className="text-[11px] text-slate-500 dark:text-slate-400">
+              <span className="text-2xs text-slate-500 dark:text-slate-400">
                 磁芯尺寸来源（复用佰磁磁芯库）
               </span>
               <div className="flex rounded-md border border-slate-200 bg-white p-0.5 dark:border-slate-700 dark:bg-slate-950">
@@ -583,7 +584,7 @@ export function FlybackDevicePanel({
                           pickCatalogCore(selectedCore?.id ?? 'PQ1/PQ35/35');
                         }
                       }}
-                      className={`rounded px-2 py-0.5 text-[11px] font-medium transition ${
+                      className={`rounded px-2 py-0.5 text-2xs font-medium transition ${
                         active
                           ? 'bg-cyan-500/15 text-cyan-700 dark:text-cyan-300'
                           : 'text-slate-500 dark:text-slate-400'
@@ -603,7 +604,7 @@ export function FlybackDevicePanel({
                     aria-label="变压器磁芯系列筛选"
                     value={coreSeries}
                     onChange={(e) => setCoreSeries(e.target.value)}
-                    className={`${selectCls} w-24 shrink-0`}
+                    className={`${selectBaseCls} w-24 shrink-0`}
                   >
                     <option value="all">全部系列</option>
                     {CORE_SERIES.map((s) => (
@@ -618,7 +619,7 @@ export function FlybackDevicePanel({
                     onChange={(e) => setCoreSearch(e.target.value)}
                     placeholder="搜索型号，如 PQ35、EE25…"
                     aria-label="搜索变压器磁芯型号"
-                    className={`${selectCls} min-w-0 flex-1`}
+                    className={`${selectBaseCls} min-w-0 flex-1`}
                   />
                 </div>
                 <select
@@ -642,7 +643,7 @@ export function FlybackDevicePanel({
                   ))}
                 </select>
                 {selectedCore ? (
-                  <div className="flex flex-wrap gap-x-2.5 gap-y-0.5 rounded bg-slate-50 px-2 py-1 font-mono text-[10px] text-slate-500 dark:bg-slate-950 dark:text-slate-400">
+                  <div className="flex flex-wrap gap-x-2.5 gap-y-0.5 rounded bg-slate-50 px-2 py-1 font-mono text-2xs text-slate-500 dark:bg-slate-950 dark:text-slate-400">
                     <span>Ae {params.xfmrAe_mm2}mm²</span>
                     <span>Le {params.xfmrLe_mm.toFixed(1)}mm</span>
                     <span>Ve {(params.xfmrVe_mm3 / 1000).toFixed(2)}cm³</span>
@@ -657,7 +658,7 @@ export function FlybackDevicePanel({
                   </div>
                 ) : null}
                 {catalogMissingVe ? (
-                  <p className="text-[10px] text-amber-600 dark:text-amber-400">
+                  <p className="text-2xs text-amber-600 dark:text-amber-400">
                     源目录该型号缺 Le/Ve，已按 Ae·Le 近似，请核对
                   </p>
                 ) : null}
@@ -705,7 +706,7 @@ export function FlybackDevicePanel({
             {/* Core Material & Primary Turns */}
             <div className="grid grid-cols-2 items-end gap-2">
               <label className="block space-y-1">
-                <span className="flex h-5 items-center text-[11px] text-slate-500 dark:text-slate-400">
+                <span className="flex h-5 items-center text-2xs text-slate-500 dark:text-slate-400">
                   磁芯材料
                 </span>
                 <select
@@ -737,7 +738,7 @@ export function FlybackDevicePanel({
               </label>
 
               <div className="space-y-1">
-                <div className="flex h-5 items-center justify-between gap-1 text-[11px]">
+                <div className="flex h-5 items-center justify-between gap-1 text-2xs">
                   <span className="truncate text-slate-500 dark:text-slate-400">
                     原边匝数 N_p
                   </span>
@@ -750,7 +751,7 @@ export function FlybackDevicePanel({
                         })
                       }
                       title="按最恶劣输入下 70% B_sat 推荐最小原边匝数"
-                      className="shrink-0 rounded border border-violet-500/35 bg-violet-500/10 px-1.5 py-0.5 font-mono text-[9.5px] leading-none font-semibold text-violet-700 hover:bg-violet-500/20 dark:text-violet-300"
+                      className="shrink-0 rounded border border-violet-500/35 bg-violet-500/10 px-1.5 py-0.5 font-mono text-2xs leading-none font-semibold text-violet-700 hover:bg-violet-500/20 dark:text-violet-300"
                     >
                       推荐 {liveCalc.transformerRecPrimaryTurns}Ts
                     </button>
@@ -786,7 +787,7 @@ export function FlybackDevicePanel({
                     }}
                     className="w-full min-w-0 bg-transparent font-mono text-xs font-semibold tabular-nums text-slate-900 outline-none dark:text-slate-100"
                   />
-                  <span className="ml-1 shrink-0 font-mono text-[10px] text-slate-400 dark:text-slate-500">
+                  <span className="ml-1 shrink-0 font-mono text-2xs text-slate-400 dark:text-slate-500">
                     Ts
                   </span>
                 </div>
@@ -794,7 +795,7 @@ export function FlybackDevicePanel({
             </div>
 
             {selectedMat ? (
-              <p className="text-[10px] text-slate-400 dark:text-slate-500">
+              <p className="text-2xs text-slate-400 dark:text-slate-500">
                 {selectedMat.id}: Bs {selectedMat.bs_mT['25']}/
                 {selectedMat.bs_mT['100']}mT (25/100°C) · Pcv@100kHz,200mT,100°C ={' '}
                 {selectedMat.pcv_kW_per_m3['100'] ?? '—'}kW/m³
@@ -841,7 +842,7 @@ export function FlybackDevicePanel({
             {/* Live Magnetics Telemetry Strip */}
             {liveCalc.valid ? (
               <div className="space-y-1.5 rounded-lg bg-slate-50 px-2.5 py-2 dark:bg-slate-950">
-                <div className="flex items-center justify-between font-mono text-[10.5px] text-slate-600 dark:text-slate-300">
+                <div className="flex items-center justify-between font-mono text-2xs text-slate-600 dark:text-slate-300">
                   <span>B_ac {xfmr.bac_mT.toFixed(1)}mT</span>
                   <span>
                     B_pk {liveCalc.transformerWorstBpk_mT.toFixed(0)} /{' '}
@@ -865,7 +866,7 @@ export function FlybackDevicePanel({
                     }}
                   />
                 </div>
-                <div className="flex items-center justify-between font-mono text-[10px] text-slate-500 dark:text-slate-400">
+                <div className="flex items-center justify-between font-mono text-2xs text-slate-500 dark:text-slate-400">
                   <span>铁损 {xfmr.coreLoss_W.toFixed(2)}W</span>
                   <span>铜损 {xfmr.copperLossTotal_W.toFixed(2)}W</span>
                   <span className="font-semibold text-cyan-700 dark:text-cyan-300">
@@ -879,7 +880,7 @@ export function FlybackDevicePanel({
       </section>
 
       {/* 2. Primary Switch Array (N_s x N_p) */}
-      <section className="rounded-xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-[#0e1726]">
+      <section className="rounded-xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-surface-card">
         <button
           type="button"
           onClick={() => setOpenSection((s) => ({ ...s, array: !s.array }))}
@@ -892,7 +893,7 @@ export function FlybackDevicePanel({
             </span>
           </div>
           <div className="flex items-center gap-2">
-            <span className="rounded bg-cyan-500/15 px-1.5 py-0.5 font-mono text-[10px] font-bold text-cyan-700 dark:text-cyan-300">
+            <span className="rounded bg-cyan-500/15 px-1.5 py-0.5 font-mono text-2xs font-bold text-cyan-700 dark:text-cyan-300">
               {nS}S{nP}P ({nS * nP}管)
             </span>
             {openSection.array ? (
@@ -910,7 +911,7 @@ export function FlybackDevicePanel({
                 <span className="font-medium text-slate-700 dark:text-slate-300">
                   串联管数 N_s (高压分压)
                 </span>
-                <span className="font-mono text-[10px] text-cyan-700 dark:text-cyan-400">
+                <span className="font-mono text-2xs text-cyan-700 dark:text-cyan-400">
                   单管分压 1/{nS}
                 </span>
               </div>
@@ -927,7 +928,7 @@ export function FlybackDevicePanel({
                     }`}
                   >
                     <span className="font-mono text-xs font-bold">{cnt} 串</span>
-                    <span className="font-mono text-[9px] opacity-75">
+                    <span className="font-mono text-2xs opacity-75">
                       {cnt === 1 ? '单管' : `V/${cnt}`}
                     </span>
                   </button>
@@ -940,7 +941,7 @@ export function FlybackDevicePanel({
                 <span className="font-medium text-slate-700 dark:text-slate-300">
                   并联管数 N_p (大电流分流)
                 </span>
-                <span className="font-mono text-[10px] text-emerald-700 dark:text-emerald-400">
+                <span className="font-mono text-2xs text-emerald-700 dark:text-emerald-400">
                   单管分流 1/{nP}
                 </span>
               </div>
@@ -957,7 +958,7 @@ export function FlybackDevicePanel({
                     }`}
                   >
                     <span className="font-mono text-xs font-bold">{cnt} 并</span>
-                    <span className="font-mono text-[9px] opacity-75">
+                    <span className="font-mono text-2xs opacity-75">
                       {cnt === 1 ? '单路' : `I/${cnt}`}
                     </span>
                   </button>
@@ -986,7 +987,7 @@ export function FlybackDevicePanel({
       </section>
 
       {/* 3. Primary Single MOSFET Parameters */}
-      <section className="rounded-xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-[#0e1726]">
+      <section className="rounded-xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-surface-card">
         <button
           type="button"
           onClick={() => setOpenSection((s) => ({ ...s, mosfet: !s.mosfet }))}
@@ -999,7 +1000,7 @@ export function FlybackDevicePanel({
             </span>
           </div>
           <div className="flex items-center gap-2">
-            <span className="font-mono text-[10px] text-slate-500 dark:text-slate-400">
+            <span className="font-mono text-2xs text-slate-500 dark:text-slate-400">
               {params.vdsRated_V}V / {params.rdsOn_mOhm}mΩ
             </span>
             {openSection.mosfet ? (
@@ -1013,12 +1014,12 @@ export function FlybackDevicePanel({
         {openSection.mosfet ? (
           <div className="space-y-3 border-t border-slate-100 p-3.5 dark:border-slate-800/80">
             <div className="space-y-1">
-              <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
+              <div className="flex items-center justify-between text-2xs text-slate-500 dark:text-slate-400">
                 <span>原边 MOSFET 预设</span>
                 <button
                   type="button"
                   onClick={() => setManagerOpen(true)}
-                  className="inline-flex items-center gap-1 text-[11px] font-medium text-cyan-600 hover:underline dark:text-cyan-400"
+                  className="inline-flex items-center gap-1 text-2xs font-medium text-cyan-600 hover:underline dark:text-cyan-400"
                 >
                   <Settings2 className="h-3 w-3" />
                   管理预设
@@ -1131,7 +1132,7 @@ export function FlybackDevicePanel({
       </section>
 
       {/* 4. RCD Clamp Configuration */}
-      <section className="rounded-xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-[#0e1726]">
+      <section className="rounded-xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-surface-card">
         <button
           type="button"
           onClick={() => setOpenSection((s) => ({ ...s, clamp: !s.clamp }))}
@@ -1152,7 +1153,7 @@ export function FlybackDevicePanel({
 
         {openSection.clamp ? (
           <div className="space-y-2 border-t border-slate-100 p-3.5 dark:border-slate-800/80">
-            <div className="flex items-center justify-between text-[11px]">
+            <div className="flex items-center justify-between text-2xs">
               <span className="text-slate-500 dark:text-slate-400">
                 推荐 {(1.3 * vOr_V).toFixed(0)}~{(1.5 * vOr_V).toFixed(0)} V
               </span>
@@ -1161,7 +1162,7 @@ export function FlybackDevicePanel({
                 onClick={() =>
                   onChangeParams({ vClamp_V: Math.round(vOr_V * 1.4) })
                 }
-                className="rounded border border-amber-500/35 bg-amber-500/10 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-amber-700 hover:bg-amber-500/20 dark:text-amber-300"
+                className="rounded border border-amber-500/35 bg-amber-500/10 px-1.5 py-0.5 font-mono text-2xs font-semibold text-amber-700 hover:bg-amber-500/20 dark:text-amber-300"
               >
                 设为 1.4×V_or
               </button>
@@ -1175,7 +1176,7 @@ export function FlybackDevicePanel({
               onChange={(v) => onChangeParams({ vClamp_V: v })}
             />
             {clampInvalid ? (
-              <div className="rounded-md border border-rose-500/40 bg-rose-500/10 px-2 py-1 text-[11px] font-medium text-rose-600 dark:text-rose-300">
+              <div className="rounded-md border border-rose-500/40 bg-rose-500/10 px-2 py-1 text-2xs font-medium text-rose-600 dark:text-rose-300">
                 V_clamp 必须大于主反馈反射电压 V_or ({vOr_V.toFixed(1)} V)
               </div>
             ) : null}

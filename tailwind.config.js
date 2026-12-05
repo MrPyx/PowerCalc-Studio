@@ -4,6 +4,19 @@ export default {
   content: ['./index.html', './src/**/*.{ts,tsx}'],
   theme: {
     extend: {
+      fontSize: {
+        // Unified compact engineering UI floor (11px), replacing ad-hoc 9–11.5px sizes
+        '2xs': ['0.6875rem', { lineHeight: '1rem' }],
+      },
+      colors: {
+        surface: {
+          canvas: 'rgb(var(--surface-canvas) / <alpha-value>)',
+          header: 'rgb(var(--surface-header) / <alpha-value>)',
+          card: 'rgb(var(--surface-card) / <alpha-value>)',
+          elevated: 'rgb(var(--surface-elevated) / <alpha-value>)',
+          inset: 'rgb(var(--surface-inset) / <alpha-value>)',
+        },
+      },
       fontFamily: {
         sans: [
           'Inter',

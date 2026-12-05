@@ -252,7 +252,7 @@ export function MagneticsLibraryCard({
     : null;
 
   return (
-    <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-[#0e1726]">
+    <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-surface-card">
       {/* Header Bar */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3 dark:border-slate-800">
         <div className="flex items-center gap-2">
@@ -260,11 +260,11 @@ export function MagneticsLibraryCard({
           <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
             已保存电感磁件库
           </h3>
-          <span className="rounded-full bg-slate-100 px-2 py-0.5 font-mono text-[10px] font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+          <span className="rounded-full bg-slate-100 px-2 py-0.5 font-mono text-2xs font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
             {presets.length} 颗
           </span>
           {folders.length > 0 ? (
-            <span className="rounded-full bg-indigo-500/10 px-2 py-0.5 font-mono text-[10px] font-semibold text-indigo-700 dark:text-indigo-300">
+            <span className="rounded-full bg-indigo-500/10 px-2 py-0.5 font-mono text-2xs font-semibold text-indigo-700 dark:text-indigo-300">
               {folders.length} 个文件夹
             </span>
           ) : null}
@@ -304,7 +304,7 @@ export function MagneticsLibraryCard({
             新建电感
           </button>
           {confirmReset ? (
-            <div className="flex items-center gap-1 rounded-lg border border-amber-500/40 bg-amber-500/10 px-2 py-1 text-[11px]">
+            <div className="flex items-center gap-1 rounded-lg border border-amber-500/40 bg-amber-500/10 px-2 py-1 text-2xs">
               <span className="font-semibold text-amber-700 dark:text-amber-300">
                 恢复出厂库？
               </span>
@@ -314,14 +314,14 @@ export function MagneticsLibraryCard({
                   onFactoryReset();
                   setConfirmReset(false);
                 }}
-                className="rounded bg-amber-600 px-1.5 py-0.5 text-[10px] font-bold text-white hover:bg-amber-500"
+                className="rounded bg-amber-600 px-1.5 py-0.5 text-2xs font-bold text-white hover:bg-amber-500"
               >
                 确认
               </button>
               <button
                 type="button"
                 onClick={() => setConfirmReset(false)}
-                className="rounded px-1.5 py-0.5 text-[10px] font-semibold text-slate-600 hover:bg-slate-200 dark:text-slate-300 dark:hover:bg-slate-700"
+                className="rounded px-1.5 py-0.5 text-2xs font-semibold text-slate-600 hover:bg-slate-200 dark:text-slate-300 dark:hover:bg-slate-700"
               >
                 取消
               </button>
@@ -354,7 +354,7 @@ export function MagneticsLibraryCard({
           >
             <Layers className="h-3.5 w-3.5" />
             <span>全部</span>
-            <span className="rounded bg-black/5 px-1 font-mono text-[10px] dark:bg-white/10">
+            <span className="rounded bg-black/5 px-1 font-mono text-2xs dark:bg-white/10">
               {presets.length}
             </span>
           </button>
@@ -385,7 +385,7 @@ export function MagneticsLibraryCard({
           >
             <Folder className="h-3.5 w-3.5 text-slate-400" />
             <span>未分类</span>
-            <span className="rounded bg-black/5 px-1 font-mono text-[10px] dark:bg-white/10">
+            <span className="rounded bg-black/5 px-1 font-mono text-2xs dark:bg-white/10">
               {folderCounts.unfiled}
             </span>
           </button>
@@ -454,7 +454,7 @@ export function MagneticsLibraryCard({
                   <span>{folder.name}</span>
                 )}
 
-                <span className="rounded bg-black/5 px-1 font-mono text-[10px] dark:bg-white/10">
+                <span className="rounded bg-black/5 px-1 font-mono text-2xs dark:bg-white/10">
                   {count}
                 </span>
 
@@ -515,7 +515,7 @@ export function MagneticsLibraryCard({
           })}
 
           {draggingPresetId ? (
-            <span className="ml-1 text-[10px] font-medium text-cyan-600 dark:text-cyan-400">
+            <span className="ml-1 text-2xs font-medium text-cyan-600 dark:text-cyan-400">
               拖放至上方文件夹即可移动
             </span>
           ) : null}
@@ -523,7 +523,7 @@ export function MagneticsLibraryCard({
 
         {/* Active Folder Description Banner */}
         {activeFolderObj?.description ? (
-          <div className="flex items-center justify-between rounded-lg bg-slate-50 px-3 py-1.5 text-[11px] text-slate-600 dark:bg-slate-900/60 dark:text-slate-300">
+          <div className="flex items-center justify-between rounded-lg bg-slate-50 px-3 py-1.5 text-2xs text-slate-600 dark:bg-slate-900/60 dark:text-slate-300">
             <span>
               <strong className="mr-1.5">{activeFolderObj.name}:</strong>
               {activeFolderObj.description}
@@ -594,7 +594,7 @@ export function MagneticsLibraryCard({
                 type="button"
                 disabled={!folderEditor.name.trim()}
                 onClick={submitFolderEditor}
-                className="rounded-md bg-indigo-600 px-2.5 py-1 text-[11px] font-bold text-white transition enabled:hover:bg-indigo-500 disabled:opacity-40"
+                className="rounded-md bg-indigo-600 px-2.5 py-1 text-2xs font-bold text-white transition enabled:hover:bg-indigo-500 disabled:opacity-40"
               >
                 {folderEditor.mode === 'create' ? '创建' : '保存'}
               </button>
@@ -625,14 +625,14 @@ export function MagneticsLibraryCard({
                   onDeleteFolder(confirmDeleteFolderObj.id);
                   setConfirmDeleteFolderId(null);
                 }}
-                className="rounded-md bg-rose-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-rose-500"
+                className="rounded-md bg-rose-600 px-2.5 py-1 text-2xs font-bold text-white hover:bg-rose-500"
               >
                 确认删除
               </button>
               <button
                 type="button"
                 onClick={() => setConfirmDeleteFolderId(null)}
-                className="rounded-md px-2 py-1 text-[11px] font-semibold text-slate-600 hover:bg-slate-200 dark:text-slate-300 dark:hover:bg-slate-800"
+                className="rounded-md px-2 py-1 text-2xs font-semibold text-slate-600 hover:bg-slate-200 dark:text-slate-300 dark:hover:bg-slate-800"
               >
                 取消
               </button>
@@ -654,7 +654,7 @@ export function MagneticsLibraryCard({
         <div className="mt-3 overflow-x-auto">
           <table className="w-full min-w-[760px] text-left text-xs">
             <thead>
-              <tr className="border-b border-slate-100 text-[11px] text-slate-500 dark:border-slate-800 dark:text-slate-400">
+              <tr className="border-b border-slate-100 text-2xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
                 <th className="py-2 pr-3 font-semibold">名称 / 备注</th>
                 <th className="px-2 py-2 font-semibold">电感量 L</th>
                 <th className="px-2 py-2 font-semibold">磁芯 / 材料</th>
@@ -723,7 +723,7 @@ export function MagneticsLibraryCard({
                             <div className="flex flex-wrap items-center gap-1.5 font-semibold text-slate-800 dark:text-slate-100">
                               <span>{p.label}</span>
                               {isActive ? (
-                                <span className="rounded bg-indigo-500/20 px-1.5 py-px text-[10px] font-bold text-indigo-700 dark:text-indigo-300">
+                                <span className="rounded bg-indigo-500/20 px-1.5 py-px text-2xs font-bold text-indigo-700 dark:text-indigo-300">
                                   编辑中
                                 </span>
                               ) : null}
@@ -731,7 +731,7 @@ export function MagneticsLibraryCard({
                               itemFolder &&
                               itemFolderStyle ? (
                                 <span
-                                  className={`inline-flex items-center gap-0.5 rounded px-1.5 py-px text-[10px] font-semibold ${itemFolderStyle.badge}`}
+                                  className={`inline-flex items-center gap-0.5 rounded px-1.5 py-px text-2xs font-semibold ${itemFolderStyle.badge}`}
                                 >
                                   <Folder className="h-2.5 w-2.5" />
                                   {itemFolder.name}
@@ -739,7 +739,7 @@ export function MagneticsLibraryCard({
                               ) : null}
                             </div>
                             {p.subtitle ? (
-                              <div className="mt-0.5 text-[10px] text-slate-500 dark:text-slate-400">
+                              <div className="mt-0.5 text-2xs text-slate-500 dark:text-slate-400">
                                 {p.subtitle}
                               </div>
                             ) : null}
@@ -750,7 +750,7 @@ export function MagneticsLibraryCard({
                     <td className="px-2 py-2.5 font-mono font-semibold text-cyan-700 dark:text-cyan-300">
                       {formatInductance(p.params.inductance_uH)}
                     </td>
-                    <td className="px-2 py-2.5 font-mono text-[11px] text-slate-700 dark:text-slate-300">
+                    <td className="px-2 py-2.5 font-mono text-2xs text-slate-700 dark:text-slate-300">
                       {formatCoreName(p)}
                       {p.params.core?.materialId ? (
                         <span className="ml-1 text-slate-400">
@@ -758,16 +758,16 @@ export function MagneticsLibraryCard({
                         </span>
                       ) : null}
                     </td>
-                    <td className="px-2 py-2.5 text-[11px] text-slate-700 dark:text-slate-300">
+                    <td className="px-2 py-2.5 text-2xs text-slate-700 dark:text-slate-300">
                       {formatWindingShort(p)}
                     </td>
-                    <td className="px-2 py-2.5 font-mono text-[11px] text-slate-600 dark:text-slate-300">
+                    <td className="px-2 py-2.5 font-mono text-2xs text-slate-600 dark:text-slate-300">
                       {turns}T / {layers}L
                     </td>
-                    <td className="px-2 py-2.5 font-mono text-[11px] text-slate-700 dark:text-slate-200">
+                    <td className="px-2 py-2.5 font-mono text-2xs text-slate-700 dark:text-slate-200">
                       {p.params.dcr25_mOhm.toFixed(2)} mΩ
                     </td>
-                    <td className="px-2 py-2.5 font-mono text-[11px] text-slate-600 dark:text-slate-300">
+                    <td className="px-2 py-2.5 font-mono text-2xs text-slate-600 dark:text-slate-300">
                       {p.params.airGap_mm !== undefined
                         ? `${p.params.airGap_mm.toFixed(2)} mm`
                         : '—'}
@@ -778,7 +778,7 @@ export function MagneticsLibraryCard({
                     >
                       {confirmDeleteId === p.id ? (
                         <div className="inline-flex items-center gap-1 rounded bg-rose-500/10 px-1.5 py-0.5">
-                          <span className="text-[10px] font-semibold text-rose-600 dark:text-rose-400">
+                          <span className="text-2xs font-semibold text-rose-600 dark:text-rose-400">
                             删除？
                           </span>
                           <button
@@ -787,14 +787,14 @@ export function MagneticsLibraryCard({
                               onDeletePreset(p.id);
                               setConfirmDeleteId(null);
                             }}
-                            className="rounded bg-rose-600 px-1.5 py-0.5 text-[10px] font-bold text-white"
+                            className="rounded bg-rose-600 px-1.5 py-0.5 text-2xs font-bold text-white"
                           >
                             是
                           </button>
                           <button
                             type="button"
                             onClick={() => setConfirmDeleteId(null)}
-                            className="rounded px-1.5 py-0.5 text-[10px] text-slate-500"
+                            className="rounded px-1.5 py-0.5 text-2xs text-slate-500"
                           >
                             否
                           </button>
@@ -806,7 +806,7 @@ export function MagneticsLibraryCard({
                               type="button"
                               onClick={() => onApplyPresetToTopology(p)}
                               title={`将该电感应用到「${topologyLabel}」`}
-                              className="inline-flex items-center gap-0.5 rounded-md border border-emerald-500/40 bg-emerald-500/10 px-2 py-1 text-[10px] font-semibold text-emerald-700 transition hover:bg-emerald-500/20 dark:text-emerald-300"
+                              className="inline-flex items-center gap-0.5 rounded-md border border-emerald-500/40 bg-emerald-500/10 px-2 py-1 text-2xs font-semibold text-emerald-700 transition hover:bg-emerald-500/20 dark:text-emerald-300"
                             >
                               <ArrowUpRight className="h-3 w-3" />
                               应用到拓扑
@@ -838,7 +838,7 @@ export function MagneticsLibraryCard({
                                 ref={moveMenuRef}
                                 className="absolute right-0 top-7 z-30 w-44 rounded-lg border border-slate-200 bg-white p-1 text-left shadow-xl dark:border-slate-700 dark:bg-slate-900"
                               >
-                                <div className="px-2 py-1 text-[10px] font-semibold text-slate-400">
+                                <div className="px-2 py-1 text-2xs font-semibold text-slate-400">
                                   移动到文件夹
                                 </div>
                                 <button
@@ -847,7 +847,7 @@ export function MagneticsLibraryCard({
                                     onMovePresetToFolder(p.id, undefined);
                                     setMoveMenuPresetId(null);
                                   }}
-                                  className="flex w-full items-center justify-between rounded-md px-2 py-1.5 text-[11px] font-medium text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
+                                  className="flex w-full items-center justify-between rounded-md px-2 py-1.5 text-2xs font-medium text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
                                 >
                                   <span className="flex items-center gap-1.5">
                                     <Folder className="h-3 w-3 text-slate-400" />
@@ -868,7 +868,7 @@ export function MagneticsLibraryCard({
                                         onMovePresetToFolder(p.id, f.id);
                                         setMoveMenuPresetId(null);
                                       }}
-                                      className="flex w-full items-center justify-between rounded-md px-2 py-1.5 text-[11px] font-medium text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
+                                      className="flex w-full items-center justify-between rounded-md px-2 py-1.5 text-2xs font-medium text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
                                     >
                                       <span className="flex min-w-0 items-center gap-1.5">
                                         <span
@@ -894,7 +894,7 @@ export function MagneticsLibraryCard({
                                         color: 'indigo',
                                       });
                                     }}
-                                    className="mt-0.5 flex w-full items-center gap-1.5 border-t border-slate-100 px-2 py-1.5 text-[11px] font-semibold text-indigo-600 hover:bg-indigo-500/10 dark:border-slate-800 dark:text-indigo-400"
+                                    className="mt-0.5 flex w-full items-center gap-1.5 border-t border-slate-100 px-2 py-1.5 text-2xs font-semibold text-indigo-600 hover:bg-indigo-500/10 dark:border-slate-800 dark:text-indigo-400"
                                   >
                                     <FolderPlus className="h-3 w-3" />
                                     先新建一个文件夹…

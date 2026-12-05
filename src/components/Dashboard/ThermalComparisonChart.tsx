@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import type * as echarts from 'echarts';
 import type { SimulationResult } from '../../types/engine';
 import { EChartBox } from './EChartBox';
+import { getChartThemeTokens } from './echartsCore';
 import { CollapsibleSection } from './CollapsibleSection';
 
 interface ThermalComparisonChartProps {
@@ -22,9 +23,13 @@ export function ThermalComparisonChart({
 }: ThermalComparisonChartProps) {
   const option = useMemo<echarts.EChartsOption>(() => {
     const { switches, inductor, stress } = result;
-    const textColor = isDark ? '#94a3b8' : '#475569';
-    const gridColor = isDark ? 'rgba(51, 65, 85, 0.45)' : 'rgba(203, 213, 225, 0.7)';
-    const tooltipBg = isDark ? 'rgba(15, 23, 42, 0.96)' : 'rgba(255, 255, 255, 0.96)';
+    const {
+      textColor,
+      gridColor,
+      tooltipBg,
+      tooltipBorder,
+      tooltipTextColor,
+    } = getChartThemeTokens(isDark);
 
     if (!stress.valid) {
       return {
@@ -113,9 +118,9 @@ export function ThermalComparisonChart({
         trigger: 'axis',
         axisPointer: { type: 'shadow' },
         backgroundColor: tooltipBg,
-        borderColor: isDark ? '#334155' : '#cbd5e1',
+        borderColor: tooltipBorder,
         textStyle: {
-          color: isDark ? '#e2e8f0' : '#0f172a',
+          color: tooltipTextColor,
           fontSize: 12,
           fontFamily: 'JetBrains Mono, monospace',
         },
@@ -188,7 +193,7 @@ export function ThermalComparisonChart({
       title="关键器件稳态结温 / 温升对比"
       subtitle="标注 125°C 降额警戒线与 150°C 安全红线"
       actions={
-        <span className="rounded-md bg-slate-100 px-2 py-0.5 font-mono text-[11px] text-slate-600 dark:bg-slate-900 dark:text-slate-300">
+        <span className="rounded-md bg-slate-100 px-2 py-0.5 font-mono text-2xs text-slate-600 dark:bg-slate-900 dark:text-slate-300">
           {result.thermal.converged
             ? `${result.thermal.iterations} 次迭代收敛`
             : result.thermal.thermalRunaway

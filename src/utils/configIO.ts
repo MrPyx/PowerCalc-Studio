@@ -52,6 +52,18 @@ import type {
   WindingType,
 } from '../types/magnetics';
 import type { TopologyPlugin } from '../types/topology';
+import type {
+  MagneticsComparisonSnapshot,
+  TopologyComparisonSnapshot,
+} from '../types/comparisonWorkspace';
+import {
+  isValidMagneticsSnapshot,
+  isValidTopologySnapshot,
+  loadMagneticsComparisonSnapshots,
+  loadTopologyComparisonSnapshots,
+  saveMagneticsComparisonSnapshots,
+  saveTopologyComparisonSnapshots,
+} from './comparisonStorage';
 import {
   PRESET_LIBRARIES_UPDATED_EVENT,
   parsePresetBundleJson,
@@ -84,6 +96,8 @@ export interface ConfigSnapshotLibraries {
   mosfetFolders?: PresetFolder[];
   inductorFolders?: PresetFolder[];
   sliderRanges: Record<string, Record<string, SliderRange>>;
+  topologyComparisons?: TopologyComparisonSnapshot[];
+  magneticsComparisons?: MagneticsComparisonSnapshot[];
 }
 
 export interface ConfigSnapshotPayload {
@@ -434,6 +448,8 @@ export interface BuildConfigSnapshotOptions {
   mosfetFolders?: PresetFolder[];
   inductorFolders?: PresetFolder[];
   sliderRanges?: Record<string, Record<string, SliderRange>>;
+  topologyComparisons?: TopologyComparisonSnapshot[];
+  magneticsComparisons?: MagneticsComparisonSnapshot[];
   topologies?: TopologyPlugin[];
 }
 
@@ -516,6 +532,16 @@ export function buildConfigSnapshot(
     }
   }
 
+  const allTopologyComparisons =
+    options.topologyComparisons ?? loadTopologyComparisonSnapshots();
+  const topologyComparisons = allTopologyComparisons.filter((s) =>
+    selectedSet.has(s.topologyId),
+  );
+  const magneticsComparisons =
+    options.scope === 'all'
+      ? (options.magneticsComparisons ?? loadMagneticsComparisonSnapshots())
+      : undefined;
+
   return {
     app: 'PowerCalc Studio',
     kind: 'powercalc-config-snapshot',
@@ -540,6 +566,10 @@ export function buildConfigSnapshot(
         ? { inductorFolders }
         : {}),
       sliderRanges,
+      ...(topologyComparisons.length > 0 ? { topologyComparisons } : {}),
+      ...(magneticsComparisons && magneticsComparisons.length > 0
+        ? { magneticsComparisons }
+        : {}),
     },
   };
 }
@@ -721,6 +751,19 @@ function parseSnapshotRecord(
     rawLibs.sliderRanges,
     allowedSet,
   );
+  const topologyComparisons = Array.isArray(rawLibs.topologyComparisons)
+    ? dedupeById(
+        rawLibs.topologyComparisons.filter(
+          (item): item is TopologyComparisonSnapshot =>
+            isValidTopologySnapshot(item) && allowedSet.has(item.topologyId),
+        ),
+      )
+    : undefined;
+  const magneticsComparisons = Array.isArray(rawLibs.magneticsComparisons)
+    ? dedupeById(
+        rawLibs.magneticsComparisons.filter(isValidMagneticsSnapshot),
+      )
+    : undefined;
 
   const components =
     record.components !== undefined
@@ -757,6 +800,8 @@ function parseSnapshotRecord(
         ...(mosfetFolders !== undefined ? { mosfetFolders } : {}),
         ...(inductorFolders !== undefined ? { inductorFolders } : {}),
         sliderRanges,
+        ...(topologyComparisons !== undefined ? { topologyComparisons } : {}),
+        ...(magneticsComparisons !== undefined ? { magneticsComparisons } : {}),
       },
     },
   };
@@ -822,6 +867,8 @@ export interface SnapshotMergeInput {
     mosfetFolders?: PresetFolder[];
     inductorFolders?: PresetFolder[];
     sliderRanges: Record<string, Record<string, SliderRange>>;
+    topologyComparisons?: TopologyComparisonSnapshot[];
+    magneticsComparisons?: MagneticsComparisonSnapshot[];
   };
   allTopologyIds?: string[];
 }
@@ -837,6 +884,8 @@ export interface SnapshotMergeResult {
   mosfetFolders?: PresetFolder[];
   inductorFolders?: PresetFolder[];
   sliderRanges: Record<string, Record<string, SliderRange>>;
+  topologyComparisons?: TopologyComparisonSnapshot[];
+  magneticsComparisons?: MagneticsComparisonSnapshot[];
   seededTopologyIds: string[];
 }
 
@@ -978,6 +1027,24 @@ export function mergeImportedSnapshotState(
       )
     : [...snapshot.topologyIds];
 
+  const currentTopoComparisons = current.topologyComparisons ?? [];
+  const nextTopologyComparisons: TopologyComparisonSnapshot[] | undefined =
+    snapshot.libraries.topologyComparisons !== undefined
+      ? isAll
+        ? snapshot.libraries.topologyComparisons
+        : dedupeById([
+            ...currentTopoComparisons.filter(
+              (s) => !importedTopoSet.has(s.topologyId),
+            ),
+            ...snapshot.libraries.topologyComparisons,
+          ])
+      : current.topologyComparisons;
+
+  const nextMagneticsComparisons: MagneticsComparisonSnapshot[] | undefined =
+    snapshot.libraries.magneticsComparisons !== undefined
+      ? snapshot.libraries.magneticsComparisons
+      : current.magneticsComparisons;
+
   return {
     topologyId: nextTopologyId,
     paramsByTopology: nextParamsByTopology,
@@ -993,6 +1060,12 @@ export function mergeImportedSnapshotState(
       ? { inductorFolders: nextInductorFolders }
       : {}),
     sliderRanges: nextSliderRanges,
+    ...(nextTopologyComparisons !== undefined
+      ? { topologyComparisons: nextTopologyComparisons }
+      : {}),
+    ...(nextMagneticsComparisons !== undefined
+      ? { magneticsComparisons: nextMagneticsComparisons }
+      : {}),
     seededTopologyIds,
   };
 }
@@ -1004,6 +1077,8 @@ export function persistImportedLibraries(data: {
   mosfetFolders?: PresetFolder[];
   inductorFolders?: PresetFolder[];
   sliderRanges: Record<string, Record<string, SliderRange>>;
+  topologyComparisons?: TopologyComparisonSnapshot[];
+  magneticsComparisons?: MagneticsComparisonSnapshot[];
   seededTopologyIds?: string[];
 }): void {
   if (data.seededTopologyIds && data.seededTopologyIds.length > 0) {
@@ -1019,6 +1094,12 @@ export function persistImportedLibraries(data: {
     saveInductorFolders(data.inductorFolders);
   }
   saveAllSliderRanges(data.sliderRanges);
+  if (data.topologyComparisons !== undefined) {
+    saveTopologyComparisonSnapshots(data.topologyComparisons);
+  }
+  if (data.magneticsComparisons !== undefined) {
+    saveMagneticsComparisonSnapshots(data.magneticsComparisons);
+  }
   if (typeof window !== 'undefined') {
     window.dispatchEvent(new Event(PRESET_LIBRARIES_UPDATED_EVENT));
   }

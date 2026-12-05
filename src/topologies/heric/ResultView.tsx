@@ -418,7 +418,7 @@ export function HericResultView({ params, isDark }: HericResultViewProps) {
             <Cpu className="h-4 w-4 text-cyan-500" />
             <span>动态电路原理图 · 非隔离单项逆变器(Heric)</span>
             <span
-              className={`rounded-md border px-2 py-0.5 font-mono text-[10px] font-bold ${
+              className={`rounded-md border px-2 py-0.5 font-mono text-2xs font-bold ${
                 result.direction === 'rectifier'
                   ? 'border-violet-500/40 bg-violet-500/15 text-violet-700 dark:text-violet-300'
                   : 'border-emerald-500/40 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
@@ -436,7 +436,7 @@ export function HericResultView({ params, isDark }: HericResultViewProps) {
                 key={opt.id}
                 type="button"
                 onClick={() => setSvgMode(opt.id)}
-                className={`rounded-md border px-2 py-0.5 text-[10.5px] font-semibold transition ${
+                className={`rounded-md border px-2 py-0.5 text-2xs font-semibold transition ${
                   svgMode === opt.id
                     ? opt.id.includes('bypass')
                       ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
@@ -450,7 +450,7 @@ export function HericResultView({ params, isDark }: HericResultViewProps) {
           </div>
         }
       >
-        <div className="rounded-lg border border-slate-100 bg-slate-50/70 p-2 dark:border-slate-800/80 dark:bg-[#080d16]/70">
+        <div className="rounded-lg border border-slate-100 bg-slate-50/70 p-2 dark:border-slate-800/80 dark:bg-surface-canvas/70">
           <HericSchematicSvg
             isDark={isDark}
             params={params}
@@ -462,7 +462,7 @@ export function HericResultView({ params, isDark }: HericResultViewProps) {
 
       {/* KPI Cards */}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <div className="rounded-xl border border-slate-200 bg-white p-3.5 shadow-sm dark:border-slate-800 dark:bg-[#0e1726]">
+        <div className="rounded-xl border border-slate-200 bg-white p-3.5 shadow-sm dark:border-slate-800 dark:bg-surface-card">
           <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
             <span>
               {result.direction === 'rectifier' ? '整机整流效率 η' : '整机逆变效率 η'}
@@ -472,14 +472,14 @@ export function HericResultView({ params, isDark }: HericResultViewProps) {
           <div className="mt-1.5 font-mono text-2xl font-bold tabular-nums tracking-tight text-slate-900 dark:text-cyan-300">
             {result.valid ? `${result.efficiency_pct.toFixed(2)}%` : '--'}
           </div>
-          <div className="mt-1 font-mono text-[11px] tabular-nums text-slate-500 dark:text-slate-400">
+          <div className="mt-1 font-mono text-2xs tabular-nums text-slate-500 dark:text-slate-400">
             {result.valid
               ? `P_in ${result.pIn_W.toFixed(1)} W · |P_out| ${result.pOutAbs_W.toFixed(0)} W`
               : '--'}
           </div>
         </div>
 
-        <div className="rounded-xl border border-slate-200 bg-white p-3.5 shadow-sm dark:border-slate-800 dark:bg-[#0e1726]">
+        <div className="rounded-xl border border-slate-200 bg-white p-3.5 shadow-sm dark:border-slate-800 dark:bg-surface-card">
           <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
             <span>系统总损耗</span>
             <Zap className="h-4 w-4 text-amber-500" />
@@ -487,7 +487,7 @@ export function HericResultView({ params, isDark }: HericResultViewProps) {
           <div className="mt-1.5 font-mono text-2xl font-bold tabular-nums tracking-tight text-slate-900 dark:text-slate-100">
             {result.valid ? `${result.losses.totalLoss_W.toFixed(2)} W` : '--'}
           </div>
-          <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 font-mono text-[11px] leading-snug tabular-nums text-slate-500 dark:text-slate-400">
+          <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 font-mono text-2xs leading-snug tabular-nums text-slate-500 dark:text-slate-400">
             {result.valid ? (
               <>
                 <span className="whitespace-nowrap">
@@ -506,7 +506,7 @@ export function HericResultView({ params, isDark }: HericResultViewProps) {
           </div>
         </div>
 
-        <div className="rounded-xl border border-slate-200 bg-white p-3.5 shadow-sm dark:border-slate-800 dark:bg-[#0e1726]">
+        <div className="rounded-xl border border-slate-200 bg-white p-3.5 shadow-sm dark:border-slate-800 dark:bg-surface-card">
           <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
             <span>最大纹波电流 ΔI_L,max</span>
             <Activity className="h-4 w-4 text-indigo-500" />
@@ -514,14 +514,14 @@ export function HericResultView({ params, isDark }: HericResultViewProps) {
           <div className="mt-1.5 font-mono text-2xl font-bold tabular-nums tracking-tight text-slate-900 dark:text-slate-100">
             {result.valid ? `${result.magnetics.deltaILMax_A.toFixed(2)} A` : '--'}
           </div>
-          <div className="mt-1 font-mono text-[11px] tabular-nums text-slate-500 dark:text-slate-400">
+          <div className="mt-1 font-mono text-2xs tabular-nums text-slate-500 dark:text-slate-400">
             {result.valid
               ? `I_rms ${result.iGridRms_A.toFixed(2)} A · 峰值 ${result.magnetics.iLPeak_A.toFixed(2)} A`
               : '--'}
           </div>
         </div>
 
-        <div className="rounded-xl border border-slate-200 bg-white p-3.5 shadow-sm dark:border-slate-800 dark:bg-[#0e1726]">
+        <div className="rounded-xl border border-slate-200 bg-white p-3.5 shadow-sm dark:border-slate-800 dark:bg-surface-card">
           <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
             <span>最高估算结温 T_j</span>
             <Thermometer className="h-4 w-4 text-orange-500" />
@@ -531,7 +531,7 @@ export function HericResultView({ params, isDark }: HericResultViewProps) {
               ? `${Math.max(result.thermal.tjMain_C, result.thermal.tjBypass_C).toFixed(1)} °C`
               : '--'}
           </div>
-          <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 font-mono text-[11px] leading-snug tabular-nums text-slate-500 dark:text-slate-400">
+          <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 font-mono text-2xs leading-snug tabular-nums text-slate-500 dark:text-slate-400">
             {result.valid ? (
               <>
                 <span className="whitespace-nowrap">
@@ -584,7 +584,7 @@ export function HericResultView({ params, isDark }: HericResultViewProps) {
                 key={a.value}
                 type="button"
                 onClick={() => setZoomTheta(a.value)}
-                className={`rounded-md border px-2 py-0.5 font-mono text-[10.5px] font-semibold transition ${
+                className={`rounded-md border px-2 py-0.5 font-mono text-2xs font-semibold transition ${
                   zoomTheta === a.value
                     ? 'border-cyan-500/50 bg-cyan-500/15 text-cyan-700 dark:text-cyan-300'
                     : 'border-slate-200 bg-white text-slate-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-400'
@@ -611,7 +611,7 @@ export function HericResultView({ params, isDark }: HericResultViewProps) {
                   key={t}
                   type="button"
                   onClick={() => setLossChartType(t)}
-                  className={`rounded px-2 py-0.5 text-[10.5px] font-semibold ${
+                  className={`rounded px-2 py-0.5 text-2xs font-semibold ${
                     lossChartType === t
                       ? 'bg-white text-cyan-700 shadow-sm dark:bg-cyan-500/20 dark:text-cyan-300'
                       : 'text-slate-500 dark:text-slate-400'
@@ -633,14 +633,14 @@ export function HericResultView({ params, isDark }: HericResultViewProps) {
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead>
-                <tr className="border-b border-slate-200 text-[11px] text-slate-500 dark:border-slate-800 dark:text-slate-400">
+                <tr className="border-b border-slate-200 text-2xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
                   <th className="py-2 pr-2 font-semibold">子系统 / 器件</th>
                   <th className="py-2 px-2 text-right font-semibold">损耗 (W)</th>
                   <th className="py-2 px-2 text-right font-semibold">占比</th>
                   <th className="py-2 pl-2 text-right font-semibold">温升/关键指标</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 font-mono text-[11.5px] dark:divide-slate-800/70">
+              <tbody className="divide-y divide-slate-100 font-mono text-2xs dark:divide-slate-800/70">
                 <tr>
                   <td className="py-2 pr-2 font-sans font-medium text-slate-800 dark:text-slate-200">
                     主全桥 Q1~Q4（导通+开关+驱动）

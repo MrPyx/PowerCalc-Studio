@@ -47,8 +47,9 @@ interface MagneticsSidebarProps {
   onNotify?: (kind: 'success' | 'error', text: string) => void;
 }
 
-const selectCls =
-  'w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 outline-none focus:border-cyan-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100';
+const selectBaseCls =
+  'rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 outline-none focus:border-cyan-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100';
+const selectCls = `w-full ${selectBaseCls}`;
 
 function Segmented<T extends string>({
   value,
@@ -66,7 +67,7 @@ function Segmented<T extends string>({
           key={o.value}
           type="button"
           onClick={() => onChange(o.value)}
-          className={`rounded px-2 py-0.5 text-[11px] font-medium transition ${
+          className={`rounded px-2 py-0.5 text-2xs font-medium transition ${
             value === o.value
               ? 'bg-cyan-500/15 text-cyan-700 dark:text-cyan-300'
               : 'text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200'
@@ -175,7 +176,7 @@ export function MagneticsSidebar({
   return (
     <div className="space-y-3">
       {/* 1. 磁芯尺寸库与材料库 */}
-      <section className="rounded-xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-[#0e1726]">
+      <section className="rounded-xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-surface-card">
         <button
           type="button"
           onClick={() => setOpenSec((s) => ({ ...s, core: !s.core }))}
@@ -197,7 +198,7 @@ export function MagneticsSidebar({
         {openSec.core ? (
           <div className="space-y-2.5 border-t border-slate-100 p-3.5 dark:border-slate-800/80">
             <div className="flex items-center justify-between">
-              <span className="text-[11px] text-slate-500 dark:text-slate-400">
+              <span className="text-2xs text-slate-500 dark:text-slate-400">
                 磁芯尺寸来源
               </span>
               <Segmented
@@ -223,7 +224,7 @@ export function MagneticsSidebar({
                     aria-label="磁芯系列筛选"
                     value={coreSeries}
                     onChange={(e) => setCoreSeries(e.target.value)}
-                    className={`${selectCls} w-24 shrink-0`}
+                    className={`${selectBaseCls} w-24 shrink-0`}
                   >
                     <option value="all">全部系列</option>
                     {CORE_SERIES.map((s) => (
@@ -238,7 +239,7 @@ export function MagneticsSidebar({
                     onChange={(e) => setCoreSearch(e.target.value)}
                     placeholder="搜索型号，如 PQ26、EE33…"
                     aria-label="搜索磁芯型号"
-                    className={`${selectCls} min-w-0 flex-1`}
+                    className={`${selectBaseCls} min-w-0 flex-1`}
                   />
                 </div>
                 <select
@@ -302,7 +303,7 @@ export function MagneticsSidebar({
               onToggle={() => onToggleCalc('sb-core-geo')}
               floatingTrigger
             >
-              <div className="grid grid-cols-2 gap-x-2 gap-y-1 rounded-lg bg-slate-50 px-2.5 py-1.5 font-mono text-[10px] text-slate-600 dark:bg-slate-900/80 dark:text-slate-300">
+              <div className="grid grid-cols-2 gap-x-2 gap-y-1 rounded-lg bg-slate-50 px-2.5 py-1.5 font-mono text-2xs text-slate-600 dark:bg-slate-900/80 dark:text-slate-300">
                 <span>Ae = {core.ae_mm2.toFixed(1)} mm²</span>
                 <span>Le = {core.le_mm.toFixed(1)} mm</span>
                 <span>Ve = {(core.ve_mm3 / 1000).toFixed(2)} cm³</span>
@@ -325,13 +326,13 @@ export function MagneticsSidebar({
             </CalcRevealBox>
 
             {result.geometryNote ? (
-              <p className="text-[10px] leading-snug text-amber-600 dark:text-amber-400">
+              <p className="text-2xs leading-snug text-amber-600 dark:text-amber-400">
                 {result.geometryNote}
               </p>
             ) : null}
 
             <label className="block space-y-1">
-              <span className="block text-[11px] text-slate-500 dark:text-slate-400">
+              <span className="block text-2xs text-slate-500 dark:text-slate-400">
                 磁芯材料（佰磁 BP 材料库）
               </span>
               <select
@@ -362,7 +363,7 @@ export function MagneticsSidebar({
             </label>
 
             {selectedMat ? (
-              <div className="rounded bg-slate-50 px-2 py-1 font-mono text-[10px] text-slate-500 dark:bg-slate-900/70 dark:text-slate-400">
+              <div className="rounded bg-slate-50 px-2 py-1 font-mono text-2xs text-slate-500 dark:bg-slate-900/70 dark:text-slate-400">
                 μi={selectedMat.mu_i} · Bs={selectedMat.bs_mT['25']}/
                 {selectedMat.bs_mT['100']}mT(25/100°C) · Pcv@100kHz,200mT,100°C=
                 {selectedMat.pcv_kW_per_m3['100'] ?? '—'}kW/m³
@@ -373,7 +374,7 @@ export function MagneticsSidebar({
       </section>
 
       {/* 2. 线圈与绕组设计 */}
-      <section className="rounded-xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-[#0e1726]">
+      <section className="rounded-xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-surface-card">
         <button
           type="button"
           onClick={() => setOpenSec((s) => ({ ...s, winding: !s.winding }))}
@@ -411,7 +412,7 @@ export function MagneticsSidebar({
                     material: e.target.value as WindingSpec['material'],
                   })
                 }
-                className={`${selectCls} w-auto`}
+                className={`${selectBaseCls} w-auto`}
               >
                 <option value="copper">纯铜线</option>
                 <option value="cca">铜包铝</option>
@@ -454,7 +455,7 @@ export function MagneticsSidebar({
                   />
                 </div>
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                  <span className="text-2xs text-slate-500 dark:text-slate-400">
                     扁线绕法
                   </span>
                   <Segmented<FlatWindingOrientation>
@@ -507,7 +508,7 @@ export function MagneticsSidebar({
                     onChange={(v) => updateWinding({ litzPackingFactor: v })}
                   />
                   <label className="block space-y-1">
-                    <span className="block text-[11px] text-slate-500 dark:text-slate-400">
+                    <span className="block text-2xs text-slate-500 dark:text-slate-400">
                       实测外径覆盖 (选填)
                     </span>
                     <div className="relative flex items-center">
@@ -534,7 +535,7 @@ export function MagneticsSidebar({
                         }}
                         className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 pr-9 font-mono text-xs font-semibold text-slate-800 outline-none focus:border-cyan-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
                       />
-                      <span className="pointer-events-none absolute right-2 font-mono text-[10px] text-slate-400">
+                      <span className="pointer-events-none absolute right-2 font-mono text-2xs text-slate-400">
                         mm
                       </span>
                     </div>
@@ -547,7 +548,7 @@ export function MagneticsSidebar({
                   onToggle={() => onToggleCalc('sb-litz-od')}
                   floatingTrigger
                 >
-                  <div className="rounded bg-slate-50 px-2 py-1 font-mono text-[10px] text-slate-500 dark:bg-slate-900/70 dark:text-slate-400">
+                  <div className="rounded bg-slate-50 px-2 py-1 font-mono text-2xs text-slate-500 dark:bg-slate-900/70 dark:text-slate-400">
                     单根估算外径 Ø ={' '}
                     {(result.litzEstimatedOd_mm ?? 0).toFixed(2)} mm
                     {winding.litzOuterDiameterOverride_mm
@@ -593,7 +594,7 @@ export function MagneticsSidebar({
 
             {winding.parallel > 1 ? (
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                <span className="text-2xs text-slate-500 dark:text-slate-400">
                   多根并绕排布
                 </span>
                 <Segmented<ParallelLayout>
@@ -614,7 +615,7 @@ export function MagneticsSidebar({
               onToggle={() => onToggleCalc('sb-win-cap')}
             >
               {(trigger) => (
-                <div className="flex flex-wrap items-center justify-between gap-1.5 rounded-lg bg-slate-50 px-2.5 py-1.5 text-[10px] dark:bg-slate-900/70">
+                <div className="flex flex-wrap items-center justify-between gap-1.5 rounded-lg bg-slate-50 px-2.5 py-1.5 text-2xs dark:bg-slate-900/70">
                   <div className="flex flex-wrap items-center gap-1.5">
                     <span className="font-mono text-slate-600 dark:text-slate-300">
                       单层最多 {result.maxTurnsPerLayer} 匝 · 最多{' '}
@@ -643,7 +644,7 @@ export function MagneticsSidebar({
       </section>
 
       {/* 3. 骨架与窗口余量 */}
-      <section className="rounded-xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-[#0e1726]">
+      <section className="rounded-xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-surface-card">
         <button
           type="button"
           onClick={() => setOpenSec((s) => ({ ...s, bobbin: !s.bobbin }))}
@@ -675,7 +676,7 @@ export function MagneticsSidebar({
                     outerClearance_mm: DEFAULT_BOBBIN_GEOMETRY.outerClearance_mm,
                   })
                 }
-                className="rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-[10px] font-semibold text-slate-600 transition hover:border-cyan-500/50 hover:text-cyan-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
+                className="rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-2xs font-semibold text-slate-600 transition hover:border-cyan-500/50 hover:text-cyan-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
               >
                 常规骨架默认
               </button>
@@ -689,7 +690,7 @@ export function MagneticsSidebar({
                     outerClearance_mm: 0.3,
                   })
                 }
-                className="rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-[10px] font-semibold text-slate-600 transition hover:border-cyan-500/50 hover:text-cyan-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
+                className="rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-2xs font-semibold text-slate-600 transition hover:border-cyan-500/50 hover:text-cyan-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
               >
                 无骨架 / 紧凑立绕
               </button>
@@ -741,7 +742,7 @@ export function MagneticsSidebar({
             {/* Optional Manual Window / Center Leg Override */}
             <div className="space-y-2 border-t border-slate-100 pt-2.5 dark:border-slate-800">
               <div className="flex items-center justify-between">
-                <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                <span className="text-2xs font-medium text-slate-500 dark:text-slate-400">
                   非标骨架/窗口尺寸覆盖（留空用目录值）
                 </span>
                 {hasGeometryOverride ? (
@@ -756,7 +757,7 @@ export function MagneticsSidebar({
                         centerLegBOverride_mm: null,
                       })
                     }
-                    className="text-[10px] font-semibold text-cyan-600 hover:underline dark:text-cyan-400"
+                    className="text-2xs font-semibold text-cyan-600 hover:underline dark:text-cyan-400"
                   >
                     恢复目录值
                   </button>
@@ -765,7 +766,7 @@ export function MagneticsSidebar({
 
               <div className="grid grid-cols-2 gap-2">
                 <label className="block space-y-1">
-                  <span className="block text-[10px] text-slate-500 dark:text-slate-400">
+                  <span className="block text-2xs text-slate-500 dark:text-slate-400">
                     裸窗口幅宽 (mm)
                   </span>
                   <input
@@ -785,7 +786,7 @@ export function MagneticsSidebar({
                   />
                 </label>
                 <label className="block space-y-1">
-                  <span className="block text-[10px] text-slate-500 dark:text-slate-400">
+                  <span className="block text-2xs text-slate-500 dark:text-slate-400">
                     裸窗口高度 (mm)
                   </span>
                   <input
@@ -807,7 +808,7 @@ export function MagneticsSidebar({
               </div>
 
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[10px] text-slate-500 dark:text-slate-400">
+                <span className="text-2xs text-slate-500 dark:text-slate-400">
                   中柱截面形状
                 </span>
                 <Segmented<CenterLegShape>
@@ -822,7 +823,7 @@ export function MagneticsSidebar({
 
               <div className="grid grid-cols-2 gap-2">
                 <label className="block space-y-1">
-                  <span className="block text-[10px] text-slate-500 dark:text-slate-400">
+                  <span className="block text-2xs text-slate-500 dark:text-slate-400">
                     {result.effectiveCenterLegShape === 'round'
                       ? '中柱直径 Ø (mm)'
                       : '中柱宽 A (mm)'}
@@ -845,7 +846,7 @@ export function MagneticsSidebar({
                 </label>
                 {result.effectiveCenterLegShape === 'rectangular' ? (
                   <label className="block space-y-1">
-                    <span className="block text-[10px] text-slate-500 dark:text-slate-400">
+                    <span className="block text-2xs text-slate-500 dark:text-slate-400">
                       中柱厚 B (mm)
                     </span>
                     <input
@@ -872,7 +873,7 @@ export function MagneticsSidebar({
       </section>
 
       {/* 4. 电气工况与热参数 */}
-      <section className="rounded-xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-[#0e1726]">
+      <section className="rounded-xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-surface-card">
         <button
           type="button"
           onClick={() => setOpenSec((s) => ({ ...s, operating: !s.operating }))}
@@ -913,7 +914,7 @@ export function MagneticsSidebar({
             </div>
 
             <div className="space-y-1.5">
-              <span className="block text-[11px] text-slate-500 dark:text-slate-400">
+              <span className="block text-2xs text-slate-500 dark:text-slate-400">
                 电流波形类型
               </span>
               <Segmented<OperatingCurrentMode>
@@ -1020,7 +1021,7 @@ export function MagneticsSidebar({
               onToggle={() => onToggleCalc('sb-op-curr')}
               floatingTrigger
             >
-              <div className="rounded bg-slate-50 px-2 py-1 font-mono text-[10px] text-slate-500 dark:bg-slate-900/70 dark:text-slate-400">
+              <div className="rounded bg-slate-50 px-2 py-1 font-mono text-2xs text-slate-500 dark:bg-slate-900/70 dark:text-slate-400">
                 计算电流：I_rms = {result.effectiveIRms_A.toFixed(2)} A · I_pk ={' '}
                 {result.effectiveIPeak_A.toFixed(2)} A · ΔI ={' '}
                 {result.effectiveDeltaI_A.toFixed(2)} A
@@ -1030,7 +1031,7 @@ export function MagneticsSidebar({
             {/* 过流保护电流 I_ocp 与手动 B_max 反解电感量 */}
             <div className="space-y-2 rounded-lg border border-violet-500/25 bg-violet-500/5 p-2.5 dark:border-violet-500/25 dark:bg-violet-950/20">
               <div className="flex items-center justify-between gap-2">
-                <span className="flex items-center gap-1 text-[11px] font-semibold text-violet-800 dark:text-violet-300">
+                <span className="flex items-center gap-1 text-2xs font-semibold text-violet-800 dark:text-violet-300">
                   <ShieldAlert className="h-3.5 w-3.5" />
                   过流保护电流与 B_max 反解
                 </span>
@@ -1041,7 +1042,7 @@ export function MagneticsSidebar({
                       iOcp_A: Number((result.effectiveIPeak_A * 1.3).toFixed(1)),
                     })
                   }
-                  className="text-[10px] font-semibold text-violet-600 hover:underline dark:text-violet-400"
+                  className="text-2xs font-semibold text-violet-600 hover:underline dark:text-violet-400"
                 >
                   设为 1.3×I_pk
                 </button>
@@ -1073,7 +1074,7 @@ export function MagneticsSidebar({
                 onToggle={() => onToggleCalc('sb-bmax-solve')}
               >
                 {(trigger) => (
-                  <div className="flex flex-wrap items-center justify-between gap-1.5 rounded px-1 py-0.5 text-[10px] text-slate-500 dark:text-slate-400">
+                  <div className="flex flex-wrap items-center justify-between gap-1.5 rounded px-1 py-0.5 text-2xs text-slate-500 dark:text-slate-400">
                     <div className="flex flex-wrap items-center gap-1.5">
                       <span className="font-mono">
                         参考 B_sat@{operating.operatingTemp_C}°C ={' '}
@@ -1120,18 +1121,18 @@ export function MagneticsSidebar({
                   setLastManualSolveText(summary);
                   onNotify?.('success', summary);
                 }}
-                className="flex w-full items-center justify-center gap-1.5 rounded-lg bg-violet-600 px-2.5 py-1.5 text-[11px] font-bold text-white transition hover:bg-violet-500"
+                className="flex w-full items-center justify-center gap-1.5 rounded-lg bg-violet-600 px-2.5 py-1.5 text-2xs font-bold text-white transition hover:bg-violet-500"
               >
                 <Calculator className="h-3.5 w-3.5" />
                 手动按 B_max、I_ocp、匝数反解电感量 L
               </button>
 
               {lastManualSolveText ? (
-                <p className="rounded bg-white/80 px-2 py-1 font-mono text-[10px] text-violet-700 dark:bg-slate-950/70 dark:text-violet-300">
+                <p className="rounded bg-white/80 px-2 py-1 font-mono text-2xs text-violet-700 dark:bg-slate-950/70 dark:text-violet-300">
                   {lastManualSolveText}
                 </p>
               ) : (
-                <p className="text-[10px] text-slate-400 dark:text-slate-500">
+                <p className="text-2xs text-slate-400 dark:text-slate-500">
                   仅点击上方按钮时按 L = B_max·N·Ae / I_ocp 反解并更新目标电感量，平时不自动改写 L。
                 </p>
               )}
@@ -1173,7 +1174,7 @@ export function MagneticsSidebar({
               onToggle={() => onToggleCalc('sb-est-rth')}
             >
               {(trigger) => (
-                <div className="flex flex-wrap items-center justify-between gap-1.5 rounded px-1 py-0.5 text-[10px] text-slate-500 dark:text-slate-400">
+                <div className="flex flex-wrap items-center justify-between gap-1.5 rounded px-1 py-0.5 text-2xs text-slate-500 dark:text-slate-400">
                   <div className="flex flex-wrap items-center gap-1.5">
                     <span className="font-mono">
                       磁芯体积经验热阻 ≈ {result.estimatedRth_CPerW.toFixed(1)}{' '}

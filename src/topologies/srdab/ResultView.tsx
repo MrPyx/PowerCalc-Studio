@@ -403,7 +403,7 @@ export function SrdabResultView({ params, isDark }: SrdabResultViewProps) {
                 key={opt.id}
                 type="button"
                 onClick={() => setSubMode(opt.id)}
-                className={`rounded-md border px-2 py-0.5 font-mono text-[10px] font-semibold transition ${
+                className={`rounded-md border px-2 py-0.5 font-mono text-2xs font-semibold transition ${
                   subMode === opt.id
                     ? 'border-cyan-500/50 bg-cyan-500/15 text-cyan-700 dark:text-cyan-300'
                     : 'border-slate-200 bg-white text-slate-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-400'
@@ -415,7 +415,7 @@ export function SrdabResultView({ params, isDark }: SrdabResultViewProps) {
           </div>
         }
       >
-        <div className="rounded-lg border border-slate-100 bg-slate-50/70 p-2 dark:border-slate-800/80 dark:bg-[#080d16]/70">
+        <div className="rounded-lg border border-slate-100 bg-slate-50/70 p-2 dark:border-slate-800/80 dark:bg-surface-canvas/70">
           <SrdabSchematicSvg
             isDark={isDark}
             params={params}
@@ -427,7 +427,7 @@ export function SrdabResultView({ params, isDark }: SrdabResultViewProps) {
 
       {/* KPI Cards + ZVS Status Strip */}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <div className="rounded-xl border border-slate-200 bg-white p-3.5 shadow-sm dark:border-slate-800 dark:bg-[#0e1726]">
+        <div className="rounded-xl border border-slate-200 bg-white p-3.5 shadow-sm dark:border-slate-800 dark:bg-surface-card">
           <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
             <span>变换效率 η</span>
             <Gauge className="h-4 w-4 text-cyan-500" />
@@ -435,14 +435,14 @@ export function SrdabResultView({ params, isDark }: SrdabResultViewProps) {
           <div className="mt-1.5 font-mono text-2xl font-bold tabular-nums tracking-tight text-slate-900 dark:text-cyan-300">
             {result.valid ? `${result.efficiency_pct.toFixed(2)}%` : '--'}
           </div>
-          <div className="mt-1 font-mono text-[11px] tabular-nums text-slate-500 dark:text-slate-400">
+          <div className="mt-1 font-mono text-2xs tabular-nums text-slate-500 dark:text-slate-400">
             {result.valid
               ? `P_exact ${result.pActual_W.toFixed(0)} W · FHA ${result.pFha_W.toFixed(0)} W`
               : '--'}
           </div>
         </div>
 
-        <div className="rounded-xl border border-slate-200 bg-white p-3.5 shadow-sm dark:border-slate-800 dark:bg-[#0e1726]">
+        <div className="rounded-xl border border-slate-200 bg-white p-3.5 shadow-sm dark:border-slate-800 dark:bg-surface-card">
           <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
             <span>移相角 φ / 系统总损耗</span>
             <Zap className="h-4 w-4 text-amber-500" />
@@ -450,7 +450,7 @@ export function SrdabResultView({ params, isDark }: SrdabResultViewProps) {
           <div className="mt-1.5 font-mono text-2xl font-bold tabular-nums tracking-tight text-slate-900 dark:text-slate-100">
             {result.valid ? `${result.phi_deg.toFixed(2)}°` : '--'}
           </div>
-          <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 font-mono text-[11px] leading-snug tabular-nums text-slate-500 dark:text-slate-400">
+          <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 font-mono text-2xs leading-snug tabular-nums text-slate-500 dark:text-slate-400">
             {result.valid ? (
               <>
                 <span className="whitespace-nowrap">
@@ -466,7 +466,7 @@ export function SrdabResultView({ params, isDark }: SrdabResultViewProps) {
           </div>
         </div>
 
-        <div className="rounded-xl border border-slate-200 bg-white p-3.5 shadow-sm dark:border-slate-800 dark:bg-[#0e1726]">
+        <div className="rounded-xl border border-slate-200 bg-white p-3.5 shadow-sm dark:border-slate-800 dark:bg-surface-card">
           <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
             <span>谐振电容峰值 V_Cr,pk</span>
             <Activity className="h-4 w-4 text-violet-500" />
@@ -474,31 +474,31 @@ export function SrdabResultView({ params, isDark }: SrdabResultViewProps) {
           <div className="mt-1.5 font-mono text-2xl font-bold tabular-nums tracking-tight text-slate-900 dark:text-violet-300">
             {result.valid ? `${result.vCrPeak_V.toFixed(1)} V` : '--'}
           </div>
-          <div className="mt-1 font-mono text-[11px] tabular-nums text-slate-500 dark:text-slate-400">
+          <div className="mt-1 font-mono text-2xs tabular-nums text-slate-500 dark:text-slate-400">
             {result.valid
               ? `I_Lr,rms ${result.iLrRms_A.toFixed(2)} A · I_pk ${result.iLrPeak_A.toFixed(1)} A`
               : '--'}
           </div>
         </div>
 
-        <div className="rounded-xl border border-slate-200 bg-white p-3.5 shadow-sm dark:border-slate-800 dark:bg-[#0e1726]">
+        <div className="rounded-xl border border-slate-200 bg-white p-3.5 shadow-sm dark:border-slate-800 dark:bg-surface-card">
           <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
             <span>原/副边 ZVS 软开关状态</span>
             <ShieldCheck className="h-4 w-4 text-emerald-500" />
           </div>
           <div className="mt-2 flex flex-wrap gap-1.5">
             <span
-              className={`rounded-md border px-2 py-0.5 text-[10.5px] font-bold ${zvsBadgeClasses(result.zvsPri)}`}
+              className={`rounded-md border px-2 py-0.5 text-2xs font-bold ${zvsBadgeClasses(result.zvsPri)}`}
             >
               原边: {result.zvsPri.label}
             </span>
             <span
-              className={`rounded-md border px-2 py-0.5 text-[10.5px] font-bold ${zvsBadgeClasses(result.zvsSec)}`}
+              className={`rounded-md border px-2 py-0.5 text-2xs font-bold ${zvsBadgeClasses(result.zvsSec)}`}
             >
               副边: {result.zvsSec.label}
             </span>
           </div>
-          <div className="mt-1.5 font-mono text-[11px] tabular-nums text-slate-500 dark:text-slate-400">
+          <div className="mt-1.5 font-mono text-2xs tabular-nums text-slate-500 dark:text-slate-400">
             T_j: Pri {result.thermal.tjPri_C.toFixed(1)}°C / Sec{' '}
             {result.thermal.tjSec_C.toFixed(1)}°C
           </div>
@@ -542,7 +542,7 @@ export function SrdabResultView({ params, isDark }: SrdabResultViewProps) {
                   key={t}
                   type="button"
                   onClick={() => setLossChartType(t)}
-                  className={`rounded px-2 py-0.5 text-[10.5px] font-semibold ${
+                  className={`rounded px-2 py-0.5 text-2xs font-semibold ${
                     lossChartType === t
                       ? 'bg-white text-cyan-700 shadow-sm dark:bg-cyan-500/20 dark:text-cyan-300'
                       : 'text-slate-500 dark:text-slate-400'
@@ -564,13 +564,13 @@ export function SrdabResultView({ params, isDark }: SrdabResultViewProps) {
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead>
-                <tr className="border-b border-slate-200 text-[11px] text-slate-500 dark:border-slate-800 dark:text-slate-400">
+                <tr className="border-b border-slate-200 text-2xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
                   <th className="py-2 pr-2 font-semibold">分项</th>
                   <th className="py-2 px-2 text-right font-semibold">损耗 (W)</th>
                   <th className="py-2 pl-2 text-right font-semibold">关键应力 / ZVS 判据</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 font-mono text-[11.5px] dark:divide-slate-800/70">
+              <tbody className="divide-y divide-slate-100 font-mono text-2xs dark:divide-slate-800/70">
                 <tr>
                   <td className="py-2 pr-2 font-sans font-medium text-slate-800 dark:text-slate-200">
                     原边全桥 Q1~Q4

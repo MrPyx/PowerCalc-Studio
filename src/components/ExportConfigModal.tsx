@@ -1,5 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
-import { createPortal } from 'react-dom';
+import { useMemo, useState } from 'react';
 import {
   Check,
   Database,
@@ -7,6 +6,7 @@ import {
   Layers,
   X,
 } from 'lucide-react';
+import { Modal } from './ui';
 import type { ScenarioPreset } from '../presets/devicePresets';
 import { loadInductorPresetLibrary } from '../presets/inductorPresetLibrary';
 import { loadMosfetPresetLibrary } from '../presets/presetLibrary';
@@ -35,22 +35,6 @@ export function ExportConfigModal({
   const mosfetCount = useMemo(() => loadMosfetPresetLibrary().length, []);
   const inductorCount = useMemo(() => loadInductorPresetLibrary().length, []);
   const allSliderRanges = useMemo(() => loadAllSliderRanges(), []);
-
-  useEffect(() => {
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    return () => {
-      document.body.style.overflow = prev;
-    };
-  }, []);
-
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [onClose]);
 
   const effectiveTopologyIds = useMemo(
     () =>
@@ -99,19 +83,12 @@ export function ExportConfigModal({
 
   const canExport = scope === 'all' || selectedIds.length > 0;
 
-  return createPortal(
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm"
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
+  return (
+    <Modal
+      onClose={onClose}
+      ariaLabel="导出配置 JSON"
+      panelClassName="flex max-h-[90vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl dark:border-slate-700/80 dark:bg-surface-card"
     >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="export-config-title"
-        className="flex max-h-[90vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl dark:border-slate-700/80 dark:bg-[#0e1726]"
-      >
         {/* Header */}
         <div className="flex shrink-0 items-start justify-between border-b border-slate-100 px-5 py-4 dark:border-slate-800">
           <div className="flex items-center gap-2.5">
@@ -125,7 +102,7 @@ export function ExportConfigModal({
               >
                 导出配置 JSON
               </h2>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400">
+              <p className="text-2xs text-slate-500 dark:text-slate-400">
                 在另一台电脑导入此文件，即可 100% 复刻实时参数、磁件、MOS 与预设库
               </p>
             </div>
@@ -164,7 +141,7 @@ export function ExportConfigModal({
                   </span>
                 ) : null}
               </div>
-              <p className="mt-1 text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
+              <p className="mt-1 text-2xs leading-relaxed text-slate-500 dark:text-slate-400">
                 完整镜像所有拓扑插件、全部工况/MOS/磁件预设库及当前实时工作区。
               </p>
             </button>
@@ -189,7 +166,7 @@ export function ExportConfigModal({
                   </span>
                 ) : null}
               </div>
-              <p className="mt-1 text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
+              <p className="mt-1 text-2xs leading-relaxed text-slate-500 dark:text-slate-400">
                 勾选导出指定拓扑插件的配置与预设；导入时保留目标机其它拓扑。
               </p>
             </button>
@@ -199,10 +176,10 @@ export function ExportConfigModal({
           {scope === 'selected' ? (
             <div className="space-y-2">
               <div className="flex items-center justify-between">
-                <span className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                <span className="text-2xs font-semibold text-slate-600 dark:text-slate-300">
                   勾选要导出的拓扑插件 ({selectedIds.length}/{topologies.length})
                 </span>
-                <div className="flex items-center gap-2 text-[11px]">
+                <div className="flex items-center gap-2 text-2xs">
                   <button
                     type="button"
                     onClick={() => setSelectedIds([activeTopologyId])}
@@ -249,12 +226,12 @@ export function ExportConfigModal({
                           <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-800 dark:text-slate-100">
                             <span>{topo.name}</span>
                             {isCurrent ? (
-                              <span className="rounded bg-cyan-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-cyan-700 dark:text-cyan-300">
+                              <span className="rounded bg-cyan-500/15 px-1.5 py-0.5 text-2xs font-semibold text-cyan-700 dark:text-cyan-300">
                                 当前
                               </span>
                             ) : null}
                           </div>
-                          <div className="mt-0.5 text-[10px] text-slate-500 dark:text-slate-400">
+                          <div className="mt-0.5 text-2xs text-slate-500 dark:text-slate-400">
                             工况预设 {scCount} 条 ·{' '}
                             {hasShared
                               ? '含共享 MOSFET / 电感磁芯绕组库'
@@ -262,7 +239,7 @@ export function ExportConfigModal({
                           </div>
                         </div>
                       </div>
-                      <span className="rounded-md bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] text-slate-500 dark:bg-slate-800 dark:text-slate-400">
+                      <span className="rounded-md bg-slate-100 px-1.5 py-0.5 font-mono text-2xs text-slate-500 dark:bg-slate-800 dark:text-slate-400">
                         {topo.topologyType}
                       </span>
                     </label>
@@ -274,10 +251,10 @@ export function ExportConfigModal({
 
           {/* Export Content Summary */}
           <div className="rounded-xl border border-slate-200/80 bg-slate-50 px-3.5 py-2.5 dark:border-slate-800 dark:bg-slate-900/70">
-            <div className="text-[11px] font-semibold text-slate-700 dark:text-slate-200">
+            <div className="text-2xs font-semibold text-slate-700 dark:text-slate-200">
               本次导出将包含：
             </div>
-            <div className="mt-1.5 flex flex-wrap gap-1.5 text-[11px]">
+            <div className="mt-1.5 flex flex-wrap gap-1.5 text-2xs">
               <span className="rounded-md border border-slate-200 bg-white px-2 py-0.5 font-medium text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">
                 拓扑插件 {summary.topologyCount} 个（含实时参数）
               </span>
@@ -321,8 +298,6 @@ export function ExportConfigModal({
             导出 JSON 文件
           </button>
         </div>
-      </div>
-    </div>,
-    document.body,
+    </Modal>
   );
 }

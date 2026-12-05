@@ -184,7 +184,7 @@ export function CycloconverterDevicePanel({
   return (
     <div className="space-y-3">
       {/* 1. MOSFET Device Presets & Parameters */}
-      <section className="rounded-xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-[#0e1726]">
+      <section className="rounded-xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-surface-card">
         <button
           type="button"
           onClick={() => setOpenSection((s) => ({ ...s, mosfet: !s.mosfet }))}
@@ -233,18 +233,18 @@ export function CycloconverterDevicePanel({
 
             {/* Preset Dropdown + Manager Button */}
             <div className="space-y-1">
-              <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
+              <div className="flex items-center justify-between text-2xs text-slate-500 dark:text-slate-400">
                 <span>典型功率器件预设</span>
                 <div className="flex items-center gap-2">
                   {activePreset?.params.vdsMax_V ? (
-                    <span className="font-mono text-[10px] text-cyan-700 dark:text-cyan-400">
+                    <span className="font-mono text-2xs text-cyan-700 dark:text-cyan-400">
                       耐压 {activePreset.params.vdsMax_V}V
                     </span>
                   ) : null}
                   <button
                     type="button"
                     onClick={() => setManagerOpen(true)}
-                    className="flex items-center gap-1 rounded-md border border-slate-200 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600 transition hover:border-cyan-500/60 hover:text-cyan-700 dark:border-slate-700 dark:text-slate-300 dark:hover:border-cyan-400/60 dark:hover:text-cyan-300"
+                    className="flex items-center gap-1 rounded-md border border-slate-200 px-1.5 py-0.5 text-2xs font-semibold text-slate-600 transition hover:border-cyan-500/60 hover:text-cyan-700 dark:border-slate-700 dark:text-slate-300 dark:hover:border-cyan-400/60 dark:hover:text-cyan-300"
                   >
                     <Settings2 className="h-3 w-3" />
                     管理预设
@@ -503,7 +503,7 @@ export function CycloconverterDevicePanel({
               </div>
             )}
 
-            <div className="rounded-lg border border-cyan-500/20 bg-cyan-500/5 px-2.5 py-1.5 text-[10.5px] leading-relaxed text-slate-600 dark:text-slate-400">
+            <div className="rounded-lg border border-cyan-500/20 bg-cyan-500/5 px-2.5 py-1.5 text-2xs leading-relaxed text-slate-600 dark:text-slate-400">
               {activeSide === 'pri' ? (
                 <>
                   原边全桥 4 开关位（共{' '}
@@ -537,7 +537,7 @@ export function CycloconverterDevicePanel({
       </section>
 
       {/* 2. Resonant Tank & Magnetics Losses */}
-      <section className="rounded-xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-[#0e1726]">
+      <section className="rounded-xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-surface-card">
         <button
           type="button"
           onClick={() =>
@@ -581,7 +581,7 @@ export function CycloconverterDevicePanel({
       </section>
 
       {/* 3. Ambient & Heatsink Thermal Resistance Model (matching Synchronous Half-Bridge) */}
-      <section className="rounded-xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-[#0e1726]">
+      <section className="rounded-xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-surface-card">
         <button
           type="button"
           onClick={() =>
@@ -608,7 +608,7 @@ export function CycloconverterDevicePanel({
               <button
                 type="button"
                 onClick={() => onChangeParams({ thermalModel: 'ambient' })}
-                className={`rounded-md px-2 py-1.5 text-[11px] font-semibold transition ${
+                className={`rounded-md px-2 py-1.5 text-2xs font-semibold transition ${
                   thermalModel === 'ambient'
                     ? 'bg-white text-cyan-700 shadow-sm dark:bg-cyan-500/20 dark:text-cyan-300'
                     : 'text-slate-500 dark:text-slate-400'
@@ -619,7 +619,7 @@ export function CycloconverterDevicePanel({
               <button
                 type="button"
                 onClick={() => onChangeParams({ thermalModel: 'heatsink' })}
-                className={`rounded-md px-2 py-1.5 text-[11px] font-semibold transition ${
+                className={`rounded-md px-2 py-1.5 text-2xs font-semibold transition ${
                   thermalModel === 'heatsink'
                     ? 'bg-white text-cyan-700 shadow-sm dark:bg-cyan-500/20 dark:text-cyan-300'
                     : 'text-slate-500 dark:text-slate-400'

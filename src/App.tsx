@@ -1,7 +1,12 @@
-import { useEffect, useMemo, useState } from 'react';
-import { Cpu } from 'lucide-react';
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Cpu, Loader2 } from 'lucide-react';
 import { AlertBanner } from './components/Dashboard/AlertBanner';
 import { CollapsibleSection } from './components/Dashboard/CollapsibleSection';
+import {
+  ResultSectionNav,
+  SectionNavProvider,
+} from './components/Dashboard/SectionNavContext';
+import { ToastStack, type ToastItem } from './components/ToastStack';
 import { DetailedLossBreakdown } from './components/Dashboard/DetailedLossBreakdown';
 import { EfficiencySweepChart } from './components/Dashboard/EfficiencySweepChart';
 import { EfficiencyOptimizer } from './components/Dashboard/EfficiencyOptimizer';
@@ -12,9 +17,10 @@ import { ThermalComparisonChart } from './components/Dashboard/ThermalComparison
 import { WaveformChart } from './components/Dashboard/WaveformChart';
 import { HeaderBar, type AppViewMode } from './components/HeaderBar';
 import {
-  MagneticsWorkbench,
-  type MagneticsLaunchSeed,
-} from './components/MagneticsWorkbench/MagneticsWorkbench';
+  ComparisonDrawer,
+  type PoolOption,
+} from './components/ComparisonWorkspace/ComparisonDrawer';
+import type { MagneticsLaunchSeed } from './components/MagneticsWorkbench/MagneticsWorkbench';
 import { DeviceConfigPanel } from './components/Sidebar/DeviceConfigPanel';
 import { DynamicControlPanel } from './components/Sidebar/DynamicControlPanel';
 import { runSimulation } from './engine/simulator';
@@ -34,14 +40,26 @@ import {
 } from './presets/presetFolders';
 import { loadMosfetPresetLibrary } from './presets/presetLibrary';
 import {
+  cloneComponents,
   cloneScenarioPreset,
   loadScenarioPresetLibrary,
   markSeededTopologies,
   saveScenarioPresetLibrary,
 } from './presets/scenarioPresetLibrary';
 import { getTopology, listTopologies } from './topologies/registry';
+import type {
+  MagneticsComparisonSnapshot,
+  TopologyComparisonSnapshot,
+} from './types/comparisonWorkspace';
 import type { ComponentConfig, InductorParams } from './types/components';
 import type { InputFieldSchema } from './types/topology';
+import {
+  loadMagneticsComparisonSnapshots,
+  loadTopologyComparisonSnapshots,
+  saveMagneticsComparisonSnapshots,
+  saveTopologyComparisonSnapshots,
+} from './utils/comparisonStorage';
+import { extractTopologySnapshot } from './utils/topologySnapshotExtractor';
 import {
   buildConfigSnapshot,
   downloadConfigSnapshot,
@@ -64,11 +82,29 @@ import {
   extractTopologyInductorContext,
   notifyInductorLibraryUpdated,
 } from './utils/topologyMagneticsBridge';
+import { lazyNamed } from './utils/lazyNamed';
 
-interface ToastMessage {
-  kind: 'success' | 'error';
-  text: string;
+const MagneticsWorkbench = lazyNamed(
+  () => import('./components/MagneticsWorkbench/MagneticsWorkbench'),
+  'MagneticsWorkbench',
+);
+
+/** Debounce for persisting workspace state while sliders are being dragged. */
+const WORKSPACE_SAVE_DEBOUNCE_MS = 400;
+
+function ViewLoadingFallback({ label }: { label: string }) {
+  return (
+    <div
+      role="status"
+      className="flex min-h-[240px] flex-1 items-center justify-center gap-2 text-xs text-slate-500 dark:text-slate-400"
+    >
+      <Loader2 className="h-4 w-4 animate-spin text-cyan-500" />
+      <span>{label}</span>
+    </div>
+  );
 }
+
+const MAX_VISIBLE_TOASTS = 3;
 
 const DEFAULT_SCENARIO_ID_BY_TOPOLOGY: Record<string, string> = {
   'interleaved-bidir-half-bridge': 'buck-48-24-1kw-2ph',
@@ -126,10 +162,32 @@ export function App() {
   const [inductorPresets, setInductorPresets] = useState<InductorPreset[]>(() =>
     loadInductorPresetLibrary(),
   );
+  const [topologyComparisons, setTopologyComparisons] = useState<
+    TopologyComparisonSnapshot[]
+  >(() => loadTopologyComparisonSnapshots());
+  const [magneticsComparisons, setMagneticsComparisons] = useState<
+    MagneticsComparisonSnapshot[]
+  >(() => loadMagneticsComparisonSnapshots());
+  const [comparisonPoolId, setComparisonPoolId] = useState<string>(
+    initialWorkspace.topologyId,
+  );
   const [magneticsSeed, setMagneticsSeed] = useState<MagneticsLaunchSeed | null>(
     null,
   );
-  const [toast, setToast] = useState<ToastMessage | null>(null);
+  const [toasts, setToasts] = useState<ToastItem[]>([]);
+  const toastSeqRef = useRef(0);
+
+  const setToast = useCallback(
+    (msg: { kind: 'success' | 'error'; text: string }) => {
+      const id = ++toastSeqRef.current;
+      setToasts((prev) => [...prev.slice(-(MAX_VISIBLE_TOASTS - 1)), { id, ...msg }]);
+    },
+    [],
+  );
+
+  const dismissToast = useCallback((id: number) => {
+    setToasts((prev) => prev.filter((item) => item.id !== id));
+  }, []);
 
   const activePlugin = useMemo(
     () => getTopology(topologyId) ?? defaultTopology,
@@ -176,6 +234,7 @@ export function App() {
 
   useEffect(() => {
     setSliderRanges(loadSliderRanges(topologyId));
+    setComparisonPoolId(topologyId);
   }, [topologyId]);
 
   useEffect(() => {
@@ -183,19 +242,65 @@ export function App() {
   }, [scenarioPresets]);
 
   useEffect(() => {
-    saveWorkspaceState({
+    saveTopologyComparisonSnapshots(topologyComparisons);
+  }, [topologyComparisons]);
+
+  useEffect(() => {
+    saveMagneticsComparisonSnapshots(magneticsComparisons);
+  }, [magneticsComparisons]);
+
+  // Persist workspace with a debounce: dragging a slider fires many updates per
+  // second, and each save serializes the full multi-topology state into
+  // localStorage. The latest pending state is flushed on page hide / unmount.
+  const pendingWorkspaceRef = useRef<Parameters<typeof saveWorkspaceState>[0] | null>(
+    null,
+  );
+  const workspaceSaveTimerRef = useRef<number | null>(null);
+
+  const flushWorkspaceSave = () => {
+    if (workspaceSaveTimerRef.current !== null) {
+      window.clearTimeout(workspaceSaveTimerRef.current);
+      workspaceSaveTimerRef.current = null;
+    }
+    const pending = pendingWorkspaceRef.current;
+    if (pending) {
+      pendingWorkspaceRef.current = null;
+      saveWorkspaceState(pending);
+    }
+  };
+
+  useEffect(() => {
+    pendingWorkspaceRef.current = {
       topologyId,
       paramsByTopology,
       components,
       activeScenarioByTopology,
-    });
+    };
+    if (workspaceSaveTimerRef.current !== null) {
+      window.clearTimeout(workspaceSaveTimerRef.current);
+    }
+    workspaceSaveTimerRef.current = window.setTimeout(
+      flushWorkspaceSave,
+      WORKSPACE_SAVE_DEBOUNCE_MS,
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [topologyId, paramsByTopology, components, activeScenarioByTopology]);
 
   useEffect(() => {
-    if (!toast) return;
-    const timer = window.setTimeout(() => setToast(null), 3500);
-    return () => window.clearTimeout(timer);
-  }, [toast]);
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') flushWorkspaceSave();
+    };
+    window.addEventListener('pagehide', flushWorkspaceSave);
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => {
+      window.removeEventListener('pagehide', flushWorkspaceSave);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      flushWorkspaceSave();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Auto-dismiss for each toast is managed inside ToastStack (with hover-to-pause).
 
   const usesCustomView = Boolean(activePlugin.ResultView);
   const usesSharedDevicePanel = activePlugin.usesSharedDevicePanel !== false;
@@ -484,6 +589,8 @@ export function App() {
       activeScenarioByTopology,
       components,
       scenarios: scenarioPresets,
+      topologyComparisons,
+      magneticsComparisons,
       topologies,
     });
     downloadConfigSnapshot(snapshot);
@@ -525,6 +632,8 @@ export function App() {
             mosfetFolders: loadMosfetFolders(),
             inductorFolders: loadInductorFolders(),
             sliderRanges: loadAllSliderRanges(),
+            topologyComparisons,
+            magneticsComparisons,
           },
           allTopologyIds: topologies.map((t) => t.id),
         });
@@ -536,11 +645,19 @@ export function App() {
           mosfetFolders: merged.mosfetFolders,
           inductorFolders: merged.inductorFolders,
           sliderRanges: merged.sliderRanges,
+          topologyComparisons: merged.topologyComparisons,
+          magneticsComparisons: merged.magneticsComparisons,
           seededTopologyIds: merged.seededTopologyIds,
         });
 
         setScenarioPresets(merged.scenarios);
         setInductorPresets(merged.inductors);
+        if (merged.topologyComparisons !== undefined) {
+          setTopologyComparisons(merged.topologyComparisons);
+        }
+        if (merged.magneticsComparisons !== undefined) {
+          setMagneticsComparisons(merged.magneticsComparisons);
+        }
         setTopologyId(merged.topologyId);
         setParamsByTopology(merged.paramsByTopology);
         setComponents(merged.components);
@@ -593,8 +710,87 @@ export function App() {
     reader.readAsText(file, 'utf-8');
   };
 
+  const handlePatchParams = useCallback(
+    (patch: Record<string, number | string | undefined>) => {
+      setParamsByTopology((prevMap) => {
+        const current = prevMap[activePlugin.id] ?? { ...activePlugin.defaultParams };
+        const next = { ...current };
+        for (const [k, v] of Object.entries(patch)) {
+          if (v !== undefined) next[k] = v;
+        }
+        return { ...prevMap, [activePlugin.id]: next };
+      });
+      setActiveScenarioByTopology((prev) =>
+        prev[activePlugin.id] === '' ? prev : { ...prev, [activePlugin.id]: '' },
+      );
+    },
+    [activePlugin],
+  );
+
+  const activePoolComparisons = useMemo(
+    () => topologyComparisons.filter((s) => s.topologyId === comparisonPoolId),
+    [topologyComparisons, comparisonPoolId],
+  );
+
+  const activeTopologyComparisonCount = useMemo(
+    () => topologyComparisons.filter((s) => s.topologyId === activePlugin.id).length,
+    [topologyComparisons, activePlugin.id],
+  );
+
+  const topologyPoolOptions = useMemo<PoolOption[]>(
+    () =>
+      topologies.map((t) => ({
+        id: t.id,
+        label: t.name,
+        count: topologyComparisons.filter((s) => s.topologyId === t.id).length,
+      })),
+    [topologies, topologyComparisons],
+  );
+
+  const handleSaveTopologyComparison = () => {
+    try {
+      const snap = extractTopologySnapshot({
+        plugin: activePlugin,
+        params: topologyParams,
+        components: usesSharedDevicePanel ? components : undefined,
+        simulation: usesSharedDevicePanel ? simulation : undefined,
+        ranges: sliderRanges,
+        existingCountInPool: activeTopologyComparisonCount,
+      });
+      setTopologyComparisons((prev) => [...prev, snap]);
+      setComparisonPoolId(activePlugin.id);
+      setToast({
+        kind: 'success',
+        text: `已保存工况到对比工作区：${snap.name}`,
+      });
+    } catch (err) {
+      setToast({
+        kind: 'error',
+        text: `保存工况失败：${err instanceof Error ? err.message : '未知错误'}`,
+      });
+    }
+  };
+
+  const handleLoadTopologyComparison = (snap: TopologyComparisonSnapshot) => {
+    const target = getTopology(snap.topologyId);
+    if (!target) {
+      setToast({ kind: 'error', text: `未找到拓扑插件：${snap.topologyId}` });
+      return;
+    }
+    setTopologyId(target.id);
+    setParamsByTopology((prev) => ({
+      ...prev,
+      [target.id]: { ...target.defaultParams, ...snap.params },
+    }));
+    if (target.usesSharedDevicePanel !== false && snap.components) {
+      setComponents(cloneComponents(snap.components));
+    }
+    setActiveScenarioFor(target.id, '');
+    setToast({ kind: 'success', text: `已载入工况参数：${snap.name}` });
+  };
+
   return (
-    <div className="flex min-h-screen flex-col bg-slate-50 text-slate-900 dark:bg-[#080d16] dark:text-slate-100">
+    <div className="flex min-h-screen flex-col bg-slate-50 text-slate-900 dark:bg-surface-canvas dark:text-slate-100">
       <HeaderBar
         activeView={activeView}
         onChangeView={setActiveView}
@@ -608,6 +804,8 @@ export function App() {
         onScenarioLibraryChange={handleScenarioLibraryChange}
         seedScenarioParams={topologyParams}
         seedComponents={components}
+        activeTopologyComparisonCount={activeTopologyComparisonCount}
+        onSaveComparisonSnapshot={handleSaveTopologyComparison}
         onReset={handleReset}
         onExportConfig={handleExportConfig}
         onImportConfigFile={handleImportConfigFile}
@@ -615,21 +813,10 @@ export function App() {
         onToggleTheme={() => setIsDark((d) => !d)}
       />
 
-      {toast ? (
-        <div className="fixed bottom-5 right-5 z-50">
-          <div
-            className={`rounded-xl border px-4 py-2.5 text-xs font-semibold shadow-lg backdrop-blur ${
-              toast.kind === 'success'
-                ? 'border-emerald-500/40 bg-emerald-950/90 text-emerald-200'
-                : 'border-rose-500/40 bg-rose-950/90 text-rose-200'
-            }`}
-          >
-            {toast.text}
-          </div>
-        </div>
-      ) : null}
+      <ToastStack toasts={toasts} onDismiss={dismissToast} />
 
       {activeView === 'magnetics' && topologyInductorContext ? (
+        <Suspense fallback={<ViewLoadingFallback label="正在加载磁件设计工作台…" />}>
         <MagneticsWorkbench
           presets={inductorPresets}
           isDark={isDark}
@@ -643,16 +830,19 @@ export function App() {
           }
           onBackToTopology={() => setActiveView('topology')}
           onNotify={(kind, text) => setToast({ kind, text })}
+          comparisonSnapshots={magneticsComparisons}
+          onChangeComparisonSnapshots={setMagneticsComparisons}
         />
+        </Suspense>
       ) : (
       <div className="mx-auto flex w-full max-w-[1920px] flex-1 flex-col gap-4 p-4 lg:flex-row">
         {/* Left Schema-Driven & Device Sidebar */}
-        <aside className="lab-scroll w-full shrink-0 space-y-3 lg:sticky lg:top-[68px] lg:max-h-[calc(100vh-84px)] lg:w-[375px] lg:overflow-y-auto lg:pr-1 xl:w-[395px]">
+        <aside className="lab-scroll w-full shrink-0 space-y-3 lg:sticky lg:top-[calc(var(--header-height,64px)+12px)] lg:max-h-[calc(100vh-var(--header-height,64px)-28px)] lg:w-[375px] lg:overflow-y-auto lg:pr-1 xl:w-[395px]">
           <div className="rounded-xl border border-cyan-500/20 bg-cyan-500/5 px-3.5 py-2.5 dark:border-cyan-500/20 dark:bg-cyan-950/20">
             <div className="text-xs font-bold text-cyan-800 dark:text-cyan-300">
               {activePlugin.name}
             </div>
-            <p className="mt-0.5 text-[11px] leading-relaxed text-slate-600 dark:text-slate-400">
+            <p className="mt-0.5 text-2xs leading-relaxed text-slate-600 dark:text-slate-400">
               {activePlugin.description}
             </p>
           </div>
@@ -661,16 +851,7 @@ export function App() {
             plugin={activePlugin}
             params={topologyParams}
             onChangeParam={handleChangeParam}
-            onChangeParams={(patch) => {
-              setTopologyParams((prev) => {
-                const next = { ...prev };
-                for (const [k, v] of Object.entries(patch)) {
-                  if (v !== undefined) next[k] = v;
-                }
-                return next;
-              });
-              setActiveScenarioFor(activePlugin.id, '');
-            }}
+            onChangeParams={handlePatchParams}
             ranges={sliderRanges}
             onRangeChange={handleRangeChange}
           />
@@ -678,16 +859,7 @@ export function App() {
           {activePlugin.SidebarDevicePanel ? (
             <activePlugin.SidebarDevicePanel
               params={topologyParams}
-              onChangeParams={(patch) => {
-                setTopologyParams((prev) => {
-                  const next = { ...prev };
-                  for (const [k, v] of Object.entries(patch)) {
-                    if (v !== undefined) next[k] = v;
-                  }
-                  return next;
-                });
-                setActiveScenarioFor(activePlugin.id, '');
-              }}
+              onChangeParams={handlePatchParams}
               onOpenMagneticsDesigner={handleOpenMagneticsDesigner}
             />
           ) : null}
@@ -708,23 +880,18 @@ export function App() {
         </aside>
 
         {/* Right Interactive Telemetry & Simulation Dashboard */}
+        <SectionNavProvider key={activePlugin.id} scopeKey={activePlugin.id}>
         <main className="min-w-0 flex-1 space-y-4">
+          <ResultSectionNav />
           {activePlugin.ResultView ? (
+            <Suspense fallback={<ViewLoadingFallback label="正在加载拓扑结果视图…" />}>
             <activePlugin.ResultView
               params={topologyParams}
               isDark={isDark}
               ranges={sliderRanges}
-              onChangeParams={(patch) => {
-                setTopologyParams((prev) => {
-                  const next = { ...prev };
-                  for (const [k, v] of Object.entries(patch)) {
-                    if (v !== undefined) next[k] = v;
-                  }
-                  return next;
-                });
-                setActiveScenarioFor(activePlugin.id, '');
-              }}
+              onChangeParams={handlePatchParams}
             />
+            </Suspense>
           ) : simulation ? (
             <>
               <AlertBanner result={simulation} />
@@ -746,19 +913,19 @@ export function App() {
                   }°) · 实时反映能量流向、桥臂角色、电感纹波抵消与热电应力`}
                   actions={
                     <div className="flex items-center gap-1.5">
-                      <span className="rounded-md border border-cyan-500/30 bg-cyan-500/10 px-2 py-0.5 font-mono text-[10px] font-bold text-cyan-700 dark:text-cyan-300">
+                      <span className="rounded-md border border-cyan-500/30 bg-cyan-500/10 px-2 py-0.5 font-mono text-2xs font-bold text-cyan-700 dark:text-cyan-300">
                         {simulation.stress.operatingModeLabel.includes('Buck') ? 'BUCK' : 'BOOST'} ·{' '}
                         {simulation.stress.phaseCount}PH
                       </span>
                       {simulation.stress.valid ? (
-                        <span className="rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 font-mono text-[10px] font-bold text-emerald-700 dark:text-emerald-300">
+                        <span className="rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 font-mono text-2xs font-bold text-emerald-700 dark:text-emerald-300">
                           {simulation.stress.conductionMode}
                         </span>
                       ) : null}
                     </div>
                   }
                 >
-                  <div className="rounded-lg border border-slate-100 bg-slate-50/70 p-2 dark:border-slate-800/80 dark:bg-[#080d16]/70">
+                  <div className="rounded-lg border border-slate-100 bg-slate-50/70 p-2 dark:border-slate-800/80 dark:bg-surface-canvas/70">
                     <activePlugin.SchematicComponent
                       isDark={isDark}
                       params={topologyParams}
@@ -801,8 +968,53 @@ export function App() {
             </>
           ) : null}
         </main>
+        </SectionNavProvider>
       </div>
       )}
+
+      {activeView === 'topology' ? (
+        <ComparisonDrawer
+          kind="topology"
+          title="拓扑工况对比工作区"
+          accentTone="cyan"
+          snapshots={activePoolComparisons}
+          totalCount={topologyComparisons.length}
+          poolOptions={topologyPoolOptions}
+          activePoolId={comparisonPoolId}
+          onChangePool={setComparisonPoolId}
+          exportPrefix={`topology-${comparisonPoolId}`}
+          isDark={isDark}
+          onSaveCurrent={handleSaveTopologyComparison}
+          saveCurrentLabel="保存当前工况"
+          onRename={(id, nextName) =>
+            setTopologyComparisons((prev) =>
+              prev.map((item) =>
+                item.id === id ? { ...item, name: nextName } : item,
+              ),
+            )
+          }
+          onUpdateNote={(id, nextNote) =>
+            setTopologyComparisons((prev) =>
+              prev.map((item) =>
+                item.id === id ? { ...item, note: nextNote } : item,
+              ),
+            )
+          }
+          onDelete={(id) =>
+            setTopologyComparisons((prev) =>
+              prev.filter((item) => item.id !== id),
+            )
+          }
+          onClearPool={() => {
+            setTopologyComparisons((prev) =>
+              prev.filter((item) => item.topologyId !== comparisonPoolId),
+            );
+            setToast({ kind: 'success', text: '已清空当前拓扑对比池' });
+          }}
+          onLoadSnapshot={handleLoadTopologyComparison}
+          onNotify={(kind, text) => setToast({ kind, text })}
+        />
+      ) : null}
     </div>
   );
 }

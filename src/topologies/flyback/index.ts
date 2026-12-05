@@ -3,9 +3,11 @@ import {
   DEFAULT_FLYBACK_PARAMS,
   type FlybackParams,
 } from './engine';
+import { lazyNamed } from '../../utils/lazyNamed';
 import { FlybackDevicePanel } from './FlybackDevicePanel';
-import { FlybackResultView } from './ResultView';
 import { FlybackSchematicSvg } from './SchematicSvg';
+
+const FlybackResultView = lazyNamed(() => import('./ResultView'), 'FlybackResultView');
 
 export type {
   FlybackConductionMode,

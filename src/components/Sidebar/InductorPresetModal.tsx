@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
+import { Modal } from '../ui';
 import {
   Check,
   Layers,
@@ -237,17 +237,13 @@ export function InductorPresetModal({
 
   const nameMissing = !draft.label.trim();
 
-  return createPortal(
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-3 backdrop-blur-sm dark:bg-black/60"
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-      role="dialog"
-      aria-modal="true"
-      aria-label="电感预设库管理"
+  return (
+    <Modal
+      onClose={onClose}
+      closeOnEscape={false}
+      ariaLabel="电感预设库管理"
+      panelClassName="flex max-h-[88vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl shadow-indigo-500/10 dark:border-slate-700/80 dark:bg-surface-elevated"
     >
-      <div className="flex max-h-[88vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl shadow-indigo-500/10 dark:border-slate-700/80 dark:bg-[#0c1424]">
         <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3 dark:border-slate-800">
           <div className="flex items-center gap-2.5">
             <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-500/15">
@@ -256,11 +252,11 @@ export function InductorPresetModal({
             <div>
               <div className="text-sm font-bold text-slate-900 dark:text-slate-100">
                 电感预设库
-                <span className="ml-2 rounded-full bg-slate-100 px-2 py-0.5 font-mono text-[10px] font-semibold text-slate-500 dark:bg-slate-800 dark:text-slate-400">
+                <span className="ml-2 rounded-full bg-slate-100 px-2 py-0.5 font-mono text-2xs font-semibold text-slate-500 dark:bg-slate-800 dark:text-slate-400">
                   {presets.length} 个预设
                 </span>
               </div>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400">
+              <p className="text-2xs text-slate-500 dark:text-slate-400">
                 新建、编辑、重命名或删除电感预设 · 自动保存于本地浏览器
               </p>
             </div>
@@ -279,7 +275,7 @@ export function InductorPresetModal({
           <div className="flex shrink-0 flex-col border-b border-slate-100 dark:border-slate-800 md:w-[264px] md:border-b-0 md:border-r">
             <div className="lab-scroll max-h-48 min-h-0 flex-1 space-y-1 overflow-y-auto p-2.5 md:max-h-none">
               {presets.length === 0 ? (
-                <div className="rounded-lg border border-dashed border-slate-300 px-3 py-6 text-center text-[11px] text-slate-400 dark:border-slate-700 dark:text-slate-500">
+                <div className="rounded-lg border border-dashed border-slate-300 px-3 py-6 text-center text-2xs text-slate-400 dark:border-slate-700 dark:text-slate-500">
                   预设库为空
                   <br />
                   点击下方「新建预设」创建电感
@@ -319,7 +315,7 @@ export function InductorPresetModal({
                           <div className="truncate text-xs font-semibold text-slate-800 dark:text-slate-100">
                             {p.label}
                           </div>
-                          <div className="mt-0.5 flex items-center gap-1.5 font-mono text-[10px] text-slate-500 dark:text-slate-400">
+                          <div className="mt-0.5 flex items-center gap-1.5 font-mono text-2xs text-slate-500 dark:text-slate-400">
                             <span className="truncate">{presetSummary(p)}</span>
                             {inUse ? (
                               <span className="shrink-0 rounded bg-emerald-500/15 px-1 py-px font-sans font-semibold text-emerald-600 dark:text-emerald-400">
@@ -361,21 +357,21 @@ export function InductorPresetModal({
                         className="mt-1.5 flex items-center justify-between gap-1.5 rounded-md bg-rose-500/10 px-2 py-1"
                         onClick={(e) => e.stopPropagation()}
                       >
-                        <span className="text-[10px] font-semibold text-rose-600 dark:text-rose-400">
+                        <span className="text-2xs font-semibold text-rose-600 dark:text-rose-400">
                           确认删除该预设？
                         </span>
                         <div className="flex gap-1">
                           <button
                             type="button"
                             onClick={() => handleDelete(p.id)}
-                            className="rounded bg-rose-600 px-1.5 py-0.5 text-[10px] font-bold text-white hover:bg-rose-500"
+                            className="rounded bg-rose-600 px-1.5 py-0.5 text-2xs font-bold text-white hover:bg-rose-500"
                           >
                             删除
                           </button>
                           <button
                             type="button"
                             onClick={() => setConfirmDeleteId(null)}
-                            className="rounded px-1.5 py-0.5 text-[10px] font-semibold text-slate-500 hover:bg-slate-200 dark:text-slate-400 dark:hover:bg-slate-700"
+                            className="rounded px-1.5 py-0.5 text-2xs font-semibold text-slate-500 hover:bg-slate-200 dark:text-slate-400 dark:hover:bg-slate-700"
                           >
                             取消
                           </button>
@@ -397,21 +393,21 @@ export function InductorPresetModal({
               </button>
               {confirmReset ? (
                 <div className="flex items-center justify-between gap-1.5 rounded-lg bg-amber-500/10 px-2 py-1.5">
-                  <span className="text-[10px] font-semibold text-amber-600 dark:text-amber-400">
+                  <span className="text-2xs font-semibold text-amber-600 dark:text-amber-400">
                     覆盖当前预设库？
                   </span>
                   <div className="flex gap-1">
                     <button
                       type="button"
                       onClick={handleFactoryReset}
-                      className="rounded bg-amber-600 px-1.5 py-0.5 text-[10px] font-bold text-white hover:bg-amber-500"
+                      className="rounded bg-amber-600 px-1.5 py-0.5 text-2xs font-bold text-white hover:bg-amber-500"
                     >
                       确认
                     </button>
                     <button
                       type="button"
                       onClick={() => setConfirmReset(false)}
-                      className="rounded px-1.5 py-0.5 text-[10px] font-semibold text-slate-500 hover:bg-slate-200 dark:text-slate-400 dark:hover:bg-slate-700"
+                      className="rounded px-1.5 py-0.5 text-2xs font-semibold text-slate-500 hover:bg-slate-200 dark:text-slate-400 dark:hover:bg-slate-700"
                     >
                       取消
                     </button>
@@ -421,7 +417,7 @@ export function InductorPresetModal({
                 <button
                   type="button"
                   onClick={() => setConfirmReset(true)}
-                  className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-slate-200 py-1.5 text-[11px] font-semibold text-slate-500 transition hover:border-amber-500/50 hover:text-amber-600 dark:border-slate-700 dark:text-slate-400 dark:hover:text-amber-400"
+                  className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-slate-200 py-1.5 text-2xs font-semibold text-slate-500 transition hover:border-amber-500/50 hover:text-amber-600 dark:border-slate-700 dark:text-slate-400 dark:hover:text-amber-400"
                 >
                   <RotateCcw className="h-3 w-3" />
                   恢复出厂预设库
@@ -434,7 +430,7 @@ export function InductorPresetModal({
             <div className="lab-scroll min-h-0 flex-1 space-y-3 overflow-y-auto p-4">
               <div className="flex items-center justify-between">
                 <span
-                  className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider ${
+                  className={`rounded-full px-2.5 py-0.5 text-2xs font-bold uppercase tracking-wider ${
                     mode === 'new'
                       ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
                       : 'bg-indigo-500/15 text-indigo-700 dark:text-indigo-300'
@@ -443,14 +439,14 @@ export function InductorPresetModal({
                   {mode === 'new' ? '新建预设' : '编辑预设'}
                 </span>
                 {mode === 'new' ? (
-                  <span className="text-[10px] text-slate-400 dark:text-slate-500">
+                  <span className="text-2xs text-slate-400 dark:text-slate-500">
                     以当前电感参数为起点
                   </span>
                 ) : null}
               </div>
 
               <label className="block space-y-1">
-                <span className="block text-[11px] text-slate-500 dark:text-slate-400">
+                <span className="block text-2xs text-slate-500 dark:text-slate-400">
                   预设名称 <span className="text-rose-500">*</span>
                 </span>
                 <input
@@ -467,14 +463,14 @@ export function InductorPresetModal({
                   }`}
                 />
                 {nameMissing ? (
-                  <span className="block text-[10px] text-rose-500">
+                  <span className="block text-2xs text-rose-500">
                     名称不能为空
                   </span>
                 ) : null}
               </label>
 
               <label className="block space-y-1">
-                <span className="block text-[11px] text-slate-500 dark:text-slate-400">
+                <span className="block text-2xs text-slate-500 dark:text-slate-400">
                   描述（磁芯 / 绕组 / 应用场景）
                 </span>
                 <input
@@ -494,7 +490,7 @@ export function InductorPresetModal({
               />
             </div>
 
-            <div className="flex items-center justify-between gap-2 border-t border-slate-100 bg-white/95 px-4 py-3 backdrop-blur dark:border-slate-800 dark:bg-[#0c1424]/95">
+            <div className="flex items-center justify-between gap-2 border-t border-slate-100 bg-white/95 px-4 py-3 backdrop-blur dark:border-slate-800 dark:bg-surface-elevated/95">
               <div className="flex items-center gap-2">
                 {mode === 'edit' && selectedPreset ? (
                   <button
@@ -502,13 +498,13 @@ export function InductorPresetModal({
                     disabled={isDirty}
                     onClick={() => onApply(selectedPreset.id)}
                     title={isDirty ? '请先保存修改后再应用' : '应用到当前电感'}
-                    className="rounded-lg border border-indigo-500/50 px-2.5 py-1.5 text-[11px] font-bold text-indigo-700 transition enabled:hover:bg-indigo-500/10 disabled:cursor-not-allowed disabled:opacity-40 dark:text-indigo-300"
+                    className="rounded-lg border border-indigo-500/50 px-2.5 py-1.5 text-2xs font-bold text-indigo-700 transition enabled:hover:bg-indigo-500/10 disabled:cursor-not-allowed disabled:opacity-40 dark:text-indigo-300"
                   >
                     应用到当前电感
                   </button>
                 ) : null}
                 {isDirty && mode === 'edit' ? (
-                  <span className="flex items-center gap-1 text-[10px] font-semibold text-amber-600 dark:text-amber-400">
+                  <span className="flex items-center gap-1 text-2xs font-semibold text-amber-600 dark:text-amber-400">
                     <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
                     未保存修改
                   </span>
@@ -519,7 +515,7 @@ export function InductorPresetModal({
                   <button
                     type="button"
                     onClick={handleDiscard}
-                    className="rounded-lg px-2.5 py-1.5 text-[11px] font-semibold text-slate-500 transition hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800"
+                    className="rounded-lg px-2.5 py-1.5 text-2xs font-semibold text-slate-500 transition hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800"
                   >
                     放弃修改
                   </button>
@@ -550,8 +546,6 @@ export function InductorPresetModal({
             </div>
           </div>
         </div>
-      </div>
-    </div>,
-    document.body,
+    </Modal>
   );
 }

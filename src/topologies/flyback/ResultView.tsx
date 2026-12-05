@@ -21,6 +21,12 @@ import {
   type FlybackConductionMode,
   type FlybackParams,
 } from './engine';
+import {
+  buildFlybackCornerCompareOption,
+  buildFlybackCurrentWaveformOption,
+  buildFlybackLossOption,
+  buildFlybackVoltageWaveformOption,
+} from './chartOptions';
 import { FlybackSchematicSvg } from './SchematicSvg';
 
 interface FlybackResultViewProps {
@@ -28,25 +34,6 @@ interface FlybackResultViewProps {
   isDark: boolean;
   onChangeParams?: (patch: Partial<FlybackParams>) => void;
 }
-
-const LOSS_COLORS = [
-  '#22d3ee', // 原边导通损耗
-  '#0284c7', // 原边开关与容性损耗
-  '#fbbf24', // RCD 钳位损耗
-  '#34d399', // 副边整流损耗
-  '#a78bfa', // 栅极驱动损耗
-  '#f97316', // 变压器磁芯铁损
-  '#ec4899', // 变压器绕组铜损
-];
-
-const SEC_WAVEFORM_COLORS = [
-  '#34d399',
-  '#a78bfa',
-  '#fbbf24',
-  '#fb7185',
-  '#2dd4bf',
-  '#f97316',
-];
 
 type CornerKey = 'min' | 'nom' | 'max';
 
@@ -73,501 +60,47 @@ export function FlybackResultView({ params, isDark }: FlybackResultViewProps) {
     return synthesizeFlybackWaveforms(params, activeOp, result.vOr_V, result.lLk_uH, 2.5, 200);
   }, [params, activeOp, result.valid, result.vOr_V, result.lLk_uH]);
 
-  // 1. Voltage Waveforms (V_gs & Single-Switch V_ds)
-  const voltageWaveformOption = useMemo<echarts.EChartsCoreOption>(() => {
-    const textColor = isDark ? '#94a3b8' : '#475569';
-    const gridColor = isDark ? 'rgba(51, 65, 85, 0.45)' : 'rgba(203, 213, 225, 0.7)';
-    const tooltipBg = isDark ? 'rgba(15, 23, 42, 0.96)' : 'rgba(255, 255, 255, 0.96)';
+  const voltageWaveformOption = useMemo<echarts.EChartsCoreOption>(
+    () =>
+      buildFlybackVoltageWaveformOption(
+        waveforms,
+        isDark,
+        params.vdsRated_V,
+        params.vgs_V,
+        result.nSeries,
+        activeOp.vdsSinglePlateau_V,
+      ),
+    [
+      waveforms,
+      isDark,
+      params.vdsRated_V,
+      params.vgs_V,
+      result.nSeries,
+      activeOp.vdsSinglePlateau_V,
+    ],
+  );
 
-    if (!waveforms) {
-      return {
-        title: {
-          text: '暂无有效电压波形数据',
-          left: 'center',
-          top: 'middle',
-          textStyle: { color: textColor, fontSize: 13 },
-        },
-      };
-    }
+  const currentWaveformOption = useMemo<echarts.EChartsCoreOption>(
+    () => buildFlybackCurrentWaveformOption(waveforms, isDark, activeOp.mode),
+    [waveforms, isDark, activeOp.mode],
+  );
 
-    const vgsData = waveforms.time_us.map((t, idx) => [t, waveforms.vgs_V[idx]]);
-    const vdsData = waveforms.time_us.map((t, idx) => [t, waveforms.vdsSingle_V[idx]]);
-    const vdsMaxPlot = Math.max(
-      ...waveforms.vdsSingle_V,
-      params.vdsRated_V * 0.85,
-      10,
-    );
+  const lossOption = useMemo<echarts.EChartsCoreOption>(
+    () => buildFlybackLossOption(result, isDark, lossChartType),
+    [result, isDark, lossChartType],
+  );
 
-    return {
-      animation: false,
-      tooltip: {
-        trigger: 'axis',
-        backgroundColor: tooltipBg,
-        borderColor: isDark ? '#334155' : '#cbd5e1',
-        textStyle: {
-          color: isDark ? '#e2e8f0' : '#0f172a',
-          fontSize: 11,
-          fontFamily: 'JetBrains Mono, monospace',
-        },
-      },
-      legend: {
-        top: 0,
-        textStyle: { color: textColor, fontSize: 11 },
-      },
-      grid: { left: 58, right: 64, top: 34, bottom: 28 },
-      xAxis: {
-        type: 'value',
-        name: '时间 t (µs)',
-        nameLocation: 'middle',
-        nameGap: 18,
-        min: 0,
-        max: Number((waveforms.cycles * waveforms.period_us).toFixed(3)),
-        nameTextStyle: { color: textColor, fontSize: 10 },
-        axisLabel: {
-          color: textColor,
-          fontSize: 10,
-          fontFamily: 'JetBrains Mono, monospace',
-        },
-        splitLine: { lineStyle: { color: gridColor } },
-      },
-      yAxis: [
-        {
-          type: 'value',
-          name: '单管 V_ds (V)',
-          position: 'left',
-          min: 0,
-          max: Math.ceil(vdsMaxPlot * 1.12),
-          nameTextStyle: { color: '#38bdf8', fontSize: 11 },
-          axisLabel: {
-            color: '#38bdf8',
-            fontSize: 10,
-            fontFamily: 'JetBrains Mono, monospace',
-          },
-          splitLine: { lineStyle: { color: gridColor } },
-        },
-        {
-          type: 'value',
-          name: '驱动 V_gs (V)',
-          position: 'right',
-          min: -2,
-          max: Math.max(20, Math.ceil(params.vgs_V * 1.4)),
-          nameTextStyle: { color: '#fbbf24', fontSize: 11 },
-          axisLabel: {
-            color: '#fbbf24',
-            fontSize: 10,
-            fontFamily: 'JetBrains Mono, monospace',
-          },
-          splitLine: { show: false },
-        },
-      ],
-      series: [
-        {
-          name: `单管 V_ds (1/${result.nSeries} 分压)`,
-          type: 'line',
-          yAxisIndex: 0,
-          showSymbol: false,
-          lineStyle: { width: 2.2, color: '#38bdf8' },
-          itemStyle: { color: '#38bdf8' },
-          areaStyle: {
-            color: isDark ? 'rgba(56, 189, 248, 0.08)' : 'rgba(2, 132, 199, 0.08)',
-          },
-          data: vdsData,
-          markLine: {
-            silent: true,
-            symbol: ['none', 'none'],
-            data: [
-              {
-                yAxis: Number((params.vdsRated_V * 0.8).toFixed(1)),
-                lineStyle: { color: '#f43f5e', type: 'dashed', width: 1.4 },
-                label: {
-                  formatter: `80% 降额线 (${(params.vdsRated_V * 0.8).toFixed(0)}V)`,
-                  color: '#f43f5e',
-                  fontSize: 10,
-                  fontFamily: 'JetBrains Mono, monospace',
-                  position: 'insideEndTop',
-                },
-              },
-              {
-                yAxis: Number(activeOp.vdsSinglePlateau_V.toFixed(1)),
-                lineStyle: { color: '#a78bfa', type: 'dotted', width: 1.2 },
-                label: {
-                  formatter: `平台 (V_in+V_or)/N_s = ${activeOp.vdsSinglePlateau_V.toFixed(0)}V`,
-                  color: '#a78bfa',
-                  fontSize: 10,
-                  fontFamily: 'JetBrains Mono, monospace',
-                  position: 'insideStartTop',
-                },
-              },
-            ],
-          },
-        },
-        {
-          name: '驱动信号 V_gs',
-          type: 'line',
-          yAxisIndex: 1,
-          showSymbol: false,
-          step: 'end',
-          lineStyle: { width: 1.8, color: '#fbbf24' },
-          itemStyle: { color: '#fbbf24' },
-          data: vgsData,
-        },
-      ],
-    };
-  }, [waveforms, isDark, params.vdsRated_V, params.vgs_V, result.nSeries, activeOp.vdsSinglePlateau_V]);
-
-  // 2. Current Waveforms (I_pri & I_sec)
-  const currentWaveformOption = useMemo<echarts.EChartsCoreOption>(() => {
-    const textColor = isDark ? '#94a3b8' : '#475569';
-    const gridColor = isDark ? 'rgba(51, 65, 85, 0.45)' : 'rgba(203, 213, 225, 0.7)';
-    const tooltipBg = isDark ? 'rgba(15, 23, 42, 0.96)' : 'rgba(255, 255, 255, 0.96)';
-
-    if (!waveforms) {
-      return {
-        title: {
-          text: '暂无有效电流波形数据',
-          left: 'center',
-          top: 'middle',
-          textStyle: { color: textColor, fontSize: 13 },
-        },
-      };
-    }
-
-    const iPriData = waveforms.time_us.map((t, idx) => [t, waveforms.iPri_A[idx]]);
-
-    const secSeries = waveforms.iSecByWinding.map((ws, wIdx) => {
-      const color = SEC_WAVEFORM_COLORS[wIdx % SEC_WAVEFORM_COLORS.length];
-      return {
-        name: `${ws.name}${ws.isMainFeedback ? ' (主反馈)' : ''} I_sec`,
-        type: 'line' as const,
-        yAxisIndex: 1,
-        showSymbol: false,
-        lineStyle: {
-          width: ws.isMainFeedback ? 2.2 : 1.7,
-          color,
-          type: ws.isMainFeedback ? ('solid' as const) : ('dashed' as const),
-        },
-        itemStyle: { color },
-        areaStyle:
-          waveforms.iSecByWinding.length === 1
-            ? { color: isDark ? 'rgba(52, 211, 153, 0.12)' : 'rgba(16, 185, 129, 0.12)' }
-            : undefined,
-        data: waveforms.time_us.map((t, idx) => [t, ws.values[idx]]),
-      };
-    });
-
-    return {
-      animation: false,
-      tooltip: {
-        trigger: 'axis',
-        backgroundColor: tooltipBg,
-        borderColor: isDark ? '#334155' : '#cbd5e1',
-        textStyle: {
-          color: isDark ? '#e2e8f0' : '#0f172a',
-          fontSize: 11,
-          fontFamily: 'JetBrains Mono, monospace',
-        },
-      },
-      legend: {
-        top: 0,
-        textStyle: { color: textColor, fontSize: 10.5 },
-      },
-      grid: { left: 58, right: 64, top: 34, bottom: 28 },
-      xAxis: {
-        type: 'value',
-        name: '时间 t (µs)',
-        nameLocation: 'middle',
-        nameGap: 18,
-        min: 0,
-        max: Number((waveforms.cycles * waveforms.period_us).toFixed(3)),
-        nameTextStyle: { color: textColor, fontSize: 10 },
-        axisLabel: {
-          color: textColor,
-          fontSize: 10,
-          fontFamily: 'JetBrains Mono, monospace',
-        },
-        splitLine: { lineStyle: { color: gridColor } },
-      },
-      yAxis: [
-        {
-          type: 'value',
-          name: '原边电流 I_pri (A)',
-          position: 'left',
-          min: 0,
-          nameTextStyle: { color: '#22d3ee', fontSize: 11 },
-          axisLabel: {
-            color: '#22d3ee',
-            fontSize: 10,
-            fontFamily: 'JetBrains Mono, monospace',
-          },
-          splitLine: { lineStyle: { color: gridColor } },
-        },
-        {
-          type: 'value',
-          name: '副边各路电流 I_sec (A)',
-          position: 'right',
-          min: 0,
-          nameTextStyle: { color: '#34d399', fontSize: 11 },
-          axisLabel: {
-            color: '#34d399',
-            fontSize: 10,
-            fontFamily: 'JetBrains Mono, monospace',
-          },
-          splitLine: { show: false },
-        },
-      ],
-      series: [
-        {
-          name: `原边电流 I_pri (${activeOp.mode === 'DCM' ? '三角波' : '梯形波'})`,
-          type: 'line',
-          yAxisIndex: 0,
-          showSymbol: false,
-          lineStyle: { width: 2.2, color: '#22d3ee' },
-          itemStyle: { color: '#22d3ee' },
-          areaStyle: {
-            color: isDark ? 'rgba(34, 211, 238, 0.14)' : 'rgba(6, 182, 212, 0.12)',
-          },
-          data: iPriData,
-        },
-        ...secSeries,
-      ],
-    };
-  }, [waveforms, isDark, activeOp.mode]);
-
-  // 3. Loss Breakdown Chart (Pie / Bar)
-  const lossOption = useMemo<echarts.EChartsCoreOption>(() => {
-    const textColor = isDark ? '#94a3b8' : '#475569';
-    const gridColor = isDark ? 'rgba(51, 65, 85, 0.45)' : 'rgba(203, 213, 225, 0.7)';
-    const tooltipBg = isDark ? 'rgba(15, 23, 42, 0.96)' : 'rgba(255, 255, 255, 0.96)';
-
-    const L = result.nominal.losses;
-    const items = [
-      { name: '原边导通损耗', value: Number(L.priConductionTotal_W.toFixed(3)) },
-      { name: '原边开关与容性损耗', value: Number(L.priSwitchingTotal_W.toFixed(3)) },
-      { name: 'RCD 钳位吸收损耗', value: Number(L.rcdClamp_W.toFixed(3)) },
-      {
-        name:
-          result.windings.length > 1
-            ? '副边多路整流损耗'
-            : result.mainFeedbackWinding.rectMode === 'sr'
-              ? '副边同步整流导通'
-              : '副边二极管导通',
-        value: Number(L.secRectification_W.toFixed(3)),
-      },
-      { name: '栅极驱动损耗', value: Number(L.gateDriveTotal_W.toFixed(3)) },
-      { name: '变压器磁芯铁损', value: Number(L.xfmrCore_W.toFixed(3)) },
-      { name: '变压器绕组铜损', value: Number(L.xfmrCopper_W.toFixed(3)) },
-    ];
-
-    if (lossChartType === 'pie') {
-      return {
-        animation: false,
-        color: LOSS_COLORS,
-        tooltip: {
-          trigger: 'item',
-          backgroundColor: tooltipBg,
-          borderColor: isDark ? '#334155' : '#cbd5e1',
-          textStyle: {
-            color: isDark ? '#e2e8f0' : '#0f172a',
-            fontSize: 11,
-            fontFamily: 'JetBrains Mono, monospace',
-          },
-          formatter: '{b}<br/><b>{c} W</b> ({d}%)',
-        },
-        legend: {
-          bottom: 0,
-          textStyle: { color: textColor, fontSize: 10.5 },
-        },
-        series: [
-          {
-            type: 'pie',
-            radius: ['42%', '68%'],
-            center: ['50%', '43%'],
-            itemStyle: {
-              borderRadius: 5,
-              borderColor: isDark ? '#0e1726' : '#ffffff',
-              borderWidth: 2,
-            },
-            label: {
-              color: textColor,
-              fontSize: 10.5,
-              fontFamily: 'JetBrains Mono, monospace',
-              formatter: '{d}%',
-            },
-            data: items,
-          },
-        ],
-      };
-    }
-
-    return {
-      animation: false,
-      tooltip: {
-        trigger: 'axis',
-        axisPointer: { type: 'shadow' },
-        backgroundColor: tooltipBg,
-        borderColor: isDark ? '#334155' : '#cbd5e1',
-        textStyle: {
-          color: isDark ? '#e2e8f0' : '#0f172a',
-          fontSize: 11,
-          fontFamily: 'JetBrains Mono, monospace',
-        },
-      },
-      grid: { left: 116, right: 38, top: 14, bottom: 24 },
-      xAxis: {
-        type: 'value',
-        name: 'W',
-        nameTextStyle: { color: textColor, fontSize: 10 },
-        axisLabel: { color: textColor, fontSize: 10, fontFamily: 'JetBrains Mono, monospace' },
-        splitLine: { lineStyle: { color: gridColor } },
-      },
-      yAxis: {
-        type: 'category',
-        inverse: true,
-        data: items.map((x) => x.name),
-        axisLabel: { color: textColor, fontSize: 10.5 },
-        axisLine: { lineStyle: { color: gridColor } },
-      },
-      series: [
-        {
-          type: 'bar',
-          barWidth: 18,
-          data: items.map((x, idx) => ({
-            value: x.value,
-            itemStyle: { color: LOSS_COLORS[idx], borderRadius: [0, 4, 4, 0] },
-          })),
-          label: {
-            show: true,
-            position: 'right',
-            color: textColor,
-            fontSize: 10,
-            fontFamily: 'JetBrains Mono, monospace',
-            formatter: '{c} W',
-          },
-        },
-      ],
-    };
-  }, [result.nominal.losses, params.secRectMode, isDark, lossChartType]);
-
-  // 4. Multi-Condition Comparison Chart (V_in_min / V_in_nom / V_in_max)
-  const cornerCompareOption = useMemo<echarts.EChartsCoreOption>(() => {
-    const textColor = isDark ? '#94a3b8' : '#475569';
-    const gridColor = isDark ? 'rgba(51, 65, 85, 0.45)' : 'rgba(203, 213, 225, 0.7)';
-    const tooltipBg = isDark ? 'rgba(15, 23, 42, 0.96)' : 'rgba(255, 255, 255, 0.96)';
-
-    const pts = [result.corners.min, result.corners.nom, result.corners.max];
-    const categories = [
-      `低压 V_in_min\n(${params.vInMin_V}V · ${result.corners.min.mode})`,
-      `额定 V_in_nom\n(${params.vInNom_V}V · ${result.corners.nom.mode})`,
-      `高压 V_in_max\n(${params.vInMax_V}V · ${result.corners.max.mode})`,
-    ];
-
-    return {
-      animation: false,
-      color: LOSS_COLORS,
-      tooltip: {
-        trigger: 'axis',
-        axisPointer: { type: 'shadow' },
-        backgroundColor: tooltipBg,
-        borderColor: isDark ? '#334155' : '#cbd5e1',
-        textStyle: {
-          color: isDark ? '#e2e8f0' : '#0f172a',
-          fontSize: 11,
-          fontFamily: 'JetBrains Mono, monospace',
-        },
-      },
-      legend: {
-        top: 0,
-        textStyle: { color: textColor, fontSize: 10.5 },
-      },
-      grid: { left: 52, right: 56, top: 38, bottom: 40 },
-      xAxis: {
-        type: 'category',
-        data: categories,
-        axisLabel: { color: textColor, fontSize: 10.5 },
-        axisLine: { lineStyle: { color: gridColor } },
-      },
-      yAxis: [
-        {
-          type: 'value',
-          name: '损耗 (W)',
-          position: 'left',
-          nameTextStyle: { color: textColor, fontSize: 10.5 },
-          axisLabel: { color: textColor, fontSize: 10, fontFamily: 'JetBrains Mono, monospace' },
-          splitLine: { lineStyle: { color: gridColor } },
-        },
-        {
-          type: 'value',
-          name: '效率 η (%)',
-          position: 'right',
-          min: (v: { min: number }) => Math.max(0, Math.floor(v.min - 3)),
-          max: 100,
-          nameTextStyle: { color: '#f43f5e', fontSize: 10.5 },
-          axisLabel: {
-            color: '#f43f5e',
-            fontSize: 10,
-            fontFamily: 'JetBrains Mono, monospace',
-            formatter: '{value}%',
-          },
-          splitLine: { show: false },
-        },
-      ],
-      series: [
-        {
-          name: '原边导通',
-          type: 'bar',
-          stack: 'loss',
-          barWidth: 42,
-          data: pts.map((p) => Number(p.losses.priConductionTotal_W.toFixed(2))),
-        },
-        {
-          name: '原边开关+Coss',
-          type: 'bar',
-          stack: 'loss',
-          data: pts.map((p) => Number(p.losses.priSwitchingTotal_W.toFixed(2))),
-        },
-        {
-          name: 'RCD 钳位',
-          type: 'bar',
-          stack: 'loss',
-          data: pts.map((p) => Number(p.losses.rcdClamp_W.toFixed(2))),
-        },
-        {
-          name: '副边整流',
-          type: 'bar',
-          stack: 'loss',
-          data: pts.map((p) => Number(p.losses.secRectification_W.toFixed(2))),
-        },
-        {
-          name: '栅极驱动',
-          type: 'bar',
-          stack: 'loss',
-          data: pts.map((p) => Number(p.losses.gateDriveTotal_W.toFixed(2))),
-        },
-        {
-          name: '变压器铁损',
-          type: 'bar',
-          stack: 'loss',
-          data: pts.map((p) => Number(p.losses.xfmrCore_W.toFixed(2))),
-        },
-        {
-          name: '变压器铜损',
-          type: 'bar',
-          stack: 'loss',
-          data: pts.map((p) => Number(p.losses.xfmrCopper_W.toFixed(2))),
-        },
-        {
-          name: '整机效率 η',
-          type: 'line',
-          yAxisIndex: 1,
-          symbol: 'circle',
-          symbolSize: 8,
-          lineStyle: { width: 2.4, color: '#f43f5e' },
-          itemStyle: { color: '#f43f5e' },
-          data: pts.map((p) => Number(p.losses.efficiency_pct.toFixed(2))),
-        },
-      ],
-    };
-  }, [result.corners, params.vInMin_V, params.vInNom_V, params.vInMax_V, isDark]);
+  const cornerCompareOption = useMemo<echarts.EChartsCoreOption>(
+    () =>
+      buildFlybackCornerCompareOption(
+        result,
+        params.vInMin_V,
+        params.vInNom_V,
+        params.vInMax_V,
+        isDark,
+      ),
+    [result, params.vInMin_V, params.vInNom_V, params.vInMax_V, isDark],
+  );
 
   const vdsAlertLevel =
     result.vdsDeratingRatio_pct > 100
@@ -615,12 +148,12 @@ export function FlybackResultView({ params, isDark }: FlybackResultViewProps) {
         subtitle={`原边 ${result.nSeries} 串 × ${result.nParallel} 并开关阵列 (${result.totalPriSwitches} 管) · 含 RCD 钳位、漏感 L_lk、反激同名端与实时电应力标注`}
         actions={
           <div className="flex items-center gap-1.5">
-            <span className="rounded-md border border-cyan-500/30 bg-cyan-500/10 px-2 py-0.5 font-mono text-[10px] font-bold text-cyan-700 dark:text-cyan-300">
+            <span className="rounded-md border border-cyan-500/30 bg-cyan-500/10 px-2 py-0.5 font-mono text-2xs font-bold text-cyan-700 dark:text-cyan-300">
               {result.nSeries}S{result.nParallel}P 阵列
             </span>
             {result.valid ? (
               <span
-                className={`rounded-md border px-2 py-0.5 font-mono text-[10px] font-bold ${modeBadgeClasses(result.nominal.mode)}`}
+                className={`rounded-md border px-2 py-0.5 font-mono text-2xs font-bold ${modeBadgeClasses(result.nominal.mode)}`}
               >
                 {result.nominal.mode}
               </span>
@@ -628,7 +161,7 @@ export function FlybackResultView({ params, isDark }: FlybackResultViewProps) {
           </div>
         }
       >
-        <div className="rounded-lg border border-slate-100 bg-slate-50/70 p-2 dark:border-slate-800/80 dark:bg-[#080d16]/70">
+        <div className="rounded-lg border border-slate-100 bg-slate-50/70 p-2 dark:border-slate-800/80 dark:bg-surface-canvas/70">
           <FlybackSchematicSvg isDark={isDark} params={params} result={result} />
         </div>
       </CollapsibleSection>
@@ -636,7 +169,7 @@ export function FlybackResultView({ params, isDark }: FlybackResultViewProps) {
       {/* 5 KPI Cards */}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-5">
         {/* 1. Efficiency & Mode */}
-        <div className="rounded-xl border border-slate-200 bg-white p-3.5 shadow-sm dark:border-slate-800 dark:bg-[#0e1726]">
+        <div className="rounded-xl border border-slate-200 bg-white p-3.5 shadow-sm dark:border-slate-800 dark:bg-surface-card">
           <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
             <span>整机估算效率 η</span>
             <Gauge className="h-4 w-4 text-cyan-500" />
@@ -647,13 +180,13 @@ export function FlybackResultView({ params, isDark }: FlybackResultViewProps) {
             </span>
             {result.valid ? (
               <span
-                className={`rounded border px-1.5 py-0.5 font-mono text-[10px] font-bold ${modeBadgeClasses(result.nominal.mode)}`}
+                className={`rounded border px-1.5 py-0.5 font-mono text-2xs font-bold ${modeBadgeClasses(result.nominal.mode)}`}
               >
                 {result.nominal.mode}
               </span>
             ) : null}
           </div>
-          <div className="mt-1 truncate font-mono text-[11px] tabular-nums text-slate-500 dark:text-slate-400">
+          <div className="mt-1 truncate font-mono text-2xs tabular-nums text-slate-500 dark:text-slate-400">
             {result.valid
               ? `总输出 ${result.pOut_W.toFixed(1)}W · ${result.windings.length} 路绕组`
               : '--'}
@@ -661,7 +194,7 @@ export function FlybackResultView({ params, isDark }: FlybackResultViewProps) {
         </div>
 
         {/* 2. Total Loss */}
-        <div className="rounded-xl border border-slate-200 bg-white p-3.5 shadow-sm dark:border-slate-800 dark:bg-[#0e1726]">
+        <div className="rounded-xl border border-slate-200 bg-white p-3.5 shadow-sm dark:border-slate-800 dark:bg-surface-card">
           <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
             <span>系统总损耗 (额定)</span>
             <Zap className="h-4 w-4 text-amber-500" />
@@ -669,7 +202,7 @@ export function FlybackResultView({ params, isDark }: FlybackResultViewProps) {
           <div className="mt-1.5 font-mono text-2xl font-bold tabular-nums tracking-tight text-slate-900 dark:text-slate-100">
             {result.valid ? `${result.nominal.losses.totalLoss_W.toFixed(2)} W` : '--'}
           </div>
-          <div className="mt-1 truncate font-mono text-[11px] tabular-nums text-slate-500 dark:text-slate-400">
+          <div className="mt-1 truncate font-mono text-2xs tabular-nums text-slate-500 dark:text-slate-400">
             {result.valid
               ? `原管 ${(result.nominal.losses.priConductionTotal_W + result.nominal.losses.priSwitchingTotal_W).toFixed(1)}W · 磁件 ${result.nominal.losses.xfmrTotal_W.toFixed(1)}W`
               : '--'}
@@ -683,7 +216,7 @@ export function FlybackResultView({ params, isDark }: FlybackResultViewProps) {
               ? 'border-rose-500/50 bg-rose-500/5 dark:bg-rose-950/20'
               : vdsAlertLevel === 'warning'
                 ? 'border-amber-500/50 bg-amber-500/5 dark:bg-amber-950/20'
-                : 'border-slate-200 bg-white dark:border-slate-800 dark:bg-[#0e1726]'
+                : 'border-slate-200 bg-white dark:border-slate-800 dark:bg-surface-card'
           }`}
         >
           <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
@@ -710,11 +243,11 @@ export function FlybackResultView({ params, isDark }: FlybackResultViewProps) {
             >
               {result.valid ? `${result.vdsSingleMax_V.toFixed(0)} V` : '--'}
             </span>
-            <span className="font-mono text-[11px] text-slate-500 dark:text-slate-400">
+            <span className="font-mono text-2xs text-slate-500 dark:text-slate-400">
               / {params.vdsRated_V}V
             </span>
           </div>
-          <div className="mt-1 truncate font-mono text-[11px] tabular-nums text-slate-500 dark:text-slate-400">
+          <div className="mt-1 truncate font-mono text-2xs tabular-nums text-slate-500 dark:text-slate-400">
             {result.valid
               ? `占比 ${result.vdsDeratingRatio_pct.toFixed(1)}% · 裕量 ${result.vdsMargin_pct.toFixed(1)}%`
               : '--'}
@@ -722,7 +255,7 @@ export function FlybackResultView({ params, isDark }: FlybackResultViewProps) {
         </div>
 
         {/* 4. Duty Cycle & Reflected Voltage */}
-        <div className="rounded-xl border border-slate-200 bg-white p-3.5 shadow-sm dark:border-slate-800 dark:bg-[#0e1726]">
+        <div className="rounded-xl border border-slate-200 bg-white p-3.5 shadow-sm dark:border-slate-800 dark:bg-surface-card">
           <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
             <span>占空比 D / 反射电压</span>
             <Activity className="h-4 w-4 text-violet-400" />
@@ -730,7 +263,7 @@ export function FlybackResultView({ params, isDark }: FlybackResultViewProps) {
           <div className="mt-1.5 font-mono text-2xl font-bold tabular-nums tracking-tight text-slate-900 dark:text-violet-300">
             {result.valid ? `${(result.nominal.dutyCycle * 100).toFixed(1)}%` : '--'}
           </div>
-          <div className="mt-1 truncate font-mono text-[11px] tabular-nums text-slate-500 dark:text-slate-400">
+          <div className="mt-1 truncate font-mono text-2xs tabular-nums text-slate-500 dark:text-slate-400">
             {result.valid
               ? `V_or ${result.vOr_V.toFixed(1)}V · L_crit ${result.nominal.lCrit_uH.toFixed(0)}µH`
               : '--'}
@@ -738,7 +271,7 @@ export function FlybackResultView({ params, isDark }: FlybackResultViewProps) {
         </div>
 
         {/* 5. Single MOSFET Thermal Rise */}
-        <div className="rounded-xl border border-slate-200 bg-white p-3.5 shadow-sm dark:border-slate-800 dark:bg-[#0e1726]">
+        <div className="rounded-xl border border-slate-200 bg-white p-3.5 shadow-sm dark:border-slate-800 dark:bg-surface-card">
           <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
             <span>单管估算结温 T_j</span>
             <Thermometer className="h-4 w-4 text-rose-400" />
@@ -752,7 +285,7 @@ export function FlybackResultView({ params, isDark }: FlybackResultViewProps) {
           >
             {result.valid ? `${result.nominal.losses.tjEst_C.toFixed(1)} °C` : '--'}
           </div>
-          <div className="mt-1 truncate font-mono text-[11px] tabular-nums text-slate-500 dark:text-slate-400">
+          <div className="mt-1 truncate font-mono text-2xs tabular-nums text-slate-500 dark:text-slate-400">
             {result.valid
               ? `ΔT_j +${result.nominal.losses.deltaTj_C.toFixed(1)}°C · 单管 ${result.nominal.losses.singleMosfetPower_W.toFixed(2)}W`
               : '--'}
@@ -770,7 +303,7 @@ export function FlybackResultView({ params, isDark }: FlybackResultViewProps) {
         }
         subtitle="同步展示驱动信号 V_gs、原边单管 V_ds（含漏感尖峰、反射平台 V_or/N_s 及 DCM 阻尼振荡）、原边电流 I_pri 与副边电流 I_sec"
         actions={
-          <div className="inline-flex rounded-lg border border-slate-200 bg-slate-100 p-0.5 text-[11px] dark:border-slate-700 dark:bg-slate-900">
+          <div className="inline-flex rounded-lg border border-slate-200 bg-slate-100 p-0.5 text-2xs dark:border-slate-700 dark:bg-slate-900">
             {(
               [
                 { key: 'min', label: `低压 ${params.vInMin_V}V` },
@@ -797,7 +330,7 @@ export function FlybackResultView({ params, isDark }: FlybackResultViewProps) {
         {result.valid ? (
           <div className="space-y-3">
             {/* Waveform Operating Point Telemetry Strip */}
-            <div className="flex flex-wrap items-center gap-2 font-mono text-[11px]">
+            <div className="flex flex-wrap items-center gap-2 font-mono text-2xs">
               <span
                 className={`rounded border px-2 py-0.5 font-bold ${modeBadgeClasses(activeOp.mode)}`}
               >
@@ -840,7 +373,7 @@ export function FlybackResultView({ params, isDark }: FlybackResultViewProps) {
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead>
-              <tr className="border-b border-slate-200 text-[11px] text-slate-500 dark:border-slate-800 dark:text-slate-400">
+              <tr className="border-b border-slate-200 text-2xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
                 <th className="py-2 pr-2 font-semibold">输出名称</th>
                 <th className="py-2 px-2 text-right font-semibold">V_out / I_out</th>
                 <th className="py-2 px-2 text-right font-semibold">功率 P_out</th>
@@ -851,14 +384,14 @@ export function FlybackResultView({ params, isDark }: FlybackResultViewProps) {
                 <th className="py-2 pl-2 text-right font-semibold">整流损耗</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100 font-mono text-[11px] tabular-nums dark:divide-slate-800/70">
+            <tbody className="divide-y divide-slate-100 font-mono text-2xs tabular-nums dark:divide-slate-800/70">
               {result.nominal.windingStresses.map((ws) => (
                 <tr key={ws.id}>
                   <td className="py-2 pr-2 font-sans font-semibold text-slate-800 dark:text-slate-100">
                     <div className="flex items-center gap-1.5">
                       <span>{ws.name}</span>
                       {ws.isMainFeedback ? (
-                        <span className="inline-flex items-center gap-0.5 rounded border border-amber-500/45 bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-bold text-amber-700 dark:text-amber-300">
+                        <span className="inline-flex items-center gap-0.5 rounded border border-amber-500/45 bg-amber-500/15 px-1.5 py-0.5 text-2xs font-bold text-amber-700 dark:text-amber-300">
                           <Star className="h-2.5 w-2.5 fill-amber-500 text-amber-500" />
                           主反馈
                         </span>
@@ -916,7 +449,7 @@ export function FlybackResultView({ params, isDark }: FlybackResultViewProps) {
           subtitle={`复用佰磁磁芯与材料库 · N_p = ${result.nominal.transformer.primaryTurns}Ts · 气隙 l_g ≈ ${result.nominal.transformer.airGap_mm.toFixed(2)} mm · 总磁损 ${result.nominal.transformer.totalLoss_W.toFixed(2)} W (铁损 ${result.nominal.transformer.coreLoss_W.toFixed(2)}W + 铜损 ${result.nominal.transformer.copperLossTotal_W.toFixed(2)}W)`}
           actions={
             <span
-              className={`rounded-md border px-2 py-0.5 font-mono text-[10px] font-bold ${
+              className={`rounded-md border px-2 py-0.5 font-mono text-2xs font-bold ${
                 result.transformerWorstSatRatio >= 1
                   ? 'border-rose-500/40 bg-rose-500/15 text-rose-700 dark:text-rose-300'
                   : result.transformerWorstSatRatio >= 0.8
@@ -933,18 +466,18 @@ export function FlybackResultView({ params, isDark }: FlybackResultViewProps) {
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
               {/* Core Geometry */}
               <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-3 dark:border-slate-800 dark:bg-slate-900/60">
-                <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                <div className="text-2xs text-slate-500 dark:text-slate-400">
                   磁芯型号与材质
                 </div>
                 <div className="mt-1 font-mono text-sm font-bold text-slate-900 dark:text-slate-100">
                   {result.nominal.transformer.coreLabel} · {result.nominal.transformer.materialId}
                 </div>
-                <div className="mt-1 font-mono text-[10.5px] text-slate-500 dark:text-slate-400">
+                <div className="mt-1 font-mono text-2xs text-slate-500 dark:text-slate-400">
                   Ae {result.nominal.transformer.ae_mm2.toFixed(1)}mm² · Le{' '}
                   {result.nominal.transformer.le_mm.toFixed(1)}mm · Ve{' '}
                   {(result.nominal.transformer.ve_mm3 / 1000).toFixed(2)}cm³
                 </div>
-                <div className="mt-0.5 font-mono text-[10.5px] text-slate-500 dark:text-slate-400">
+                <div className="mt-0.5 font-mono text-2xs text-slate-500 dark:text-slate-400">
                   {result.nominal.transformer.coreWeight_g !== null
                     ? `磁芯 ${result.nominal.transformer.coreWeight_g.toFixed(1)}g · `
                     : ''}
@@ -954,9 +487,9 @@ export function FlybackResultView({ params, isDark }: FlybackResultViewProps) {
 
               {/* Flux Density & Saturation */}
               <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-3 dark:border-slate-800 dark:bg-slate-900/60">
-                <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
+                <div className="flex items-center justify-between text-2xs text-slate-500 dark:text-slate-400">
                   <span>峰值磁密 B_pk (最恶劣 / 额定)</span>
-                  <span className="font-mono text-[10px]">
+                  <span className="font-mono text-2xs">
                     @{result.nominal.transformer.temp_C.toFixed(0)}°C
                   </span>
                 </div>
@@ -972,7 +505,7 @@ export function FlybackResultView({ params, isDark }: FlybackResultViewProps) {
                   >
                     {result.transformerWorstBpk_mT.toFixed(0)} mT
                   </span>
-                  <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                  <span className="text-2xs text-slate-500 dark:text-slate-400">
                     / B_sat {result.nominal.transformer.bsat_mT.toFixed(0)} mT
                   </span>
                 </div>
@@ -990,7 +523,7 @@ export function FlybackResultView({ params, isDark }: FlybackResultViewProps) {
                     }}
                   />
                 </div>
-                <div className="mt-1 font-mono text-[10.5px] text-slate-500 dark:text-slate-400">
+                <div className="mt-1 font-mono text-2xs text-slate-500 dark:text-slate-400">
                   额定 B_pk {result.nominal.transformer.bpk_mT.toFixed(0)}mT · ΔB{' '}
                   {result.nominal.transformer.deltaB_mT.toFixed(0)}mT · B_ac{' '}
                   {result.nominal.transformer.bac_mT.toFixed(1)}mT
@@ -999,7 +532,7 @@ export function FlybackResultView({ params, isDark }: FlybackResultViewProps) {
 
               {/* Air Gap & AL */}
               <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-3 dark:border-slate-800 dark:bg-slate-900/60">
-                <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                <div className="text-2xs text-slate-500 dark:text-slate-400">
                   气隙与电感系数 (L_m = {params.lm_uH} µH)
                 </div>
                 <div className="mt-1 font-mono text-sm font-bold text-violet-700 dark:text-violet-300">
@@ -1007,11 +540,11 @@ export function FlybackResultView({ params, isDark }: FlybackResultViewProps) {
                     ? '匝数不足 (无法达成)'
                     : `l_g ≈ ${result.nominal.transformer.airGap_mm.toFixed(2)} mm`}
                 </div>
-                <div className="mt-1 font-mono text-[10.5px] text-slate-500 dark:text-slate-400">
+                <div className="mt-1 font-mono text-2xs text-slate-500 dark:text-slate-400">
                   目标 AL {result.nominal.transformer.alRequired_nH.toFixed(0)} / 无隙{' '}
                   {result.nominal.transformer.alUngapped_nH.toFixed(0)} nH/N²
                 </div>
-                <div className="mt-0.5 font-mono text-[10.5px] text-slate-500 dark:text-slate-400">
+                <div className="mt-0.5 font-mono text-2xs text-slate-500 dark:text-slate-400">
                   等效磁导率 μ_e = {result.nominal.transformer.muEff.toFixed(1)} · 推荐 N_p ≥{' '}
                   {result.nominal.transformer.recPrimaryTurnsMin80}Ts
                 </div>
@@ -1019,21 +552,21 @@ export function FlybackResultView({ params, isDark }: FlybackResultViewProps) {
 
               {/* Losses & Window */}
               <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-3 dark:border-slate-800 dark:bg-slate-900/60">
-                <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                <div className="text-2xs text-slate-500 dark:text-slate-400">
                   变压器损耗与窗口需求
                 </div>
                 <div className="mt-1 font-mono text-sm font-bold text-cyan-700 dark:text-cyan-300">
                   {result.nominal.transformer.totalLoss_W.toFixed(2)} W
-                  <span className="ml-1.5 text-[11px] font-normal text-slate-500 dark:text-slate-400">
+                  <span className="ml-1.5 text-2xs font-normal text-slate-500 dark:text-slate-400">
                     (铁 {result.nominal.transformer.coreLoss_W.toFixed(2)} + 铜{' '}
                     {result.nominal.transformer.copperLossTotal_W.toFixed(2)})
                   </span>
                 </div>
-                <div className="mt-1 font-mono text-[10.5px] text-slate-500 dark:text-slate-400">
+                <div className="mt-1 font-mono text-2xs text-slate-500 dark:text-slate-400">
                   损耗密度 P_v {result.nominal.transformer.pv_kW_per_m3.toFixed(1)} kW/m³ · δ{' '}
                   {result.nominal.transformer.skinDepth_mm.toFixed(2)} mm
                 </div>
-                <div className="mt-0.5 font-mono text-[10.5px] text-slate-500 dark:text-slate-400">
+                <div className="mt-0.5 font-mono text-2xs text-slate-500 dark:text-slate-400">
                   总铜面积 {result.nominal.transformer.totalCopperArea_mm2.toFixed(1)}mm² · 需窗口{' '}
                   {result.nominal.transformer.requiredWindowArea_mm2.toFixed(1)}mm² (k_u=0.3)
                 </div>
@@ -1044,7 +577,7 @@ export function FlybackResultView({ params, isDark }: FlybackResultViewProps) {
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
                 <thead>
-                  <tr className="border-b border-slate-200 text-[11px] text-slate-500 dark:border-slate-800 dark:text-slate-400">
+                  <tr className="border-b border-slate-200 text-2xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
                     <th className="py-2 pr-2 font-semibold">绕组名称</th>
                     <th className="py-2 px-2 text-right font-semibold">取整匝数 (理论)</th>
                     <th className="py-2 px-2 text-right font-semibold">实际匝比 / 误差</th>
@@ -1054,13 +587,13 @@ export function FlybackResultView({ params, isDark }: FlybackResultViewProps) {
                     <th className="py-2 pl-2 text-right font-semibold">绕组铜损 (含 AC)</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100 font-mono text-[11px] tabular-nums dark:divide-slate-800/70">
+                <tbody className="divide-y divide-slate-100 font-mono text-2xs tabular-nums dark:divide-slate-800/70">
                   {result.nominal.transformer.windings.map((wd) => (
                     <tr key={wd.id}>
                       <td className="py-2 pr-2 font-sans font-semibold text-slate-800 dark:text-slate-100">
                         <div className="flex items-center gap-1.5">
                           <span
-                            className={`rounded px-1.5 py-0.5 font-mono text-[9.5px] font-bold ${
+                            className={`rounded px-1.5 py-0.5 font-mono text-2xs font-bold ${
                               wd.role === 'primary'
                                 ? 'bg-cyan-500/15 text-cyan-700 dark:text-cyan-300'
                                 : 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
@@ -1101,7 +634,7 @@ export function FlybackResultView({ params, isDark }: FlybackResultViewProps) {
                         {wd.exceedsSkinDepth ? (
                           <span
                             title={`线径超过 2δ (${(2 * result.nominal.transformer.skinDepth_mm).toFixed(2)}mm)，建议多股/利兹线`}
-                            className="ml-1 rounded bg-amber-500/15 px-1 py-0.5 text-[9.5px] font-semibold text-amber-700 dark:text-amber-300"
+                            className="ml-1 rounded bg-amber-500/15 px-1 py-0.5 text-2xs font-semibold text-amber-700 dark:text-amber-300"
                           >
                             多股/利兹
                           </span>
@@ -1120,7 +653,7 @@ export function FlybackResultView({ params, isDark }: FlybackResultViewProps) {
             </div>
 
             {result.nominal.transformer.warnings.length > 0 ? (
-              <div className="space-y-1 rounded-lg border border-amber-300/60 bg-amber-500/10 px-3 py-2 text-[11px] text-amber-800 dark:border-amber-500/40 dark:text-amber-200">
+              <div className="space-y-1 rounded-lg border border-amber-300/60 bg-amber-500/10 px-3 py-2 text-2xs text-amber-800 dark:border-amber-500/40 dark:text-amber-200">
                 {result.nominal.transformer.warnings.map((msg, idx) => (
                   <div key={idx} className="flex items-start gap-1.5">
                     <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-500" />
@@ -1140,7 +673,7 @@ export function FlybackResultView({ params, isDark }: FlybackResultViewProps) {
           title="损耗分布分析 (额定工况)"
           subtitle={`总损耗 ${result.nominal.losses.totalLoss_W.toFixed(2)} W · 含原边 ${result.nSeries}S${result.nParallel}P 阵列、RCD 钳位、副边整流、驱动及变压器铁/铜损`}
           actions={
-            <div className="inline-flex rounded-lg border border-slate-200 bg-slate-100 p-0.5 text-[11px] dark:border-slate-700 dark:bg-slate-900">
+            <div className="inline-flex rounded-lg border border-slate-200 bg-slate-100 p-0.5 text-2xs dark:border-slate-700 dark:bg-slate-900">
               <button
                 type="button"
                 onClick={() => setLossChartType('pie')}
@@ -1177,13 +710,13 @@ export function FlybackResultView({ params, isDark }: FlybackResultViewProps) {
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead>
-                <tr className="border-b border-slate-200 text-[11px] text-slate-500 dark:border-slate-800 dark:text-slate-400">
+                <tr className="border-b border-slate-200 text-2xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
                   <th className="py-2 pr-2 font-semibold">校核项目</th>
                   <th className="py-2 px-2 text-right font-semibold">额定 / 关键值</th>
                   <th className="py-2 pl-2 text-right font-semibold">最恶劣 / 备注</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 font-mono text-[11px] tabular-nums dark:divide-slate-800/70">
+              <tbody className="divide-y divide-slate-100 font-mono text-2xs tabular-nums dark:divide-slate-800/70">
                 <tr>
                   <td className="py-2 pr-2 font-sans font-medium text-slate-700 dark:text-slate-200">
                     原边单管最大耐压 V_ds,max
@@ -1313,7 +846,7 @@ export function FlybackResultView({ params, isDark }: FlybackResultViewProps) {
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead>
-                <tr className="border-b border-slate-200 text-[11px] text-slate-500 dark:border-slate-800 dark:text-slate-400">
+                <tr className="border-b border-slate-200 text-2xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
                   <th className="py-2 pr-2 font-semibold">工况点</th>
                   <th className="py-2 px-2 text-center font-semibold">模式</th>
                   <th className="py-2 px-2 text-right font-semibold">占空比 D</th>
@@ -1325,7 +858,7 @@ export function FlybackResultView({ params, isDark }: FlybackResultViewProps) {
                   <th className="py-2 pl-2 text-right font-semibold">单管 T_j</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 font-mono text-[11px] tabular-nums dark:divide-slate-800/70">
+              <tbody className="divide-y divide-slate-100 font-mono text-2xs tabular-nums dark:divide-slate-800/70">
                 {(
                   [
                     { label: `低压 V_in_min (${params.vInMin_V}V)`, pt: result.corners.min },
@@ -1339,7 +872,7 @@ export function FlybackResultView({ params, isDark }: FlybackResultViewProps) {
                     </td>
                     <td className="py-2 px-2 text-center">
                       <span
-                        className={`inline-block rounded border px-1.5 py-0.5 text-[10px] font-bold ${modeBadgeClasses(row.pt.mode)}`}
+                        className={`inline-block rounded border px-1.5 py-0.5 text-2xs font-bold ${modeBadgeClasses(row.pt.mode)}`}
                       >
                         {row.pt.mode}
                       </span>

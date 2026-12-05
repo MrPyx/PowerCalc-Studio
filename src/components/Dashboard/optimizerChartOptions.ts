@@ -5,6 +5,7 @@ import type {
   ParallelResult,
 } from '../../engine/optimizer';
 import type { InputFieldSchema } from '../../types/topology';
+import { getChartThemeTokens } from './echartsCore';
 
 const EFF_COLORS = ['#7f1d1d', '#b45309', '#0e7490', '#15803d', '#4ade80'];
 
@@ -17,12 +18,13 @@ export interface OptimizerChartTheme {
 }
 
 export function getOptimizerChartTheme(isDark: boolean): OptimizerChartTheme {
+  const tokens = getChartThemeTokens(isDark);
   return {
     isDark,
-    textColor: isDark ? '#94a3b8' : '#475569',
-    gridColor: isDark ? 'rgba(51, 65, 85, 0.45)' : 'rgba(203, 213, 225, 0.7)',
-    tooltipBg: isDark ? 'rgba(15, 23, 42, 0.96)' : 'rgba(255, 255, 255, 0.96)',
-    tooltipBorder: isDark ? '#334155' : '#cbd5e1',
+    textColor: tokens.textColor,
+    gridColor: tokens.gridColor,
+    tooltipBg: tokens.tooltipBg,
+    tooltipBorder: tokens.tooltipBorder,
   };
 }
 

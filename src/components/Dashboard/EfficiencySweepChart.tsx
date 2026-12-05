@@ -1,10 +1,11 @@
-import { useMemo, useState } from 'react';
+import { useDeferredValue, useMemo, useState } from 'react';
 import type * as echarts from 'echarts';
 import { runParameterSweep } from '../../engine/simulator';
 import type { ComponentConfig } from '../../types/components';
 import type { TopologyPlugin } from '../../types/topology';
 import type { SliderRange } from '../../utils/sliderRanges';
 import { EChartBox } from './EChartBox';
+import { getChartThemeTokens } from './echartsCore';
 import { CollapsibleSection } from './CollapsibleSection';
 
 interface EfficiencySweepChartProps {
@@ -44,23 +45,28 @@ export function EfficiencySweepChart({
     ? (ranges[field.key] ?? { min: field.min ?? 0, max: field.max ?? 1000 })
     : { min: 0, max: 1000 };
 
+  // The sweep re-runs the full simulation SWEEP_SAMPLES times; defer it so that
+  // slider drags update KPIs/waveforms first and the sweep catches up afterwards.
+  const deferredParams = useDeferredValue(params);
+  const deferredComponents = useDeferredValue(components);
+  const isSweepStale =
+    deferredParams !== params || deferredComponents !== components;
+
   const sweep = useMemo(() => {
     if (!field) return [];
     return runParameterSweep(
       plugin,
-      params,
-      components,
+      deferredParams,
+      deferredComponents,
       field.key,
       range.min,
       range.max,
       SWEEP_SAMPLES,
     );
-  }, [plugin, params, components, field, range.min, range.max]);
+  }, [plugin, deferredParams, deferredComponents, field, range.min, range.max]);
 
   const option = useMemo<echarts.EChartsOption>(() => {
-    const textColor = isDark ? '#94a3b8' : '#475569';
-    const gridColor = isDark ? 'rgba(51, 65, 85, 0.45)' : 'rgba(203, 213, 225, 0.7)';
-    const tooltipBg = isDark ? 'rgba(15, 23, 42, 0.96)' : 'rgba(255, 255, 255, 0.96)';
+    const { textColor, gridColor, tooltipBg } = getChartThemeTokens(isDark);
 
     if (!field || sweep.length === 0) {
       return {
@@ -270,7 +276,12 @@ export function EfficiencySweepChart({
         </label>
       }
     >
-      <EChartBox option={option} className="h-[270px] w-full" />
+      <div
+        aria-busy={isSweepStale}
+        className={`transition-opacity duration-150 ${isSweepStale ? 'opacity-60' : ''}`}
+      >
+        <EChartBox option={option} className="h-[270px] w-full" />
+      </div>
     </CollapsibleSection>
   );
 }

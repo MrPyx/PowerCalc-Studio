@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
+import { Modal } from '../ui';
 import {
   Check,
   ChevronDown,
@@ -577,7 +577,7 @@ export function PresetManagerModal({
                 <div className="truncate text-xs font-semibold text-slate-800 dark:text-slate-100">
                   {p.label}
                 </div>
-                <div className="mt-0.5 flex items-center gap-1.5 font-mono text-[10px] text-slate-500 dark:text-slate-400">
+                <div className="mt-0.5 flex items-center gap-1.5 font-mono text-2xs text-slate-500 dark:text-slate-400">
                   {p.params.vdsMax_V ? (
                     <span className="rounded bg-slate-100 px-1 py-px text-cyan-700 dark:bg-slate-800 dark:text-cyan-400">
                       {p.params.vdsMax_V}V
@@ -643,13 +643,13 @@ export function PresetManagerModal({
             className="mt-1.5 space-y-0.5 rounded-md border border-cyan-500/30 bg-white p-1.5 dark:bg-slate-900"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="px-1 text-[10px] font-semibold text-slate-400">
+            <div className="px-1 text-2xs font-semibold text-slate-400">
               移动到文件夹：
             </div>
             <button
               type="button"
               onClick={() => handleMovePreset(p.id, undefined)}
-              className="flex w-full items-center justify-between rounded px-1.5 py-1 text-[11px] text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
+              className="flex w-full items-center justify-between rounded px-1.5 py-1 text-2xs text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
             >
               <span className="flex items-center gap-1.5">
                 <Folder className="h-3 w-3 text-slate-400" />
@@ -666,7 +666,7 @@ export function PresetManagerModal({
                   key={f.id}
                   type="button"
                   onClick={() => handleMovePreset(p.id, f.id)}
-                  className="flex w-full items-center justify-between rounded px-1.5 py-1 text-[11px] text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
+                  className="flex w-full items-center justify-between rounded px-1.5 py-1 text-2xs text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
                 >
                   <span className="flex min-w-0 items-center gap-1.5">
                     <span
@@ -692,7 +692,7 @@ export function PresetManagerModal({
                     color: 'cyan',
                   });
                 }}
-                className="flex w-full items-center gap-1 rounded border-t border-slate-100 px-1.5 py-1 text-[10px] font-semibold text-cyan-600 hover:bg-cyan-500/10 dark:border-slate-800 dark:text-cyan-400"
+                className="flex w-full items-center gap-1 rounded border-t border-slate-100 px-1.5 py-1 text-2xs font-semibold text-cyan-600 hover:bg-cyan-500/10 dark:border-slate-800 dark:text-cyan-400"
               >
                 <FolderPlus className="h-3 w-3" />
                 先新建文件夹…
@@ -706,21 +706,21 @@ export function PresetManagerModal({
             className="mt-1.5 flex items-center justify-between gap-1.5 rounded-md bg-rose-500/10 px-2 py-1"
             onClick={(e) => e.stopPropagation()}
           >
-            <span className="text-[10px] font-semibold text-rose-600 dark:text-rose-400">
+            <span className="text-2xs font-semibold text-rose-600 dark:text-rose-400">
               确认删除该预设？
             </span>
             <div className="flex gap-1">
               <button
                 type="button"
                 onClick={() => handleDelete(p.id)}
-                className="rounded bg-rose-600 px-1.5 py-0.5 text-[10px] font-bold text-white hover:bg-rose-500"
+                className="rounded bg-rose-600 px-1.5 py-0.5 text-2xs font-bold text-white hover:bg-rose-500"
               >
                 删除
               </button>
               <button
                 type="button"
                 onClick={() => setConfirmDeleteId(null)}
-                className="rounded px-1.5 py-0.5 text-[10px] font-semibold text-slate-500 hover:bg-slate-200 dark:text-slate-400 dark:hover:bg-slate-700"
+                className="rounded px-1.5 py-0.5 text-2xs font-semibold text-slate-500 hover:bg-slate-200 dark:text-slate-400 dark:hover:bg-slate-700"
               >
                 取消
               </button>
@@ -731,17 +731,13 @@ export function PresetManagerModal({
     );
   };
 
-  return createPortal(
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-3 backdrop-blur-sm dark:bg-black/60"
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-      role="dialog"
-      aria-modal="true"
-      aria-label="功率器件预设库管理"
+  return (
+    <Modal
+      onClose={onClose}
+      closeOnEscape={false}
+      ariaLabel="功率器件预设库管理"
+      panelClassName="flex max-h-[88vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl shadow-cyan-500/10 dark:border-slate-700/80 dark:bg-surface-elevated"
     >
-      <div className="flex max-h-[88vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl shadow-cyan-500/10 dark:border-slate-700/80 dark:bg-[#0c1424]">
         {/* Header */}
         <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3 dark:border-slate-800">
           <div className="flex items-center gap-2.5">
@@ -751,16 +747,16 @@ export function PresetManagerModal({
             <div>
               <div className="flex flex-wrap items-center gap-1.5 text-sm font-bold text-slate-900 dark:text-slate-100">
                 <span>功率器件预设库</span>
-                <span className="rounded-full bg-slate-100 px-2 py-0.5 font-mono text-[10px] font-semibold text-slate-500 dark:bg-slate-800 dark:text-slate-400">
+                <span className="rounded-full bg-slate-100 px-2 py-0.5 font-mono text-2xs font-semibold text-slate-500 dark:bg-slate-800 dark:text-slate-400">
                   {presets.length} 个预设
                 </span>
                 {folders.length > 0 ? (
-                  <span className="rounded-full bg-cyan-500/15 px-2 py-0.5 font-mono text-[10px] font-semibold text-cyan-700 dark:text-cyan-300">
+                  <span className="rounded-full bg-cyan-500/15 px-2 py-0.5 font-mono text-2xs font-semibold text-cyan-700 dark:text-cyan-300">
                     {folders.length} 个文件夹
                   </span>
                 ) : null}
               </div>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400">
+              <p className="text-2xs text-slate-500 dark:text-slate-400">
                 支持文件夹分类管理（新建、修改、重命名、删除、拖入或移动器件）· 自动保存于本地浏览器
               </p>
             </div>
@@ -787,7 +783,7 @@ export function PresetManagerModal({
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="搜索型号 / 耐压 / 文件夹…"
                 aria-label="搜索 MOSFET 预设"
-                className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] text-slate-800 outline-none focus:border-cyan-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-2xs text-slate-800 outline-none focus:border-cyan-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
               />
               <button
                 type="button"
@@ -801,7 +797,7 @@ export function PresetManagerModal({
                     color: 'cyan',
                   });
                 }}
-                className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-cyan-500/40 bg-cyan-500/10 px-2 py-1 text-[11px] font-semibold text-cyan-700 transition hover:bg-cyan-500/20 dark:border-cyan-400/40 dark:text-cyan-300"
+                className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-cyan-500/40 bg-cyan-500/10 px-2 py-1 text-2xs font-semibold text-cyan-700 transition hover:bg-cyan-500/20 dark:border-cyan-400/40 dark:text-cyan-300"
               >
                 <FolderPlus className="h-3.5 w-3.5" />
                 文件夹
@@ -811,7 +807,7 @@ export function PresetManagerModal({
             {/* Inline Create / Edit Folder Form */}
             {folderEditor ? (
               <div className="space-y-2 border-b border-cyan-500/30 bg-cyan-500/5 p-2.5 dark:bg-cyan-950/25">
-                <div className="flex items-center justify-between text-[11px] font-bold text-cyan-700 dark:text-cyan-300">
+                <div className="flex items-center justify-between text-2xs font-bold text-cyan-700 dark:text-cyan-300">
                   <span>
                     {folderEditor.mode === 'create' ? '新建文件夹' : '修改文件夹'}
                   </span>
@@ -854,7 +850,7 @@ export function PresetManagerModal({
                   }}
                   placeholder="备注说明（可选）"
                   aria-label="文件夹备注"
-                  className="w-full rounded-md border border-slate-200 bg-white px-2 py-1 text-[11px] text-slate-700 outline-none focus:border-cyan-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                  className="w-full rounded-md border border-slate-200 bg-white px-2 py-1 text-2xs text-slate-700 outline-none focus:border-cyan-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
                 />
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-1">
@@ -880,7 +876,7 @@ export function PresetManagerModal({
                     type="button"
                     disabled={!folderEditor.name.trim()}
                     onClick={submitFolderEditor}
-                    className="rounded-md bg-cyan-600 px-2.5 py-1 text-[11px] font-bold text-white transition enabled:hover:bg-cyan-500 disabled:opacity-40"
+                    className="rounded-md bg-cyan-600 px-2.5 py-1 text-2xs font-bold text-white transition enabled:hover:bg-cyan-500 disabled:opacity-40"
                   >
                     {folderEditor.mode === 'create' ? '创建' : '保存'}
                   </button>
@@ -891,7 +887,7 @@ export function PresetManagerModal({
             {/* Scrollable Folder Tree & Items */}
             <div className="lab-scroll max-h-60 min-h-0 flex-1 space-y-2 overflow-y-auto p-2.5 md:max-h-none">
               {presets.length === 0 && folders.length === 0 ? (
-                <div className="rounded-lg border border-dashed border-slate-300 px-3 py-6 text-center text-[11px] text-slate-400 dark:border-slate-700 dark:text-slate-500">
+                <div className="rounded-lg border border-dashed border-slate-300 px-3 py-6 text-center text-2xs text-slate-400 dark:border-slate-700 dark:text-slate-500">
                   预设库为空
                   <br />
                   点击下方「新建预设」创建器件
@@ -977,7 +973,7 @@ export function PresetManagerModal({
                             {folder.name}
                           </span>
                         )}
-                        <span className="rounded bg-black/5 px-1 font-mono text-[10px] text-slate-500 dark:bg-white/10 dark:text-slate-400">
+                        <span className="rounded bg-black/5 px-1 font-mono text-2xs text-slate-500 dark:bg-white/10 dark:text-slate-400">
                           {items.length}
                         </span>
                       </div>
@@ -1038,7 +1034,7 @@ export function PresetManagerModal({
 
                     {/* Delete Folder Confirmation */}
                     {isDeleting ? (
-                      <div className="mx-2 mb-2 flex items-center justify-between gap-1.5 rounded-md bg-rose-500/10 px-2 py-1 text-[10px]">
+                      <div className="mx-2 mb-2 flex items-center justify-between gap-1.5 rounded-md bg-rose-500/10 px-2 py-1 text-2xs">
                         <span className="font-semibold text-rose-600 dark:text-rose-400">
                           删除？({totalInFolder} 项移回未分类)
                         </span>
@@ -1065,12 +1061,12 @@ export function PresetManagerModal({
                     {!isCollapsed ? (
                       <div className="space-y-1 border-t border-slate-200/60 px-1.5 py-1.5 dark:border-slate-800/80">
                         {folder.description ? (
-                          <div className="px-1.5 pb-0.5 text-[10px] text-slate-400 dark:text-slate-500">
+                          <div className="px-1.5 pb-0.5 text-2xs text-slate-400 dark:text-slate-500">
                             {folder.description}
                           </div>
                         ) : null}
                         {items.length === 0 ? (
-                          <div className="px-2 py-2 text-center text-[10px] text-slate-400 dark:text-slate-500">
+                          <div className="px-2 py-2 text-center text-2xs text-slate-400 dark:text-slate-500">
                             空文件夹（可拖入或移动器件至此）
                           </div>
                         ) : (
@@ -1107,7 +1103,7 @@ export function PresetManagerModal({
                       : ''
                   }`}
                 >
-                  <div className="flex items-center justify-between px-1.5 py-0.5 text-[10px] font-semibold text-slate-400 dark:text-slate-500">
+                  <div className="flex items-center justify-between px-1.5 py-0.5 text-2xs font-semibold text-slate-400 dark:text-slate-500">
                     <span>未分类 ({unfiled.length})</span>
                     {draggingPresetId ? (
                       <span className="text-cyan-600 dark:text-cyan-400">
@@ -1124,7 +1120,7 @@ export function PresetManagerModal({
               )}
 
               {search.trim() && filteredPresets.length === 0 ? (
-                <div className="py-4 text-center text-[11px] text-slate-400">
+                <div className="py-4 text-center text-2xs text-slate-400">
                   没有匹配「{search}」的 MOSFET 预设
                 </div>
               ) : null}
@@ -1142,21 +1138,21 @@ export function PresetManagerModal({
               </button>
               {confirmReset ? (
                 <div className="flex items-center justify-between gap-1.5 rounded-lg bg-amber-500/10 px-2 py-1.5">
-                  <span className="text-[10px] font-semibold text-amber-600 dark:text-amber-400">
+                  <span className="text-2xs font-semibold text-amber-600 dark:text-amber-400">
                     覆盖当前预设库？
                   </span>
                   <div className="flex gap-1">
                     <button
                       type="button"
                       onClick={handleFactoryReset}
-                      className="rounded bg-amber-600 px-1.5 py-0.5 text-[10px] font-bold text-white hover:bg-amber-500"
+                      className="rounded bg-amber-600 px-1.5 py-0.5 text-2xs font-bold text-white hover:bg-amber-500"
                     >
                       确认
                     </button>
                     <button
                       type="button"
                       onClick={() => setConfirmReset(false)}
-                      className="rounded px-1.5 py-0.5 text-[10px] font-semibold text-slate-500 hover:bg-slate-200 dark:text-slate-400 dark:hover:bg-slate-700"
+                      className="rounded px-1.5 py-0.5 text-2xs font-semibold text-slate-500 hover:bg-slate-200 dark:text-slate-400 dark:hover:bg-slate-700"
                     >
                       取消
                     </button>
@@ -1166,7 +1162,7 @@ export function PresetManagerModal({
                 <button
                   type="button"
                   onClick={() => setConfirmReset(true)}
-                  className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-slate-200 py-1.5 text-[11px] font-semibold text-slate-500 transition hover:border-amber-500/50 hover:text-amber-600 dark:border-slate-700 dark:text-slate-400 dark:hover:text-amber-400"
+                  className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-slate-200 py-1.5 text-2xs font-semibold text-slate-500 transition hover:border-amber-500/50 hover:text-amber-600 dark:border-slate-700 dark:text-slate-400 dark:hover:text-amber-400"
                 >
                   <RotateCcw className="h-3 w-3" />
                   恢复出厂预设库
@@ -1180,7 +1176,7 @@ export function PresetManagerModal({
             <div className="lab-scroll min-h-0 flex-1 space-y-3 overflow-y-auto p-4">
               <div className="flex items-center justify-between">
                 <span
-                  className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider ${
+                  className={`rounded-full px-2.5 py-0.5 text-2xs font-bold uppercase tracking-wider ${
                     mode === 'new'
                       ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
                       : 'bg-cyan-500/15 text-cyan-700 dark:text-cyan-300'
@@ -1189,14 +1185,14 @@ export function PresetManagerModal({
                   {mode === 'new' ? '新建预设' : '编辑预设'}
                 </span>
                 {mode === 'new' ? (
-                  <span className="text-[10px] text-slate-400 dark:text-slate-500">
+                  <span className="text-2xs text-slate-400 dark:text-slate-500">
                     以当前器件参数为起点
                   </span>
                 ) : null}
               </div>
 
               <label className="block space-y-1">
-                <span className="block text-[11px] text-slate-500 dark:text-slate-400">
+                <span className="block text-2xs text-slate-500 dark:text-slate-400">
                   预设名称 <span className="text-rose-500">*</span>
                 </span>
                 <input
@@ -1213,7 +1209,7 @@ export function PresetManagerModal({
                   }`}
                 />
                 {nameMissing ? (
-                  <span className="block text-[10px] text-rose-500">
+                  <span className="block text-2xs text-rose-500">
                     名称不能为空
                   </span>
                 ) : null}
@@ -1225,7 +1221,7 @@ export function PresetManagerModal({
                 }`}
               >
                 <label className="block space-y-1">
-                  <span className="block text-[11px] text-slate-500 dark:text-slate-400">
+                  <span className="block text-2xs text-slate-500 dark:text-slate-400">
                     描述（封装 / 应用场景）
                   </span>
                   <input
@@ -1241,7 +1237,7 @@ export function PresetManagerModal({
 
                 {folders.length > 0 ? (
                   <label className="block space-y-1">
-                    <span className="block text-[11px] text-slate-500 dark:text-slate-400">
+                    <span className="block text-2xs text-slate-500 dark:text-slate-400">
                       所属文件夹
                     </span>
                     <select
@@ -1282,7 +1278,7 @@ export function PresetManagerModal({
             </div>
 
             {/* Form footer */}
-            <div className="flex items-center justify-between gap-2 border-t border-slate-100 bg-white/95 px-4 py-3 backdrop-blur dark:border-slate-800 dark:bg-[#0c1424]/95">
+            <div className="flex items-center justify-between gap-2 border-t border-slate-100 bg-white/95 px-4 py-3 backdrop-blur dark:border-slate-800 dark:bg-surface-elevated/95">
               <div className="flex items-center gap-2">
                 {mode === 'edit' && selectedPreset ? (
                   <button
@@ -1292,13 +1288,13 @@ export function PresetManagerModal({
                     title={
                       isDirty ? '请先保存修改后再应用' : '应用到当前编辑的器件'
                     }
-                    className="rounded-lg border border-cyan-500/50 px-2.5 py-1.5 text-[11px] font-bold text-cyan-700 transition enabled:hover:bg-cyan-500/10 disabled:cursor-not-allowed disabled:opacity-40 dark:text-cyan-300"
+                    className="rounded-lg border border-cyan-500/50 px-2.5 py-1.5 text-2xs font-bold text-cyan-700 transition enabled:hover:bg-cyan-500/10 disabled:cursor-not-allowed disabled:opacity-40 dark:text-cyan-300"
                   >
                     应用到当前器件
                   </button>
                 ) : null}
                 {isDirty && mode === 'edit' ? (
-                  <span className="flex items-center gap-1 text-[10px] font-semibold text-amber-600 dark:text-amber-400">
+                  <span className="flex items-center gap-1 text-2xs font-semibold text-amber-600 dark:text-amber-400">
                     <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
                     未保存修改
                   </span>
@@ -1309,7 +1305,7 @@ export function PresetManagerModal({
                   <button
                     type="button"
                     onClick={handleDiscard}
-                    className="rounded-lg px-2.5 py-1.5 text-[11px] font-semibold text-slate-500 transition hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800"
+                    className="rounded-lg px-2.5 py-1.5 text-2xs font-semibold text-slate-500 transition hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800"
                   >
                     放弃修改
                   </button>
@@ -1340,8 +1336,6 @@ export function PresetManagerModal({
             </div>
           </div>
         </div>
-      </div>
-    </div>,
-    document.body,
+    </Modal>
   );
 }

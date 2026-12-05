@@ -63,13 +63,13 @@ export function EfficiencyTrackerToggle({
             <div className="flex items-center gap-1.5 text-xs font-bold">
               <span>最优效率追踪</span>
               {isTracking ? (
-                <span className="inline-flex items-center gap-1 rounded bg-emerald-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300">
+                <span className="inline-flex items-center gap-1 rounded bg-emerald-500/20 px-1.5 py-0.5 text-2xs font-semibold text-emerald-700 dark:text-emerald-300">
                   <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-500" />
                   逐相位动态寻优
                 </span>
               ) : null}
             </div>
-            <p className="mt-0.5 text-[10px] leading-snug text-slate-500 dark:text-slate-400">
+            <p className="mt-0.5 text-2xs leading-snug text-slate-500 dark:text-slate-400">
               {isTracking
                 ? '按工频相位每 n 个开关周期动态调节 f_s、α_p、α_s，整机效率取加权平均'
                 : '开启后按工频相位动态调节 f_s 与原/副边内移相角至瞬时最优效率'}
@@ -97,10 +97,10 @@ export function EfficiencyTrackerToggle({
         <div className="space-y-2 rounded-lg border border-emerald-500/25 bg-emerald-500/5 p-2.5 dark:border-emerald-500/20 dark:bg-emerald-950/20">
           <div className="flex items-center justify-between gap-2">
             <div>
-              <div className="text-[11px] font-semibold text-slate-700 dark:text-slate-200">
+              <div className="text-2xs font-semibold text-slate-700 dark:text-slate-200">
                 更新周期 n
               </div>
-              <div className="text-[10px] text-slate-500 dark:text-slate-400">
+              <div className="text-2xs text-slate-500 dark:text-slate-400">
                 每 n 个开关周期更新一次控制量
               </div>
             </div>
@@ -129,7 +129,7 @@ export function EfficiencyTrackerToggle({
                   key={nVal}
                   type="button"
                   onClick={() => onChangeParams({ trackUpdateCycles: nVal })}
-                  className={`rounded px-2 py-0.5 font-mono text-[10px] font-semibold transition ${
+                  className={`rounded px-2 py-0.5 font-mono text-2xs font-semibold transition ${
                     active
                       ? 'bg-emerald-500 text-white shadow-sm'
                       : 'border border-slate-200 bg-white text-slate-600 hover:border-emerald-400 hover:text-emerald-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:border-emerald-500/60'
@@ -141,8 +141,8 @@ export function EfficiencyTrackerToggle({
             })}
           </div>
 
-          <div className="rounded-md border border-slate-200/80 bg-white/70 px-2 py-1.5 font-mono text-[10px] leading-relaxed text-slate-600 dark:border-slate-800 dark:bg-slate-900/60 dark:text-slate-400">
-            <div className="font-sans text-[10px] font-medium text-slate-500 dark:text-slate-400">
+          <div className="rounded-md border border-slate-200/80 bg-white/70 px-2 py-1.5 font-mono text-2xs leading-relaxed text-slate-600 dark:border-slate-800 dark:bg-slate-900/60 dark:text-slate-400">
+            <div className="font-sans text-2xs font-medium text-slate-500 dark:text-slate-400">
               动态调节上下限（跟随上方滑块范围）：
             </div>
             <div>

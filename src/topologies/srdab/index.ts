@@ -1,8 +1,10 @@
 import type { TopologyPlugin, TopologyStressResult } from '../../types/topology';
+import { lazyNamed } from '../../utils/lazyNamed';
 import { DEFAULT_SRDAB_PARAMS, type SrdabParams } from './engine';
-import { SrdabResultView } from './ResultView';
 import { SrdabSchematicSvg } from './SchematicSvg';
 import { SrdabDevicePanel } from './SrdabDevicePanel';
+
+const SrdabResultView = lazyNamed(() => import('./ResultView'), 'SrdabResultView');
 
 export type {
   SrdabControlMode,

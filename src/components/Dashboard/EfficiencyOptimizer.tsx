@@ -41,12 +41,12 @@ function Ctl({
   options: { value: string; label: string }[];
 }) {
   return (
-    <label className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+    <label className="flex items-center gap-1.5 text-2xs font-semibold text-slate-600 dark:text-slate-300">
       {label}
       <select
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        className="rounded-md border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-slate-800 outline-none focus:border-cyan-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+        className="rounded-md border border-slate-200 bg-white px-2 py-1 text-2xs font-medium text-slate-800 outline-none focus:border-cyan-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
       >
         {options.map((o) => (
           <option key={o.value} value={o.value}>
@@ -406,7 +406,7 @@ export function EfficiencyOptimizer({
 
         {sliceField && sliceAxis && (
           <div className="flex items-center gap-3">
-            <span className="shrink-0 text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+            <span className="shrink-0 text-2xs font-semibold text-slate-600 dark:text-slate-300">
               {sliceField.label}
             </span>
             <input
@@ -422,7 +422,7 @@ export function EfficiencyOptimizer({
               onChange={(e) => setSliceVal(Number(e.target.value))}
               className="lab-slider min-w-0 flex-1"
             />
-            <span className="w-24 shrink-0 text-right font-mono text-[11px] tabular-nums text-cyan-700 dark:text-cyan-300">
+            <span className="w-24 shrink-0 text-right font-mono text-2xs tabular-nums text-cyan-700 dark:text-cyan-300">
               {sliceField.type === 'phase-count'
                 ? sliceVal
                 : sliceVal.toFixed(2)}{' '}
@@ -454,7 +454,7 @@ export function EfficiencyOptimizer({
             ))}
           </div>
           {tab === 'heatmap' && gridLoading && progress && (
-            <span className="font-mono text-[10px] text-slate-500 dark:text-slate-400">
+            <span className="font-mono text-2xs text-slate-500 dark:text-slate-400">
               计算中 {progress.done}/{progress.total} 行
             </span>
           )}
@@ -487,7 +487,7 @@ export function EfficiencyOptimizer({
           </button>
           {optResult ? (
             <>
-              <span className="font-mono text-[11px] tabular-nums text-slate-700 dark:text-slate-200">
+              <span className="font-mono text-2xs tabular-nums text-slate-700 dark:text-slate-200">
                 效率{' '}
                 <b className="text-cyan-700 dark:text-cyan-300">
                   {currentEval?.valid ? `${currentEval.eff.toFixed(2)}% → ` : ''}
@@ -502,7 +502,7 @@ export function EfficiencyOptimizer({
                 · 损耗 {optResult.loss.toFixed(2)} W · Tj{' '}
                 {optResult.tj.toFixed(1)}°C
               </span>
-              <span className="font-mono text-[11px] text-slate-500 dark:text-slate-400">
+              <span className="font-mono text-2xs text-slate-500 dark:text-slate-400">
                 {Object.entries(optResult.values)
                   .map(([k, v]) => fmtVal(k, v))
                   .join(' · ')}
@@ -517,7 +517,7 @@ export function EfficiencyOptimizer({
             </>
           ) : (
             !optLoading && (
-              <span className="text-[11px] text-slate-500 dark:text-slate-400">
+              <span className="text-2xs text-slate-500 dark:text-slate-400">
                 在所选轴上多起点坐标下降与局部精修寻优，相数固定为切片/当前设定值不参与寻优，受结温约束与有效域过滤
               </span>
             )

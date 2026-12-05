@@ -3,6 +3,23 @@
 @tailwind utilities;
 
 @layer base {
+  :root {
+    --header-height: 64px;
+    --surface-canvas: 248 250 252;    /* slate-50 */
+    --surface-header: 255 255 255;    /* white */
+    --surface-card: 255 255 255;      /* white */
+    --surface-elevated: 248 250 252;  /* slate-50 */
+    --surface-inset: 241 245 249;     /* slate-100 */
+  }
+
+  :root.dark {
+    --surface-canvas: 8 13 22;        /* #080d16 */
+    --surface-header: 11 18 32;       /* #0b1220 */
+    --surface-card: 14 23 38;         /* #0e1726 */
+    --surface-elevated: 12 20 36;     /* #0c1424 */
+    --surface-inset: 10 18 32;        /* #0a1220 */
+  }
+
   html,
   body,
   #root {

@@ -201,16 +201,16 @@ export function WindingWindowSvg({ input, result }: WindingWindowSvgProps) {
           <span className="text-xs font-semibold text-slate-700 dark:text-slate-200">
             绕组窗口剖面示意图
           </span>
-          <span className="rounded bg-slate-200/80 px-1.5 py-0.5 font-mono text-[10px] text-slate-700 dark:bg-slate-800 dark:text-slate-300">
+          <span className="rounded bg-slate-200/80 px-1.5 py-0.5 font-mono text-2xs text-slate-700 dark:bg-slate-800 dark:text-slate-300">
             {wireTag}
             {parallelTag ? ` ${parallelTag}` : ''}
           </span>
-          <span className="rounded bg-slate-200/80 px-1.5 py-0.5 font-mono text-[10px] text-slate-600 dark:bg-slate-800 dark:text-slate-400">
+          <span className="rounded bg-slate-200/80 px-1.5 py-0.5 font-mono text-2xs text-slate-600 dark:bg-slate-800 dark:text-slate-400">
             {result.turns}T / {result.layers}L
           </span>
         </div>
         <span
-          className={`rounded-md border px-2 py-0.5 text-[10px] font-bold ${statusInfo.badgeCls}`}
+          className={`rounded-md border px-2 py-0.5 text-2xs font-bold ${statusInfo.badgeCls}`}
         >
           {statusInfo.label}
         </span>
@@ -817,7 +817,7 @@ export function WindingWindowSvg({ input, result }: WindingWindowSvgProps) {
       </svg>
 
       {/* Interactive Layer Inspection / Legend Footer */}
-      <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 border-t border-slate-200/70 pt-2 text-[10px] dark:border-slate-800">
+      <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 border-t border-slate-200/70 pt-2 text-2xs dark:border-slate-800">
         {activeLayerDetail ? (
           <div className="font-mono font-semibold text-cyan-700 dark:text-cyan-300">
             第 {activeLayerDetail.layerIndex} 层 · {activeLayerDetail.turns} 匝 · 径向偏置{' '}

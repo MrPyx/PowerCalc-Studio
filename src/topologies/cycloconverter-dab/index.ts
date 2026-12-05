@@ -1,12 +1,17 @@
 import type { TopologyPlugin, TopologyStressResult } from '../../types/topology';
+import { lazyNamed } from '../../utils/lazyNamed';
 import { CycloconverterDevicePanel } from './CycloconverterDevicePanel';
 import { EfficiencyTrackerToggle } from './EfficiencyTrackerToggle';
 import {
   DEFAULT_CYCLOCONVERTER_PARAMS,
   type CycloconverterDabParams,
 } from './engine';
-import { CycloconverterResultView } from './ResultView';
 import { SchematicSvg } from './SchematicSvg';
+
+const CycloconverterResultView = lazyNamed(
+  () => import('./ResultView'),
+  'CycloconverterResultView',
+);
 
 export type {
   CycloconverterDabParams,

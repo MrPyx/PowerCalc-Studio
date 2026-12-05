@@ -124,7 +124,7 @@ export function SliderNumberInput({
   };
 
   const boundInputClass =
-    'w-full min-w-0 rounded-md border border-slate-200 bg-white px-1.5 py-1 text-right font-mono text-[11px] font-semibold tabular-nums text-slate-900 outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500/30 dark:border-slate-700 dark:bg-slate-900 dark:text-cyan-300';
+    'w-full min-w-0 rounded-md border border-slate-200 bg-white px-1.5 py-1 text-right font-mono text-2xs font-semibold tabular-nums text-slate-900 outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500/30 dark:border-slate-700 dark:bg-slate-900 dark:text-cyan-300';
 
   return (
     <div className="space-y-1.5">
@@ -168,7 +168,7 @@ export function SliderNumberInput({
             className="w-20 bg-transparent text-right font-mono text-xs font-semibold tabular-nums text-slate-900 outline-none dark:text-cyan-300"
           />
           {unit ? (
-            <span className="ml-1.5 select-none font-mono text-[11px] text-slate-400 dark:text-slate-500">
+            <span className="ml-1.5 select-none font-mono text-2xs text-slate-400 dark:text-slate-500">
               {unit}
             </span>
           ) : null}
@@ -212,7 +212,7 @@ export function SliderNumberInput({
         ) : null}
       </div>
 
-      <div className="flex items-center justify-between font-mono text-[9px] tabular-nums text-slate-400 dark:text-slate-500">
+      <div className="flex items-center justify-between font-mono text-2xs tabular-nums text-slate-400 dark:text-slate-500">
         <span>{trimBound(min)}</span>
         <span>{trimBound(max)}</span>
       </div>
@@ -220,7 +220,7 @@ export function SliderNumberInput({
       {rangeOpen && rangeEditable ? (
         <div className="lab-rise grid grid-cols-[1fr_1fr_auto] items-end gap-1.5 rounded-lg border border-cyan-500/25 bg-cyan-500/5 p-2 dark:border-cyan-400/20 dark:bg-cyan-500/10">
           <label className="block space-y-0.5">
-            <span className="block text-[10px] text-slate-500 dark:text-slate-400">
+            <span className="block text-2xs text-slate-500 dark:text-slate-400">
               下限
             </span>
             <input
@@ -237,7 +237,7 @@ export function SliderNumberInput({
             />
           </label>
           <label className="block space-y-0.5">
-            <span className="block text-[10px] text-slate-500 dark:text-slate-400">
+            <span className="block text-2xs text-slate-500 dark:text-slate-400">
               上限
             </span>
             <input

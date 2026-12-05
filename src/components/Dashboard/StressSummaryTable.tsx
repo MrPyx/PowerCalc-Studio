@@ -85,7 +85,7 @@ export function StressSummaryTable({ result }: StressSummaryTableProps) {
     <CollapsibleSection
       title="电气应力与热态参数遥测明细"
       actions={
-        <span className="font-mono text-[11px] text-slate-500 dark:text-slate-400">
+        <span className="font-mono text-2xs text-slate-500 dark:text-slate-400">
           {stress.phaseCount} 相交错 · V_ds = {hsStress?.vds_V ?? 0} V
         </span>
       }
@@ -96,7 +96,7 @@ export function StressSummaryTable({ result }: StressSummaryTableProps) {
             key={m.label}
             className="rounded-lg border border-slate-100 bg-slate-50/70 px-3 py-2 dark:border-slate-800/90 dark:bg-slate-900/70"
           >
-            <div className="truncate text-[11px] text-slate-500 dark:text-slate-400">
+            <div className="truncate text-2xs text-slate-500 dark:text-slate-400">
               {m.label}
             </div>
             <div className="mt-0.5 font-mono text-xs font-bold tabular-nums text-slate-800 dark:text-slate-100">

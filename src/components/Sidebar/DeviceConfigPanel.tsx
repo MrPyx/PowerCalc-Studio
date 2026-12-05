@@ -196,7 +196,7 @@ export function DeviceConfigPanel({
   return (
     <div className="space-y-3">
       {/* MOSFET Section */}
-      <section className="rounded-xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-[#0e1726]">
+      <section className="rounded-xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-surface-card">
         <button
           type="button"
           onClick={() =>
@@ -271,18 +271,18 @@ export function DeviceConfigPanel({
 
             {/* Preset Dropdown */}
             <div className="space-y-1">
-              <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
+              <div className="flex items-center justify-between text-2xs text-slate-500 dark:text-slate-400">
                 <span>典型功率器件预设</span>
                 <div className="flex items-center gap-2">
                   {activeFet.vdsMax_V ? (
-                    <span className="font-mono text-[10px] text-cyan-700 dark:text-cyan-400">
+                    <span className="font-mono text-2xs text-cyan-700 dark:text-cyan-400">
                       耐压 {activeFet.vdsMax_V}V
                     </span>
                   ) : null}
                   <button
                     type="button"
                     onClick={() => setManagerOpen(true)}
-                    className="flex items-center gap-1 rounded-md border border-slate-200 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600 transition hover:border-cyan-500/60 hover:text-cyan-700 dark:border-slate-700 dark:text-slate-300 dark:hover:border-cyan-400/60 dark:hover:text-cyan-300"
+                    className="flex items-center gap-1 rounded-md border border-slate-200 px-1.5 py-0.5 text-2xs font-semibold text-slate-600 transition hover:border-cyan-500/60 hover:text-cyan-700 dark:border-slate-700 dark:text-slate-300 dark:hover:border-cyan-400/60 dark:hover:text-cyan-300"
                   >
                     <Settings2 className="h-3 w-3" />
                     管理预设
@@ -453,7 +453,7 @@ export function DeviceConfigPanel({
       </section>
 
       {/* Inductor & Capacitor Section */}
-      <section className="rounded-xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-[#0e1726]">
+      <section className="rounded-xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-surface-card">
         <button
           type="button"
           onClick={() =>
@@ -478,7 +478,7 @@ export function DeviceConfigPanel({
           <div className="space-y-3 border-t border-slate-100 p-3.5 dark:border-slate-800/80">
             {/* Inductor Preset Dropdown */}
             <div className="space-y-1">
-              <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
+              <div className="flex items-center justify-between text-2xs text-slate-500 dark:text-slate-400">
                 <span>电感预设（磁芯 + 绕组）</span>
                 <button
                   type="button"
@@ -489,7 +489,7 @@ export function DeviceConfigPanel({
                     })
                   }
                   title="在独立磁件工作台中设计或编辑电感预设"
-                  className="flex items-center gap-1 rounded-md border border-indigo-500/40 bg-indigo-500/10 px-1.5 py-0.5 text-[10px] font-semibold text-indigo-700 transition hover:bg-indigo-500/20 dark:border-indigo-400/40 dark:text-indigo-300"
+                  className="flex items-center gap-1 rounded-md border border-indigo-500/40 bg-indigo-500/10 px-1.5 py-0.5 text-2xs font-semibold text-indigo-700 transition hover:bg-indigo-500/20 dark:border-indigo-400/40 dark:text-indigo-300"
                 >
                   <Magnet className="h-3 w-3" />
                   设计 / 管理
@@ -564,7 +564,7 @@ export function DeviceConfigPanel({
       </section>
 
       {/* Thermal Boundary Section */}
-      <section className="rounded-xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-[#0e1726]">
+      <section className="rounded-xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-surface-card">
         <button
           type="button"
           onClick={() =>
@@ -596,7 +596,7 @@ export function DeviceConfigPanel({
                     thermal: { ...components.thermal, model: 'ambient' },
                   })
                 }
-                className={`rounded-md px-2 py-1.5 text-[11px] font-semibold transition ${
+                className={`rounded-md px-2 py-1.5 text-2xs font-semibold transition ${
                   components.thermal.model === 'ambient'
                     ? 'bg-white text-cyan-700 shadow-sm dark:bg-cyan-500/20 dark:text-cyan-300'
                     : 'text-slate-500 dark:text-slate-400'
@@ -612,7 +612,7 @@ export function DeviceConfigPanel({
                     thermal: { ...components.thermal, model: 'heatsink' },
                   })
                 }
-                className={`rounded-md px-2 py-1.5 text-[11px] font-semibold transition ${
+                className={`rounded-md px-2 py-1.5 text-2xs font-semibold transition ${
                   components.thermal.model === 'heatsink'
                     ? 'bg-white text-cyan-700 shadow-sm dark:bg-cyan-500/20 dark:text-cyan-300'
                     : 'text-slate-500 dark:text-slate-400'

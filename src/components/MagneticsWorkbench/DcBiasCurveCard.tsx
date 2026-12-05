@@ -367,10 +367,10 @@ export function DcBiasCurveCard({
         : 'text-emerald-600 dark:text-emerald-400';
 
   const axisInputCls =
-    'w-16 rounded-md border border-slate-200 bg-white px-1.5 py-0.5 font-mono text-[11px] text-slate-800 outline-none focus:border-cyan-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100';
+    'w-16 rounded-md border border-slate-200 bg-white px-1.5 py-0.5 font-mono text-2xs text-slate-800 outline-none focus:border-cyan-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100';
 
   return (
-    <div className="space-y-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-[#0e1726]">
+    <div className="space-y-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-surface-card">
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2.5 dark:border-slate-800">
         <div className="flex items-center gap-2">
@@ -381,7 +381,7 @@ export function DcBiasCurveCard({
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {curve.hasTemp25Ref ? (
-            <label className="inline-flex cursor-pointer items-center gap-1 text-[11px] text-slate-500 dark:text-slate-400">
+            <label className="inline-flex cursor-pointer items-center gap-1 text-2xs text-slate-500 dark:text-slate-400">
               <input
                 type="checkbox"
                 checked={showTemp25Ref}
@@ -391,7 +391,7 @@ export function DcBiasCurveCard({
               <span>25°C 参考</span>
             </label>
           ) : null}
-          <span className="font-mono text-[10px] text-slate-400">
+          <span className="font-mono text-2xs text-slate-400">
             B_sat({curve.operatingTemp_C}°C) = {curve.bsatOp_mT.toFixed(0)} mT
           </span>
         </div>
@@ -400,7 +400,7 @@ export function DcBiasCurveCard({
       {/* Key Saturation Summary Strip */}
       <div className="grid grid-cols-2 gap-2 rounded-lg bg-slate-50 p-2 text-xs dark:bg-slate-900/70 sm:grid-cols-4">
         <div className="px-1.5 py-0.5">
-          <div className="text-[10px] text-slate-500 dark:text-slate-400">
+          <div className="text-2xs text-slate-500 dark:text-slate-400">
             零偏置电感 L₀
           </div>
           <div className="font-mono font-bold text-slate-800 dark:text-slate-100">
@@ -408,7 +408,7 @@ export function DcBiasCurveCard({
           </div>
         </div>
         <div className="px-1.5 py-0.5">
-          <div className="text-[10px] text-slate-500 dark:text-slate-400">
+          <div className="text-2xs text-slate-500 dark:text-slate-400">
             I_sat (-20%)
           </div>
           <div className="font-mono font-bold text-amber-600 dark:text-amber-400">
@@ -416,7 +416,7 @@ export function DcBiasCurveCard({
           </div>
         </div>
         <div className="px-1.5 py-0.5">
-          <div className="text-[10px] text-slate-500 dark:text-slate-400">
+          <div className="text-2xs text-slate-500 dark:text-slate-400">
             I_sat (-30%)
           </div>
           <div className="font-mono font-bold text-rose-600 dark:text-rose-400">
@@ -424,12 +424,12 @@ export function DcBiasCurveCard({
           </div>
         </div>
         <div className="px-1.5 py-0.5">
-          <div className="text-[10px] text-slate-500 dark:text-slate-400">
+          <div className="text-2xs text-slate-500 dark:text-slate-400">
             L @ I_ocp ({result.effectiveIOcp_A.toFixed(1)}A)
           </div>
           <div className={`font-mono font-bold ${ocpToneCls}`}>
             {fmtInductance(curve.atIOcp.l_uH)}{' '}
-            <span className="text-[10px] font-semibold">
+            <span className="text-2xs font-semibold">
               ({curve.atIOcp.retentionPct.toFixed(0)}%)
             </span>
           </div>
@@ -437,7 +437,7 @@ export function DcBiasCurveCard({
       </div>
 
       {/* Custom X / Y Axis Range Controls */}
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-100 bg-slate-50/70 px-2.5 py-2 text-[11px] dark:border-slate-800 dark:bg-slate-900/50">
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-100 bg-slate-50/70 px-2.5 py-2 text-2xs dark:border-slate-800 dark:bg-slate-900/50">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
           <div className="flex items-center gap-1">
             <span className="font-semibold text-slate-600 dark:text-slate-300">
@@ -496,7 +496,7 @@ export function DcBiasCurveCard({
 
         <div className="flex items-center gap-2">
           {xRangeInvalid || yRangeInvalid ? (
-            <span className="text-[10px] font-semibold text-amber-600 dark:text-amber-400">
+            <span className="text-2xs font-semibold text-amber-600 dark:text-amber-400">
               上限需大于下限
             </span>
           ) : null}
@@ -505,7 +505,7 @@ export function DcBiasCurveCard({
             onClick={handleResetRange}
             disabled={!hasCustomRange}
             title="恢复自动横纵坐标范围"
-            className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-0.5 text-[10px] font-semibold text-slate-600 transition enabled:hover:border-cyan-500/60 enabled:hover:text-cyan-700 disabled:cursor-not-allowed disabled:opacity-45 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:enabled:hover:text-cyan-300"
+            className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-0.5 text-2xs font-semibold text-slate-600 transition enabled:hover:border-cyan-500/60 enabled:hover:text-cyan-700 disabled:cursor-not-allowed disabled:opacity-45 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:enabled:hover:text-cyan-300"
           >
             <RotateCcw className="h-3 w-3" />
             自动范围
@@ -517,7 +517,7 @@ export function DcBiasCurveCard({
       <EChartBox option={option} className="h-64 w-full" />
 
       {/* Engineering Note */}
-      <div className="flex flex-wrap items-center justify-between gap-1 text-[10px] text-slate-400 dark:text-slate-500">
+      <div className="flex flex-wrap items-center justify-between gap-1 text-2xs text-slate-400 dark:text-slate-500">
         <span>
           基于非线性铁氧体 B-H 饱和曲线与气隙磁阻联合求解（计及温度 B_sat(T) 折减）
         </span>

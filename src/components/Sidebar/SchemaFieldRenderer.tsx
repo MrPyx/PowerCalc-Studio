@@ -65,7 +65,7 @@ export function SchemaFieldRenderer({
           >
             {field.label}
           </span>
-          <span className="font-mono text-[11px] text-cyan-700 dark:text-cyan-400">
+          <span className="font-mono text-2xs text-cyan-700 dark:text-cyan-400">
             相移 {phaseAngle}°
           </span>
         </div>
@@ -87,7 +87,7 @@ export function SchemaFieldRenderer({
                 >
                   <span className="font-mono text-xs font-bold">{opt.label}</span>
                   {opt.hint ? (
-                    <span className="font-mono text-[10px] opacity-75">
+                    <span className="font-mono text-2xs opacity-75">
                       {opt.hint}
                     </span>
                   ) : null}
@@ -98,7 +98,7 @@ export function SchemaFieldRenderer({
 
           {/* Extension stepper for N > 4 */}
           <div className="flex flex-col items-center rounded-lg border border-slate-200 bg-slate-50 px-1.5 py-0.5 dark:border-slate-800 dark:bg-slate-900">
-            <span className="text-[9px] text-slate-400">扩展相</span>
+            <span className="text-2xs text-slate-400">扩展相</span>
             <div className="flex items-center gap-1">
               <button
                 type="button"
@@ -195,7 +195,7 @@ export function SchemaFieldRenderer({
             <span>{field.label}</span>
             {enabled && field.toggleActiveBadge ? (
               <span
-                className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-semibold ${activeBadgeCls}`}
+                className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-2xs font-semibold ${activeBadgeCls}`}
               >
                 <span className={`h-1.5 w-1.5 rounded-full ${activeDotCls}`} />
                 {field.toggleActiveBadge}
@@ -203,7 +203,7 @@ export function SchemaFieldRenderer({
             ) : null}
           </div>
           {field.toggleDescription ? (
-            <p className="mt-0.5 text-[10px] leading-snug text-slate-500 dark:text-slate-400">
+            <p className="mt-0.5 text-2xs leading-snug text-slate-500 dark:text-slate-400">
               {field.toggleDescription}
             </p>
           ) : null}

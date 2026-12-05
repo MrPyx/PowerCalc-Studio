@@ -2,7 +2,9 @@ import { useMemo, useState } from 'react';
 import type * as echarts from 'echarts';
 import type { TopologyStressResult } from '../../types/topology';
 import { EChartBox } from './EChartBox';
+import { getChartThemeTokens } from './echartsCore';
 import { CollapsibleSection } from './CollapsibleSection';
+import { SegmentedControl } from '../ui';
 
 interface WaveformChartProps {
   stress: TopologyStressResult;
@@ -59,11 +61,13 @@ export function WaveformChart({ stress, isDark }: WaveformChartProps) {
 
   const option = useMemo<echarts.EChartsOption>(() => {
     const wf = stress.waveforms;
-    const textColor = isDark ? '#94a3b8' : '#475569';
-    const gridColor = isDark ? 'rgba(51, 65, 85, 0.45)' : 'rgba(203, 213, 225, 0.7)';
-    const tooltipBg = isDark ? 'rgba(15, 23, 42, 0.96)' : 'rgba(255, 255, 255, 0.96)';
-    const tooltipBorder = isDark ? '#334155' : '#cbd5e1';
-    const tooltipTextColor = isDark ? '#e2e8f0' : '#0f172a';
+    const {
+      textColor,
+      gridColor,
+      tooltipBg,
+      tooltipBorder,
+      tooltipTextColor,
+    } = getChartThemeTokens(isDark);
 
     if (!stress.valid || !wf) {
       return {
@@ -309,30 +313,15 @@ export function WaveformChart({ stress, isDark }: WaveformChartProps) {
           : '展示高压侧与低压侧母线电容交流纹波电流波形（均方根用于精确计算电容 ESR 损耗，悬停图例查看统计）'
       }
       actions={
-        <div className="flex rounded-lg border border-slate-200 bg-slate-100 p-0.5 dark:border-slate-700 dark:bg-slate-900">
-          <button
-            type="button"
-            onClick={() => setViewMode('inductor')}
-            className={`rounded-md px-2.5 py-1 text-xs font-semibold transition ${
-              viewMode === 'inductor'
-                ? 'bg-white text-cyan-700 shadow-sm dark:bg-cyan-500/20 dark:text-cyan-300'
-                : 'text-slate-500 hover:text-slate-800 dark:text-slate-400'
-            }`}
-          >
-            多相电感电流
-          </button>
-          <button
-            type="button"
-            onClick={() => setViewMode('capacitor')}
-            className={`rounded-md px-2.5 py-1 text-xs font-semibold transition ${
-              viewMode === 'capacitor'
-                ? 'bg-white text-cyan-700 shadow-sm dark:bg-cyan-500/20 dark:text-cyan-300'
-                : 'text-slate-500 hover:text-slate-800 dark:text-slate-400'
-            }`}
-          >
-            母线电容纹波电流
-          </button>
-        </div>
+        <SegmentedControl
+          ariaLabel="波形视图切换"
+          value={viewMode}
+          onChange={setViewMode}
+          options={[
+            { value: 'inductor', label: '多相电感电流' },
+            { value: 'capacitor', label: '母线电容纹波电流' },
+          ]}
+        />
       }
     >
       <EChartBox option={option} className="h-[320px] w-full" />

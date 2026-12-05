@@ -62,10 +62,10 @@ export function MagneticsCalcPanel({
 }) {
   return (
     <div
-      className={`lab-rise rounded-lg border border-cyan-500/25 bg-slate-50/95 p-3 text-left dark:border-cyan-500/20 dark:bg-[#0a1220] ${className}`}
+      className={`lab-rise rounded-lg border border-cyan-500/25 bg-slate-50/95 p-3 text-left dark:border-cyan-500/20 dark:bg-surface-inset ${className}`}
     >
       <div className="mb-2 flex items-center justify-between gap-2">
-        <div className="flex min-w-0 items-center gap-1.5 text-[10px] font-bold tracking-wider text-cyan-700 dark:text-cyan-300">
+        <div className="flex min-w-0 items-center gap-1.5 text-2xs font-bold tracking-wider text-cyan-700 dark:text-cyan-300">
           <Sigma className="h-3 w-3 shrink-0" />
           <span className="truncate">
             {title ? `${title} · 计算方法与计算过程` : '计算方法与计算过程'}
@@ -78,27 +78,27 @@ export function MagneticsCalcPanel({
               e.stopPropagation();
               onClose();
             }}
-            className="flex shrink-0 items-center gap-0.5 rounded-md px-1.5 py-0.5 text-[10px] font-semibold leading-none text-slate-500 transition hover:bg-slate-200/70 hover:text-slate-700 dark:text-slate-400 dark:hover:bg-slate-700/60 dark:hover:text-slate-200"
+            className="flex shrink-0 items-center gap-0.5 rounded-md px-1.5 py-0.5 text-2xs font-semibold leading-none text-slate-500 transition hover:bg-slate-200/70 hover:text-slate-700 dark:text-slate-400 dark:hover:bg-slate-700/60 dark:hover:text-slate-200"
           >
             <ChevronUp className="h-3 w-3" />
             收起
           </button>
         ) : null}
       </div>
-      <div className="break-words rounded-md border border-slate-200 bg-white px-2.5 py-1.5 font-mono text-[11px] font-semibold text-slate-800 dark:border-slate-700/70 dark:bg-slate-900 dark:text-cyan-200">
+      <div className="break-words rounded-md border border-slate-200 bg-white px-2.5 py-1.5 font-mono text-2xs font-semibold text-slate-800 dark:border-slate-700/70 dark:bg-slate-900 dark:text-cyan-200">
         {detail.formula}
       </div>
       <ol className="mt-2.5 space-y-2">
         {detail.steps.map((s, i) => (
           <li key={i} className="flex gap-2">
-            <span className="mt-px flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-cyan-500/15 font-mono text-[9px] font-bold text-cyan-700 dark:text-cyan-300">
+            <span className="mt-px flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-cyan-500/15 font-mono text-2xs font-bold text-cyan-700 dark:text-cyan-300">
               {i + 1}
             </span>
             <div className="min-w-0">
-              <div className="text-[10px] text-slate-500 dark:text-slate-400">
+              <div className="text-2xs text-slate-500 dark:text-slate-400">
                 {s.label}
               </div>
-              <div className="break-words font-mono text-[11px] leading-relaxed tabular-nums text-slate-800 dark:text-slate-200">
+              <div className="break-words font-mono text-2xs leading-relaxed tabular-nums text-slate-800 dark:text-slate-200">
                 {s.expr}
               </div>
             </div>
@@ -106,7 +106,7 @@ export function MagneticsCalcPanel({
         ))}
       </ol>
       {detail.note ? (
-        <p className="mt-2.5 border-t border-slate-200/80 pt-2 text-[10px] leading-relaxed text-slate-500 dark:border-slate-800 dark:text-slate-400">
+        <p className="mt-2.5 border-t border-slate-200/80 pt-2 text-2xs leading-relaxed text-slate-500 dark:border-slate-800 dark:text-slate-400">
           {detail.note}
         </p>
       ) : null}
@@ -133,9 +133,9 @@ export function CalcRevealButton({
           e.stopPropagation();
           onToggle();
         }}
-        className={`lab-rise inline-flex items-center gap-1 rounded-md border border-cyan-500/50 px-1.5 py-0.5 text-[10px] font-bold leading-none text-cyan-700 transition hover:bg-cyan-500/25 dark:border-cyan-400/50 dark:text-cyan-300 ${
+        className={`lab-rise inline-flex items-center gap-1 rounded-md border border-cyan-500/50 px-1.5 py-0.5 text-2xs font-bold leading-none text-cyan-700 transition hover:bg-cyan-500/25 dark:border-cyan-400/50 dark:text-cyan-300 ${
           floating
-            ? 'bg-white/95 shadow-sm backdrop-blur-sm dark:bg-[#0e1726]/95'
+            ? 'bg-white/95 shadow-sm backdrop-blur-sm dark:bg-surface-card/95'
             : 'bg-cyan-500/10'
         }`}
       >
@@ -152,9 +152,9 @@ export function CalcRevealButton({
           e.stopPropagation();
           onToggle();
         }}
-        className={`inline-flex items-center gap-0.5 rounded-md px-1.5 py-0.5 text-[10px] font-semibold leading-none text-slate-500 transition hover:bg-slate-200/70 hover:text-slate-700 dark:text-slate-400 dark:hover:bg-slate-700/60 dark:hover:text-slate-200 ${
+        className={`inline-flex items-center gap-0.5 rounded-md px-1.5 py-0.5 text-2xs font-semibold leading-none text-slate-500 transition hover:bg-slate-200/70 hover:text-slate-700 dark:text-slate-400 dark:hover:bg-slate-700/60 dark:hover:text-slate-200 ${
           floating
-            ? 'border border-cyan-500/30 bg-white/95 shadow-sm backdrop-blur-sm dark:bg-[#0e1726]/95'
+            ? 'border border-cyan-500/30 bg-white/95 shadow-sm backdrop-blur-sm dark:bg-surface-card/95'
             : ''
         }`}
       >

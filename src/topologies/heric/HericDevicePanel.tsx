@@ -73,8 +73,9 @@ function presetToBypassPatch(preset: MosfetPreset): Partial<HericParams> {
   };
 }
 
-const selectCls =
-  'w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 outline-none focus:border-cyan-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100';
+const selectBaseCls =
+  'rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 outline-none focus:border-cyan-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100';
+const selectCls = `w-full ${selectBaseCls}`;
 
 export function HericDevicePanel({
   params,
@@ -245,9 +246,9 @@ export function HericDevicePanel({
   return (
     <div className="space-y-3">
       {/* Derived Quick Strip */}
-      <div className="grid grid-cols-3 gap-1.5 rounded-xl border border-slate-200 bg-white p-2.5 text-center shadow-sm dark:border-slate-800 dark:bg-[#0e1726]">
+      <div className="grid grid-cols-3 gap-1.5 rounded-xl border border-slate-200 bg-white p-2.5 text-center shadow-sm dark:border-slate-800 dark:bg-surface-card">
         <div className="rounded-lg bg-slate-50 px-1.5 py-1.5 dark:bg-slate-900/80">
-          <div className="text-[10px] text-slate-500 dark:text-slate-400">
+          <div className="text-2xs text-slate-500 dark:text-slate-400">
             调制度 M
           </div>
           <div
@@ -261,7 +262,7 @@ export function HericDevicePanel({
           </div>
         </div>
         <div className="rounded-lg bg-slate-50 px-1.5 py-1.5 dark:bg-slate-900/80">
-          <div className="text-[10px] text-slate-500 dark:text-slate-400">
+          <div className="text-2xs text-slate-500 dark:text-slate-400">
             总电感 L_tot
           </div>
           <div className="mt-0.5 font-mono text-xs font-bold tabular-nums text-emerald-700 dark:text-emerald-300">
@@ -269,7 +270,7 @@ export function HericDevicePanel({
           </div>
         </div>
         <div className="rounded-lg bg-slate-50 px-1.5 py-1.5 dark:bg-slate-900/80">
-          <div className="text-[10px] text-slate-500 dark:text-slate-400">
+          <div className="text-2xs text-slate-500 dark:text-slate-400">
             共模电压 V_CM
           </div>
           <div className="mt-0.5 font-mono text-xs font-bold tabular-nums text-amber-700 dark:text-amber-300">
@@ -279,7 +280,7 @@ export function HericDevicePanel({
       </div>
 
       {/* 1. MOSFET Device Presets (Main Bridge Q1-Q4 & AC Bypass Q5-Q6) */}
-      <section className="rounded-xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-[#0e1726]">
+      <section className="rounded-xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-surface-card">
         <button
           type="button"
           onClick={() => setOpenSection((s) => ({ ...s, mosfet: !s.mosfet }))}
@@ -326,18 +327,18 @@ export function HericDevicePanel({
             </div>
 
             <div className="space-y-1">
-              <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
+              <div className="flex items-center justify-between text-2xs text-slate-500 dark:text-slate-400">
                 <span>复用 MOSFET 预设库</span>
                 <div className="flex items-center gap-2">
                   {activePreset?.params.vdsMax_V ? (
-                    <span className="font-mono text-[10px] text-cyan-700 dark:text-cyan-400">
+                    <span className="font-mono text-2xs text-cyan-700 dark:text-cyan-400">
                       耐压 {activePreset.params.vdsMax_V}V
                     </span>
                   ) : null}
                   <button
                     type="button"
                     onClick={() => setManagerOpen(true)}
-                    className="flex items-center gap-1 rounded-md border border-slate-200 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600 transition hover:border-cyan-500/60 hover:text-cyan-700 dark:border-slate-700 dark:text-slate-300 dark:hover:border-cyan-400/60 dark:hover:text-cyan-300"
+                    className="flex items-center gap-1 rounded-md border border-slate-200 px-1.5 py-0.5 text-2xs font-semibold text-slate-600 transition hover:border-cyan-500/60 hover:text-cyan-700 dark:border-slate-700 dark:text-slate-300 dark:hover:border-cyan-400/60 dark:hover:text-cyan-300"
                   >
                     <Settings2 className="h-3 w-3" />
                     管理预设
@@ -534,7 +535,7 @@ export function HericDevicePanel({
               </div>
             )}
 
-            <div className="rounded-lg border border-cyan-500/20 bg-cyan-500/5 px-2.5 py-1.5 text-[10.5px] leading-relaxed text-slate-600 dark:text-slate-400">
+            <div className="rounded-lg border border-cyan-500/20 bg-cyan-500/5 px-2.5 py-1.5 text-2xs leading-relaxed text-slate-600 dark:text-slate-400">
               {activeGroup === 'main' ? (
                 <>
                   主全桥 Q1~Q4（共 {4 * nParMain} 颗）承担高频 PWM 斩波与能量传输；每半周期两管串联导通。
@@ -550,7 +551,7 @@ export function HericDevicePanel({
       </section>
 
       {/* 2. Symmetric Output Filter Inductors Lf1 / Lf2 (Reusing Magnetics Catalog & Inductor Presets) */}
-      <section className="rounded-xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-[#0e1726]">
+      <section className="rounded-xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-surface-card">
         <button
           type="button"
           onClick={() =>
@@ -575,13 +576,13 @@ export function HericDevicePanel({
           <div className="space-y-2.5 border-t border-slate-100 p-3.5 dark:border-slate-800/80">
             {/* Quick import from shared inductor preset library */}
             <div className="space-y-1">
-              <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
+              <div className="flex items-center justify-between text-2xs text-slate-500 dark:text-slate-400">
                 <span>复用电感预设库（单颗磁件）</span>
                 <button
                   type="button"
                   onClick={() => onOpenMagneticsDesigner?.()}
                   title="在独立磁件工作台中设计或编辑电感预设"
-                  className="flex items-center gap-1 rounded-md border border-indigo-500/40 bg-indigo-500/10 px-1.5 py-0.5 text-[10px] font-semibold text-indigo-700 transition hover:bg-indigo-500/20 dark:border-indigo-400/40 dark:text-indigo-300"
+                  className="flex items-center gap-1 rounded-md border border-indigo-500/40 bg-indigo-500/10 px-1.5 py-0.5 text-2xs font-semibold text-indigo-700 transition hover:bg-indigo-500/20 dark:border-indigo-400/40 dark:text-indigo-300"
                 >
                   <Magnet className="h-3 w-3" />
                   设计 / 管理
@@ -605,7 +606,7 @@ export function HericDevicePanel({
 
             {/* Loss mode toggle */}
             <div className="flex items-center justify-between">
-              <span className="text-[11px] text-slate-500 dark:text-slate-400">
+              <span className="text-2xs text-slate-500 dark:text-slate-400">
                 铁损计算模式
               </span>
               <div className="flex rounded-md border border-slate-200 bg-white p-0.5 dark:border-slate-700 dark:bg-slate-950">
@@ -619,7 +620,7 @@ export function HericDevicePanel({
                     key={opt.value}
                     type="button"
                     onClick={() => onChangeParams({ lfLossMode: opt.value })}
-                    className={`rounded px-2 py-0.5 text-[11px] font-medium transition ${
+                    className={`rounded px-2 py-0.5 text-2xs font-medium transition ${
                       params.lfLossMode === opt.value
                         ? 'bg-cyan-500/15 text-cyan-700 dark:text-cyan-300'
                         : 'text-slate-500 dark:text-slate-400'
@@ -638,7 +639,7 @@ export function HericDevicePanel({
                     aria-label="电感磁芯系列"
                     value={coreSeries}
                     onChange={(e) => setCoreSeries(e.target.value)}
-                    className={`${selectCls} w-24 shrink-0`}
+                    className={`${selectBaseCls} w-24 shrink-0`}
                   >
                     <option value="all">全部系列</option>
                     {CORE_SERIES.map((s) => (
@@ -652,7 +653,7 @@ export function HericDevicePanel({
                     value={coreSearch}
                     onChange={(e) => setCoreSearch(e.target.value)}
                     placeholder="搜索磁芯，如 PQ40、EE42…"
-                    className={`${selectCls} min-w-0 flex-1`}
+                    className={`${selectBaseCls} min-w-0 flex-1`}
                   />
                 </div>
                 <select
@@ -675,7 +676,7 @@ export function HericDevicePanel({
                   ))}
                 </select>
                 {selectedCore ? (
-                  <div className="flex flex-wrap gap-x-2.5 gap-y-0.5 rounded bg-slate-50 px-2 py-1 font-mono text-[10px] text-slate-500 dark:bg-slate-950 dark:text-slate-400">
+                  <div className="flex flex-wrap gap-x-2.5 gap-y-0.5 rounded bg-slate-50 px-2 py-1 font-mono text-2xs text-slate-500 dark:bg-slate-950 dark:text-slate-400">
                     <span>Ae {params.lfAe_mm2}mm²</span>
                     <span>Ve {(params.lfVe_mm3 / 1000).toFixed(2)}cm³</span>
                     {selectedMat ? (
@@ -688,7 +689,7 @@ export function HericDevicePanel({
 
                 <div className="grid grid-cols-2 gap-2">
                   <label className="block space-y-1">
-                    <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                    <span className="text-2xs text-slate-500 dark:text-slate-400">
                       磁芯材料
                     </span>
                     <select
@@ -753,7 +754,7 @@ export function HericDevicePanel({
       </section>
 
       {/* 3. Output Filter Capacitor Cf & Thermal */}
-      <section className="rounded-xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-[#0e1726]">
+      <section className="rounded-xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-surface-card">
         <button
           type="button"
           onClick={() =>

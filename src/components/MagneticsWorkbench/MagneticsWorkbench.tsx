@@ -42,11 +42,14 @@ import {
   type PresetFolder,
 } from '../../presets/presetFolders';
 import type { InductorParams } from '../../types/components';
+import type { MagneticsComparisonSnapshot } from '../../types/comparisonWorkspace';
+import { extractMagneticsSnapshot } from '../../utils/magneticsSnapshotExtractor';
 import { PRESET_LIBRARIES_UPDATED_EVENT } from '../../utils/presetBundleIO';
 import {
   notifyInductorLibraryUpdated,
   type TopologyInductorContext,
 } from '../../utils/topologyMagneticsBridge';
+import { ComparisonDrawer } from '../ComparisonWorkspace/ComparisonDrawer';
 import { DcBiasCurveCard } from './DcBiasCurveCard';
 import {
   CalcPanelTray,
@@ -78,6 +81,12 @@ interface MagneticsWorkbenchProps {
   onApplyPresetToTopology: (preset: InductorPreset) => void;
   onBackToTopology: () => void;
   onNotify: (kind: 'success' | 'error', text: string) => void;
+  comparisonSnapshots: MagneticsComparisonSnapshot[];
+  onChangeComparisonSnapshots: (
+    updater:
+      | MagneticsComparisonSnapshot[]
+      | ((prev: MagneticsComparisonSnapshot[]) => MagneticsComparisonSnapshot[]),
+  ) => void;
 }
 
 function makePresetId(): string {
@@ -111,6 +120,8 @@ export function MagneticsWorkbench({
   onApplyPresetToTopology,
   onBackToTopology,
   onNotify,
+  comparisonSnapshots,
+  onChangeComparisonSnapshots,
 }: MagneticsWorkbenchProps) {
   const initialPreset = presets[0] ?? null;
 
@@ -637,7 +648,35 @@ export function MagneticsWorkbench({
               badge: 'bg-rose-500/15 text-rose-700 dark:text-rose-300',
             };
 
+  const handleSaveToComparison = () => {
+    const snap = extractMagneticsSnapshot({
+      designInput,
+      result,
+      sourceLabel: label,
+      sourceSubtitle: subtitle,
+      existingCount: comparisonSnapshots.length,
+    });
+    onChangeComparisonSnapshots((prev) => [...prev, snap]);
+    onNotify('success', `已保存到磁件对比工作区：${snap.name}`);
+  };
+
+  const handleLoadComparisonSnapshot = (snap: MagneticsComparisonSnapshot) => {
+    setActivePresetId(null);
+    setLabel(snap.sourceLabel ?? snap.name);
+    setSubtitle(snap.sourceSubtitle ?? snap.note);
+    setDesignInput({
+      targetInductance_uH: snap.designInput.targetInductance_uH,
+      core: { ...snap.designInput.core },
+      winding: { ...snap.designInput.winding },
+      bobbin: { ...snap.designInput.bobbin },
+      operating: { ...snap.designInput.operating },
+      rth_CPerW: snap.designInput.rth_CPerW,
+    });
+    onNotify('success', `已载入磁件方案参数：${snap.name}`);
+  };
+
   return (
+    <>
     <div className="mx-auto flex w-full max-w-[1920px] flex-1 flex-col gap-4 p-4 lg:flex-row">
       {/* Left Sidebar: Core / Winding / Bobbin / Operating Inputs */}
       <aside className="lab-scroll w-full shrink-0 space-y-3 lg:sticky lg:top-[68px] lg:max-h-[calc(100vh-84px)] lg:w-[390px] lg:overflow-y-auto lg:pr-1 xl:w-[410px]">
@@ -650,13 +689,13 @@ export function MagneticsWorkbench({
             <button
               type="button"
               onClick={onBackToTopology}
-              className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-0.5 text-[10px] font-semibold text-slate-600 transition hover:border-cyan-500/50 hover:text-cyan-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
+              className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-0.5 text-2xs font-semibold text-slate-600 transition hover:border-cyan-500/50 hover:text-cyan-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
             >
               <ArrowLeft className="h-3 w-3" />
               返回拓扑
             </button>
           </div>
-          <p className="mt-1 text-[11px] leading-relaxed text-slate-600 dark:text-slate-400">
+          <p className="mt-1 text-2xs leading-relaxed text-slate-600 dark:text-slate-400">
             基于佰磁磁芯尺寸库与材料库，实时校核铜扁线/利兹线绕制适配、线圈长度、DCR/Rac、电密、气隙与损耗，保存后可在各拓扑中直接调用。
           </p>
         </div>
@@ -675,19 +714,25 @@ export function MagneticsWorkbench({
       {/* Right Dashboard: Action Bar, Warnings, KPIs, Detailed Breakdown, Saved Library */}
       <main className="min-w-0 flex-1 space-y-4">
         {/* Top Design Identity & Save/Sync Bar */}
-        <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-[#0e1726]">
-          <div className="flex flex-col gap-3 xl:flex-row xl:items-end xl:justify-between">
-            <div
-              className={`grid min-w-0 flex-1 grid-cols-1 gap-2.5 ${
-                folders.length > 0 ? 'sm:grid-cols-3' : 'sm:grid-cols-2'
-              }`}
-            >
-              <label className="block space-y-1">
-                <div className="flex items-center justify-between">
-                  <span className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-600 dark:text-slate-300">
-                    <span>磁件名称</span>
+        <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-surface-card">
+          <div className="space-y-3">
+            {/* Row 1: Identity Inputs */}
+            <div className="grid grid-cols-1 items-end gap-3 md:grid-cols-12">
+              <div
+                className={`min-w-0 space-y-1.5 ${
+                  folders.length > 0 ? 'md:col-span-5' : 'md:col-span-6'
+                }`}
+              >
+                <div className="flex min-h-[20px] flex-wrap items-center justify-between gap-x-2 gap-y-1">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <label
+                      htmlFor="magnetics-design-name"
+                      className="whitespace-nowrap text-2xs font-semibold text-slate-600 dark:text-slate-300"
+                    >
+                      磁件名称
+                    </label>
                     <span
-                      className={`rounded-full px-1.5 py-px text-[10px] font-bold ${
+                      className={`whitespace-nowrap rounded-full px-2 py-0.5 text-2xs font-bold leading-none ${
                         activePreset
                           ? 'bg-indigo-500/15 text-indigo-700 dark:text-indigo-300'
                           : 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
@@ -696,54 +741,72 @@ export function MagneticsWorkbench({
                       {activePreset ? '编辑已有预设' : '新建磁件'}
                     </span>
                     {isDirty && activePreset ? (
-                      <span className="text-[10px] font-medium text-amber-600 dark:text-amber-400">
-                        · 未保存
+                      <span className="inline-flex items-center gap-1 whitespace-nowrap text-2xs font-medium text-amber-600 dark:text-amber-400">
+                        <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
+                        未保存
                       </span>
                     ) : null}
-                  </span>
+                  </div>
                   <button
                     type="button"
                     onClick={handleAutoName}
-                    className="inline-flex items-center gap-0.5 text-[10px] font-semibold text-cyan-600 hover:underline dark:text-cyan-400"
+                    className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md px-1.5 py-0.5 text-2xs font-semibold text-cyan-600 transition hover:bg-cyan-500/10 dark:text-cyan-400"
                   >
-                    <Sparkles className="h-2.5 w-2.5" />
+                    <Sparkles className="h-3 w-3 shrink-0" />
                     自动命名
                   </button>
                 </div>
                 <input
+                  id="magnetics-design-name"
                   type="text"
                   value={label}
                   onChange={(e) => setLabel(e.target.value)}
                   placeholder="留空保存时将按感量/磁芯/线规自动命名"
-                  className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-900 outline-none focus:border-indigo-500 focus:bg-white dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                  className="h-9 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-xs font-semibold text-slate-900 outline-none transition focus:border-indigo-500 focus:bg-white dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
                 />
-              </label>
+              </div>
 
-              <label className="block space-y-1">
-                <span className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300">
-                  备注 / 应用场景
-                </span>
+              <div
+                className={`min-w-0 space-y-1.5 ${
+                  folders.length > 0 ? 'md:col-span-4' : 'md:col-span-6'
+                }`}
+              >
+                <div className="flex min-h-[20px] items-center">
+                  <label
+                    htmlFor="magnetics-design-subtitle"
+                    className="whitespace-nowrap text-2xs font-semibold text-slate-600 dark:text-slate-300"
+                  >
+                    备注 / 应用场景
+                  </label>
+                </div>
                 <input
+                  id="magnetics-design-subtitle"
                   type="text"
                   value={subtitle}
                   onChange={(e) => setSubtitle(e.target.value)}
                   placeholder="例如：48V→24V 1kW 交错半桥电感"
-                  className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs text-slate-800 outline-none focus:border-indigo-500 focus:bg-white dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                  className="h-9 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-xs text-slate-800 outline-none transition focus:border-indigo-500 focus:bg-white dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
                 />
-              </label>
+              </div>
 
               {folders.length > 0 ? (
-                <label className="block space-y-1">
-                  <span className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300">
-                    所属文件夹
-                  </span>
+                <div className="min-w-0 space-y-1.5 md:col-span-3">
+                  <div className="flex min-h-[20px] items-center">
+                    <label
+                      htmlFor="magnetics-design-folder"
+                      className="whitespace-nowrap text-2xs font-semibold text-slate-600 dark:text-slate-300"
+                    >
+                      所属文件夹
+                    </label>
+                  </div>
                   <select
+                    id="magnetics-design-folder"
                     aria-label="选择电感所属文件夹"
                     value={validFolderId ?? ''}
                     onChange={(e) =>
                       setFolderId(e.target.value ? e.target.value : undefined)
                     }
-                    className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-medium text-slate-800 outline-none focus:border-indigo-500 focus:bg-white dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                    className="h-9 w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-xs font-medium text-slate-800 outline-none transition focus:border-indigo-500 focus:bg-white dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
                   >
                     <option value="">未分类（根目录）</option>
                     {folders.map((f) => (
@@ -752,66 +815,86 @@ export function MagneticsWorkbench({
                       </option>
                     ))}
                   </select>
-                </label>
+                </div>
               ) : null}
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
-              {topologyContext.supported ? (
+            {/* Row 2: Action Bar */}
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3 dark:border-slate-800/80">
+              <div className="flex flex-wrap items-center gap-2">
+                {topologyContext.supported ? (
+                  <button
+                    type="button"
+                    onClick={handleImportTopologyOperating}
+                    title={`导入当前「${topologyContext.topologyLabel}」电感工况：${topologyContext.summaryText}`}
+                    className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-cyan-500/40 bg-cyan-500/10 px-3 py-1.5 text-xs font-semibold text-cyan-700 transition hover:bg-cyan-500/20 dark:text-cyan-300"
+                  >
+                    <ArrowDownToLine className="h-3.5 w-3.5 shrink-0" />
+                    导入「{topologyContext.topologyLabel}」工况
+                  </button>
+                ) : null}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
-                  onClick={handleImportTopologyOperating}
-                  title={`导入当前「${topologyContext.topologyLabel}」电感工况：${topologyContext.summaryText}`}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-cyan-500/40 bg-cyan-500/10 px-3 py-1.5 text-xs font-semibold text-cyan-700 transition hover:bg-cyan-500/20 dark:text-cyan-300"
+                  onClick={() => saveCurrentDesign(false)}
+                  className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-bold text-white transition ${
+                    savedFlash
+                      ? 'bg-emerald-600'
+                      : 'bg-indigo-600 hover:bg-indigo-500'
+                  }`}
                 >
-                  <ArrowDownToLine className="h-3.5 w-3.5" />
-                  导入「{topologyContext.topologyLabel}」工况
+                  {savedFlash ? (
+                    <>
+                      <Check className="h-3.5 w-3.5 shrink-0" />
+                      已保存
+                    </>
+                  ) : (
+                    <>
+                      <Save className="h-3.5 w-3.5 shrink-0" />
+                      {activePreset ? '保存修改' : '保存到磁件库'}
+                    </>
+                  )}
                 </button>
-              ) : null}
 
-              <button
-                type="button"
-                onClick={() => saveCurrentDesign(false)}
-                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold text-white transition ${
-                  savedFlash
-                    ? 'bg-emerald-600'
-                    : 'bg-indigo-600 hover:bg-indigo-500'
-                }`}
-              >
-                {savedFlash ? (
-                  <>
-                    <Check className="h-3.5 w-3.5" />
-                    已保存
-                  </>
-                ) : (
-                  <>
-                    <Save className="h-3.5 w-3.5" />
-                    {activePreset ? '保存修改' : '保存到磁件库'}
-                  </>
-                )}
-              </button>
+                {activePreset ? (
+                  <button
+                    type="button"
+                    onClick={() => saveCurrentDesign(true)}
+                    className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 transition hover:border-indigo-500/50 hover:text-indigo-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:text-indigo-300"
+                  >
+                    <CopyPlus className="h-3.5 w-3.5 shrink-0" />
+                    另存为新磁件
+                  </button>
+                ) : null}
 
-              {activePreset ? (
                 <button
                   type="button"
-                  onClick={() => saveCurrentDesign(true)}
-                  className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 transition hover:border-indigo-500/50 hover:text-indigo-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:text-indigo-300"
+                  onClick={handleSaveToComparison}
+                  title="将当前磁件参数及窗口适配、磁密、损耗与温升结果保存到下方磁件对比工作区"
+                  className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-indigo-500/40 bg-indigo-500/10 px-3 py-1.5 text-xs font-semibold text-indigo-700 transition hover:bg-indigo-500/20 dark:border-indigo-400/40 dark:bg-indigo-500/15 dark:text-indigo-300 dark:hover:bg-indigo-500/25"
                 >
-                  <CopyPlus className="h-3.5 w-3.5" />
-                  另存为新磁件
+                  <Layers className="h-3.5 w-3.5 shrink-0" />
+                  <span>保存磁件到对比区</span>
+                  {comparisonSnapshots.length > 0 ? (
+                    <span className="rounded-full bg-indigo-600/20 px-1.5 py-px font-mono text-2xs font-bold text-indigo-800 dark:bg-indigo-400/20 dark:text-indigo-200">
+                      {comparisonSnapshots.length}
+                    </span>
+                  ) : null}
                 </button>
-              ) : null}
 
-              {topologyContext.supported ? (
-                <button
-                  type="button"
-                  onClick={handleSaveAndApply}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white transition hover:bg-emerald-500"
-                >
-                  <Zap className="h-3.5 w-3.5" />
-                  保存并应用到当前拓扑
-                </button>
-              ) : null}
+                {topologyContext.supported ? (
+                  <button
+                    type="button"
+                    onClick={handleSaveAndApply}
+                    className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white transition hover:bg-emerald-500"
+                  >
+                    <Zap className="h-3.5 w-3.5 shrink-0" />
+                    保存并应用到当前拓扑
+                  </button>
+                ) : null}
+              </div>
             </div>
           </div>
         </section>
@@ -844,7 +927,7 @@ export function MagneticsWorkbench({
         ) : null}
 
         {/* Calculation Inspection Hint Bar */}
-        <div className="flex flex-wrap items-center justify-between gap-2 px-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+        <div className="flex flex-wrap items-center justify-between gap-2 px-0.5 text-2xs text-slate-500 dark:text-slate-400">
           <div className="flex items-center gap-1.5">
             <Timer className="h-3.5 w-3.5 text-cyan-600 dark:text-cyan-400" />
             <span>
@@ -855,7 +938,7 @@ export function MagneticsWorkbench({
             <button
               type="button"
               onClick={collapseAllCalcs}
-              className="inline-flex items-center gap-1 rounded-md border border-cyan-500/35 bg-cyan-500/10 px-2 py-0.5 text-[10px] font-semibold text-cyan-700 transition hover:bg-cyan-500/20 dark:text-cyan-300"
+              className="inline-flex items-center gap-1 rounded-md border border-cyan-500/35 bg-cyan-500/10 px-2 py-0.5 text-2xs font-semibold text-cyan-700 transition hover:bg-cyan-500/20 dark:text-cyan-300"
             >
               <ChevronUp className="h-3 w-3" />
               全部收起 ({expandedCalcIds.size})
@@ -870,9 +953,9 @@ export function MagneticsWorkbench({
             <CalcRevealCard
               expanded={expandedCalcIds.has('kpi-fit')}
               onToggle={() => toggleCalcId('kpi-fit')}
-              className={`rounded-xl border bg-white p-3.5 shadow-sm dark:bg-[#0e1726] ${fitTone.border}`}
+              className={`rounded-xl border bg-white p-3.5 shadow-sm dark:bg-surface-card ${fitTone.border}`}
             >
-              <div className="flex items-center justify-between text-[11px] font-medium text-slate-500 dark:text-slate-400">
+              <div className="flex items-center justify-between text-2xs font-medium text-slate-500 dark:text-slate-400">
                 <span>窗口能否绕下</span>
                 <fitTone.Icon className={`h-4 w-4 ${fitTone.iconCls}`} />
               </div>
@@ -883,7 +966,7 @@ export function MagneticsWorkbench({
                   {fitTone.text}
                 </span>
               </div>
-              <div className="mt-2 font-mono text-[11px] text-slate-500 dark:text-slate-400">
+              <div className="mt-2 font-mono text-2xs text-slate-500 dark:text-slate-400">
                 宽 {Number.isFinite(result.widthUtilPct) ? result.widthUtilPct.toFixed(0) : '∞'}% · 高{' '}
                 {Number.isFinite(result.heightUtilPct) ? result.heightUtilPct.toFixed(0) : '∞'}% · Ku{' '}
                 {(result.copperFillFactor_Ku * 100).toFixed(1)}%
@@ -894,9 +977,9 @@ export function MagneticsWorkbench({
             <CalcRevealCard
               expanded={expandedCalcIds.has('kpi-len')}
               onToggle={() => toggleCalcId('kpi-len')}
-              className="rounded-xl border border-slate-200 bg-white p-3.5 shadow-sm dark:border-slate-800 dark:bg-[#0e1726]"
+              className="rounded-xl border border-slate-200 bg-white p-3.5 shadow-sm dark:border-slate-800 dark:bg-surface-card"
             >
-              <div className="flex items-center justify-between text-[11px] font-medium text-slate-500 dark:text-slate-400">
+              <div className="flex items-center justify-between text-2xs font-medium text-slate-500 dark:text-slate-400">
                 <span>线圈总长度</span>
                 <Ruler className="h-4 w-4 text-cyan-500" />
               </div>
@@ -904,7 +987,7 @@ export function MagneticsWorkbench({
                 {result.totalLength_m.toFixed(3)}
                 <span className="ml-1 text-xs font-medium text-slate-400">m</span>
               </div>
-              <div className="mt-1.5 font-mono text-[11px] text-slate-500 dark:text-slate-400">
+              <div className="mt-1.5 font-mono text-2xs text-slate-500 dark:text-slate-400">
                 MLT {result.avgMlt_mm.toFixed(1)}mm · 线重{' '}
                 {result.conductorWeight_g.toFixed(1)}g
               </div>
@@ -914,16 +997,16 @@ export function MagneticsWorkbench({
             <CalcRevealCard
               expanded={expandedCalcIds.has('kpi-dcr')}
               onToggle={() => toggleCalcId('kpi-dcr')}
-              className="rounded-xl border border-slate-200 bg-white p-3.5 shadow-sm dark:border-slate-800 dark:bg-[#0e1726]"
+              className="rounded-xl border border-slate-200 bg-white p-3.5 shadow-sm dark:border-slate-800 dark:bg-surface-card"
             >
-              <div className="flex items-center justify-between text-[11px] font-medium text-slate-500 dark:text-slate-400">
+              <div className="flex items-center justify-between text-2xs font-medium text-slate-500 dark:text-slate-400">
                 <span>线圈电阻 (25°C)</span>
                 <Zap className="h-4 w-4 text-amber-500" />
               </div>
               <div className="mt-1 font-mono text-xl font-bold text-slate-900 dark:text-slate-50">
                 {formatResistance(result.dcr25_mOhm)}
               </div>
-              <div className="mt-1.5 font-mono text-[11px] text-slate-500 dark:text-slate-400">
+              <div className="mt-1.5 font-mono text-2xs text-slate-500 dark:text-slate-400">
                 热态 {formatResistance(result.dcrHot_mOhm)} · R_ac/R_dc{' '}
                 {result.racOverRdc.toFixed(2)}
               </div>
@@ -933,9 +1016,9 @@ export function MagneticsWorkbench({
             <CalcRevealCard
               expanded={expandedCalcIds.has('kpi-j')}
               onToggle={() => toggleCalcId('kpi-j')}
-              className="rounded-xl border border-slate-200 bg-white p-3.5 shadow-sm dark:border-slate-800 dark:bg-[#0e1726]"
+              className="rounded-xl border border-slate-200 bg-white p-3.5 shadow-sm dark:border-slate-800 dark:bg-surface-card"
             >
-              <div className="flex items-center justify-between text-[11px] font-medium text-slate-500 dark:text-slate-400">
+              <div className="flex items-center justify-between text-2xs font-medium text-slate-500 dark:text-slate-400">
                 <span>线圈电密 J</span>
                 <Gauge className="h-4 w-4 text-indigo-500" />
               </div>
@@ -947,7 +1030,7 @@ export function MagneticsWorkbench({
                   A/mm²
                 </span>
               </div>
-              <div className="mt-1.5 flex items-center justify-between gap-1 text-[10px]">
+              <div className="mt-1.5 flex items-center justify-between gap-1 text-2xs">
                 <span className={`rounded px-1.5 py-0.5 font-semibold ${jTone.badge}`}>
                   {jTone.label}
                 </span>
@@ -961,9 +1044,9 @@ export function MagneticsWorkbench({
             <CalcRevealCard
               expanded={expandedCalcIds.has('kpi-gap')}
               onToggle={() => toggleCalcId('kpi-gap')}
-              className="rounded-xl border border-slate-200 bg-white p-3.5 shadow-sm dark:border-slate-800 dark:bg-[#0e1726]"
+              className="rounded-xl border border-slate-200 bg-white p-3.5 shadow-sm dark:border-slate-800 dark:bg-surface-card"
             >
-              <div className="flex items-center justify-between text-[11px] font-medium text-slate-500 dark:text-slate-400">
+              <div className="flex items-center justify-between text-2xs font-medium text-slate-500 dark:text-slate-400">
                 <span>所需总气隙 l_g</span>
                 <Magnet className="h-4 w-4 text-violet-500" />
               </div>
@@ -977,7 +1060,7 @@ export function MagneticsWorkbench({
                   </span>
                 ) : null}
               </div>
-              <div className="mt-1.5 font-mono text-[11px] text-slate-500 dark:text-slate-400">
+              <div className="mt-1.5 font-mono text-2xs text-slate-500 dark:text-slate-400">
                 B_pk {result.bpk_mT.toFixed(0)}/{result.bsat_mT.toFixed(0)}mT (
                 {(result.saturationRatio * 100).toFixed(0)}%)
               </div>
@@ -987,9 +1070,9 @@ export function MagneticsWorkbench({
             <CalcRevealCard
               expanded={expandedCalcIds.has('kpi-loss')}
               onToggle={() => toggleCalcId('kpi-loss')}
-              className="rounded-xl border border-slate-200 bg-white p-3.5 shadow-sm dark:border-slate-800 dark:bg-[#0e1726]"
+              className="rounded-xl border border-slate-200 bg-white p-3.5 shadow-sm dark:border-slate-800 dark:bg-surface-card"
             >
-              <div className="flex items-center justify-between text-[11px] font-medium text-slate-500 dark:text-slate-400">
+              <div className="flex items-center justify-between text-2xs font-medium text-slate-500 dark:text-slate-400">
                 <span>总损耗 & 估算温升</span>
                 <Flame className="h-4 w-4 text-rose-500" />
               </div>
@@ -997,7 +1080,7 @@ export function MagneticsWorkbench({
                 {result.totalLoss_W.toFixed(2)}
                 <span className="ml-1 text-xs font-medium text-slate-400">W</span>
               </div>
-              <div className="mt-1.5 font-mono text-[11px] text-slate-500 dark:text-slate-400">
+              <div className="mt-1.5 font-mono text-2xs text-slate-500 dark:text-slate-400">
                 ΔT≈{result.tempRise_C.toFixed(1)}°C · T≈
                 {result.estimatedHotSpot_C.toFixed(0)}°C
               </div>
@@ -1014,7 +1097,7 @@ export function MagneticsWorkbench({
         {/* Detailed 2-Column Engineering Breakdown */}
         <section className="grid grid-cols-1 gap-4 xl:grid-cols-2">
           {/* Card A: Winding Geometry, Window Fit & Layer-by-Layer MLT */}
-          <div className="space-y-4 rounded-xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-[#0e1726]">
+          <div className="space-y-4 rounded-xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-surface-card">
             <div className="space-y-2 border-b border-slate-100 pb-2.5 dark:border-slate-800">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
@@ -1028,7 +1111,7 @@ export function MagneticsWorkbench({
                   onToggle={() => toggleCalcId('cardA-pitch')}
                   className="rounded-md border border-transparent px-2 py-0.5"
                 >
-                  <span className="font-mono text-[11px] text-slate-500 dark:text-slate-400">
+                  <span className="font-mono text-2xs text-slate-500 dark:text-slate-400">
                     单匝占宽 {result.turnPitchWidth_mm.toFixed(2)}mm × 层高{' '}
                     {result.layerThickness_mm.toFixed(2)}mm
                   </span>
@@ -1153,7 +1236,7 @@ export function MagneticsWorkbench({
                   onToggle={() => toggleCalcId('geo-aw')}
                   className="rounded-md border border-transparent px-2 py-1.5 hover:bg-white/80 dark:hover:bg-slate-800/60"
                 >
-                  <div className="text-[10px] text-slate-500 dark:text-slate-400">
+                  <div className="text-2xs text-slate-500 dark:text-slate-400">
                     裸窗口面积 A_w
                   </div>
                   <div className="font-mono font-semibold text-slate-800 dark:text-slate-100">
@@ -1166,7 +1249,7 @@ export function MagneticsWorkbench({
                   onToggle={() => toggleCalcId('geo-ku')}
                   className="rounded-md border border-transparent px-2 py-1.5 hover:bg-white/80 dark:hover:bg-slate-800/60"
                 >
-                  <div className="text-[10px] text-slate-500 dark:text-slate-400">
+                  <div className="text-2xs text-slate-500 dark:text-slate-400">
                     裸铜填充系数 K_u
                   </div>
                   <div className="font-mono font-semibold text-slate-800 dark:text-slate-100">
@@ -1179,7 +1262,7 @@ export function MagneticsWorkbench({
                   onToggle={() => toggleCalcId('geo-cap')}
                   className="rounded-md border border-transparent px-2 py-1.5 hover:bg-white/80 dark:hover:bg-slate-800/60"
                 >
-                  <div className="text-[10px] text-slate-500 dark:text-slate-400">
+                  <div className="text-2xs text-slate-500 dark:text-slate-400">
                     单层最多 / 窗口最多
                   </div>
                   <div className="font-mono font-semibold text-slate-800 dark:text-slate-100">
@@ -1192,7 +1275,7 @@ export function MagneticsWorkbench({
                   onToggle={() => toggleCalcId('geo-area')}
                   className="rounded-md border border-transparent px-2 py-1.5 hover:bg-white/80 dark:hover:bg-slate-800/60"
                 >
-                  <div className="text-[10px] text-slate-500 dark:text-slate-400">
+                  <div className="text-2xs text-slate-500 dark:text-slate-400">
                     单根 / 总导体截面积
                   </div>
                   <div className="font-mono font-semibold text-slate-800 dark:text-slate-100">
@@ -1206,7 +1289,7 @@ export function MagneticsWorkbench({
                   onToggle={() => toggleCalcId('geo-len')}
                   className="rounded-md border border-transparent px-2 py-1.5 hover:bg-white/80 dark:hover:bg-slate-800/60"
                 >
-                  <div className="text-[10px] text-slate-500 dark:text-slate-400">
+                  <div className="text-2xs text-slate-500 dark:text-slate-400">
                     绕组净长 / 含引线
                   </div>
                   <div className="font-mono font-semibold text-slate-800 dark:text-slate-100">
@@ -1220,7 +1303,7 @@ export function MagneticsWorkbench({
                   onToggle={() => toggleCalcId('geo-wt')}
                   className="rounded-md border border-transparent px-2 py-1.5 hover:bg-white/80 dark:hover:bg-slate-800/60"
                 >
-                  <div className="text-[10px] text-slate-500 dark:text-slate-400">
+                  <div className="text-2xs text-slate-500 dark:text-slate-400">
                     导体重量 / 总重
                   </div>
                   <div className="font-mono font-semibold text-slate-800 dark:text-slate-100">
@@ -1243,7 +1326,7 @@ export function MagneticsWorkbench({
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
                 <thead>
-                  <tr className="border-b border-slate-100 text-[10px] text-slate-500 dark:border-slate-800 dark:text-slate-400">
+                  <tr className="border-b border-slate-100 text-2xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
                     <th className="py-1.5 font-semibold">层号</th>
                     <th className="px-2 py-1.5 font-semibold">本层匝数</th>
                     <th className="px-2 py-1.5 font-semibold">中心偏置 (mm)</th>
@@ -1253,7 +1336,7 @@ export function MagneticsWorkbench({
                     </th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100 font-mono text-[11px] dark:divide-slate-800/70">
+                <tbody className="divide-y divide-slate-100 font-mono text-2xs dark:divide-slate-800/70">
                   {result.layerDetails.map((row, idx) => {
                     const rowId = `mlt-layer-${row.layerIndex}`;
                     return (
@@ -1317,7 +1400,7 @@ export function MagneticsWorkbench({
           {/* Right Column: Card B + Inductor DC Bias Curve */}
           <div className="flex flex-col gap-4">
             {/* Card B: Electromagnetic, Air Gap & Loss Breakdown */}
-            <div className="space-y-4 rounded-xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-[#0e1726]">
+            <div className="space-y-4 rounded-xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-surface-card">
             <div className="flex items-center justify-between border-b border-slate-100 pb-2.5 dark:border-slate-800">
               <div className="flex items-center gap-2">
                 <Magnet className="h-4 w-4 text-violet-500" />
@@ -1325,7 +1408,7 @@ export function MagneticsWorkbench({
                   磁路气隙、饱和裕量与损耗温升
                 </h3>
               </div>
-              <span className="font-mono text-[11px] text-slate-500 dark:text-slate-400">
+              <span className="font-mono text-2xs text-slate-500 dark:text-slate-400">
                 评估温度 {designInput.operating.operatingTemp_C}°C ·{' '}
                 {designInput.operating.fsw_kHz} kHz
               </span>
@@ -1348,7 +1431,7 @@ export function MagneticsWorkbench({
                       </span>
                       {trigger}
                     </div>
-                    <div className="flex items-center gap-3 font-mono text-[11px]">
+                    <div className="flex items-center gap-3 font-mono text-2xs">
                       <span className="text-slate-600 dark:text-slate-300">
                         B_ac = <strong>{result.bac_mT.toFixed(1)}</strong> mT
                       </span>
@@ -1427,7 +1510,7 @@ export function MagneticsWorkbench({
                           </span>
                           {trigger}
                         </div>
-                        <div className="flex items-center gap-2 font-mono text-[11px]">
+                        <div className="flex items-center gap-2 font-mono text-2xs">
                           <span
                             className={
                               ocpSaturated
@@ -1441,7 +1524,7 @@ export function MagneticsWorkbench({
                             {(result.ocpSaturationRatio * 100).toFixed(1)}%)
                           </span>
                           <span
-                            className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${
+                            className={`rounded px-1.5 py-0.5 text-2xs font-bold ${
                               ocpSaturated
                                 ? 'bg-rose-500/15 text-rose-700 dark:text-rose-300'
                                 : ocpWarn
@@ -1688,7 +1771,7 @@ export function MagneticsWorkbench({
                         </text>
                       </svg>
 
-                      <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-[10px] text-slate-500 dark:text-slate-400">
+                      <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-2xs text-slate-500 dark:text-slate-400">
                         <span>
                           正常裕量：{(bsat - bpk).toFixed(1)} mT
                         </span>
@@ -1727,7 +1810,7 @@ export function MagneticsWorkbench({
                   onToggle={() => toggleCalcId('gap-ungapped')}
                   className="rounded-lg border border-slate-100 p-2.5 dark:border-slate-800"
                 >
-                  <div className="text-[10px] text-slate-500 dark:text-slate-400">
+                  <div className="text-2xs text-slate-500 dark:text-slate-400">
                     未开气隙最大电感
                   </div>
                   <div className="mt-0.5 font-mono text-sm font-bold text-slate-800 dark:text-slate-100">
@@ -1735,7 +1818,7 @@ export function MagneticsWorkbench({
                       ? `${(result.ungappedL_uH / 1000).toFixed(2)} mH`
                       : `${result.ungappedL_uH.toFixed(1)} µH`}
                   </div>
-                  <div className="font-mono text-[10px] text-slate-400">
+                  <div className="font-mono text-2xs text-slate-400">
                     AL₀ = {result.ungappedAl_nH.toFixed(0)} nH/N²
                   </div>
                 </CalcRevealCard>
@@ -1745,14 +1828,14 @@ export function MagneticsWorkbench({
                   onToggle={() => toggleCalcId('gap-lg')}
                   className="rounded-lg border border-slate-100 p-2.5 dark:border-slate-800"
                 >
-                  <div className="text-[10px] text-slate-500 dark:text-slate-400">
+                  <div className="text-2xs text-slate-500 dark:text-slate-400">
                     理想气隙 → 修正气隙 l_g
                   </div>
                   <div className="mt-0.5 font-mono text-sm font-bold text-violet-700 dark:text-violet-300">
                     {result.idealGap_mm.toFixed(2)} →{' '}
                     {result.requiredGap_mm.toFixed(2)} mm
                   </div>
-                  <div className="font-mono text-[10px] text-slate-400">
+                  <div className="font-mono text-2xs text-slate-400">
                     边缘系数 F_f = {result.fringingFactor.toFixed(3)}
                   </div>
                 </CalcRevealCard>
@@ -1762,13 +1845,13 @@ export function MagneticsWorkbench({
                   onToggle={() => toggleCalcId('gap-al')}
                   className="rounded-lg border border-slate-100 p-2.5 dark:border-slate-800"
                 >
-                  <div className="text-[10px] text-slate-500 dark:text-slate-400">
+                  <div className="text-2xs text-slate-500 dark:text-slate-400">
                     开隙后 AL / 有效 μ_e
                   </div>
                   <div className="mt-0.5 font-mono text-sm font-bold text-slate-800 dark:text-slate-100">
                     {result.gappedAl_nH.toFixed(1)} nH/N²
                   </div>
-                  <div className="font-mono text-[10px] text-slate-400">
+                  <div className="font-mono text-2xs text-slate-400">
                     μ_e ≈ {result.effectiveMu.toFixed(1)}
                   </div>
                 </CalcRevealCard>
@@ -1793,7 +1876,7 @@ export function MagneticsWorkbench({
                     onToggle={() => toggleCalcId('loss-delta')}
                     className="rounded-md border border-transparent px-2 py-1.5 hover:bg-white/80 dark:hover:bg-slate-800/60"
                   >
-                    <div className="text-[10px] text-slate-500 dark:text-slate-400">
+                    <div className="text-2xs text-slate-500 dark:text-slate-400">
                       趋肤深度 δ ({designInput.operating.fsw_kHz}kHz)
                     </div>
                     <div className="font-mono font-semibold text-slate-800 dark:text-slate-100">
@@ -1806,7 +1889,7 @@ export function MagneticsWorkbench({
                     onToggle={() => toggleCalcId('loss-fr')}
                     className="rounded-md border border-transparent px-2 py-1.5 hover:bg-white/80 dark:hover:bg-slate-800/60"
                   >
-                    <div className="text-[10px] text-slate-500 dark:text-slate-400">
+                    <div className="text-2xs text-slate-500 dark:text-slate-400">
                       高频系数 R_ac / R_dc
                     </div>
                     <div className="font-mono font-semibold text-slate-800 dark:text-slate-100">
@@ -1819,7 +1902,7 @@ export function MagneticsWorkbench({
                     onToggle={() => toggleCalcId('loss-dcr')}
                     className="rounded-md border border-transparent px-2 py-1.5 hover:bg-white/80 dark:hover:bg-slate-800/60"
                   >
-                    <div className="text-[10px] text-slate-500 dark:text-slate-400">
+                    <div className="text-2xs text-slate-500 dark:text-slate-400">
                       DCR₂₅ / 热态 DCR
                     </div>
                     <div className="font-mono font-semibold text-slate-800 dark:text-slate-100">
@@ -1833,7 +1916,7 @@ export function MagneticsWorkbench({
                     onToggle={() => toggleCalcId('loss-pdc')}
                     className="rounded-md border border-transparent px-2 py-1.5 hover:bg-white/80 dark:hover:bg-slate-800/60"
                   >
-                    <div className="text-[10px] text-slate-500 dark:text-slate-400">
+                    <div className="text-2xs text-slate-500 dark:text-slate-400">
                       直流铜损 P_cu,dc
                     </div>
                     <div className="font-mono font-semibold text-amber-700 dark:text-amber-300">
@@ -1846,7 +1929,7 @@ export function MagneticsWorkbench({
                     onToggle={() => toggleCalcId('loss-pac')}
                     className="rounded-md border border-transparent px-2 py-1.5 hover:bg-white/80 dark:hover:bg-slate-800/60"
                   >
-                    <div className="text-[10px] text-slate-500 dark:text-slate-400">
+                    <div className="text-2xs text-slate-500 dark:text-slate-400">
                       交流铜损 P_cu,ac
                     </div>
                     <div className="font-mono font-semibold text-amber-700 dark:text-amber-300">
@@ -1859,7 +1942,7 @@ export function MagneticsWorkbench({
                     onToggle={() => toggleCalcId('loss-pcore')}
                     className="rounded-md border border-transparent px-2 py-1.5 hover:bg-white/80 dark:hover:bg-slate-800/60"
                   >
-                    <div className="text-[10px] text-slate-500 dark:text-slate-400">
+                    <div className="text-2xs text-slate-500 dark:text-slate-400">
                       磁芯铁损 P_core
                     </div>
                     <div className="font-mono font-semibold text-cyan-700 dark:text-cyan-300">
@@ -1909,7 +1992,7 @@ export function MagneticsWorkbench({
                           title={`磁芯铁损 ${result.coreLoss_W.toFixed(2)}W`}
                         />
                       </div>
-                      <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-[10px] text-slate-500 dark:text-slate-400">
+                      <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-2xs text-slate-500 dark:text-slate-400">
                         <div className="flex items-center gap-3">
                           <span className="flex items-center gap-1">
                             <span className="h-2 w-2 rounded-full bg-amber-500" />
@@ -1980,5 +2063,43 @@ export function MagneticsWorkbench({
         />
       </main>
     </div>
+
+    <ComparisonDrawer
+      kind="magnetics"
+      title="磁件对比工作区"
+      accentTone="indigo"
+      snapshots={comparisonSnapshots}
+      totalCount={comparisonSnapshots.length}
+      exportPrefix="magnetics-comparison"
+      isDark={isDark}
+      onSaveCurrent={handleSaveToComparison}
+      saveCurrentLabel="保存当前磁件"
+      onRename={(id, nextName) =>
+        onChangeComparisonSnapshots((prev) =>
+          prev.map((item) =>
+            item.id === id ? { ...item, name: nextName } : item,
+          ),
+        )
+      }
+      onUpdateNote={(id, nextNote) =>
+        onChangeComparisonSnapshots((prev) =>
+          prev.map((item) =>
+            item.id === id ? { ...item, note: nextNote } : item,
+          ),
+        )
+      }
+      onDelete={(id) =>
+        onChangeComparisonSnapshots((prev) =>
+          prev.filter((item) => item.id !== id),
+        )
+      }
+      onClearPool={() => {
+        onChangeComparisonSnapshots([]);
+        onNotify('success', '已清空磁件对比工作区');
+      }}
+      onLoadSnapshot={handleLoadComparisonSnapshot}
+      onNotify={onNotify}
+    />
+    </>
   );
 }

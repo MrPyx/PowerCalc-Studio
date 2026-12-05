@@ -309,7 +309,7 @@ export function ControlOptimizationDrawer({
       aria-label="周波变换器调控与最优效率解析"
     >
       <div
-        className="flex h-full w-full max-w-[660px] flex-col border-l border-slate-200 bg-white shadow-2xl dark:border-slate-800 dark:bg-[#0b1220]"
+        className="flex h-full w-full max-w-[660px] flex-col border-l border-slate-200 bg-white shadow-2xl dark:border-slate-800 dark:bg-surface-header"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Sticky Drawer Header */}
@@ -323,7 +323,7 @@ export function ControlOptimizationDrawer({
                 调控算法与最优效率解析
               </h2>
               <span
-                className={`rounded px-1.5 py-0.5 font-mono text-[10px] font-semibold ${
+                className={`rounded px-1.5 py-0.5 font-mono text-2xs font-semibold ${
                   params.autoTrackEfficiency
                     ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
                     : 'bg-slate-200/80 text-slate-600 dark:bg-slate-800 dark:text-slate-300'
@@ -332,7 +332,7 @@ export function ControlOptimizationDrawer({
                 {params.autoTrackEfficiency ? '动态追踪模式' : '手动定参模式'}
               </span>
             </div>
-            <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+            <p className="mt-0.5 text-2xs text-slate-500 dark:text-slate-400">
               实时联动工频相位 θ，透明展示 φ / f_s / α_p / α_s 的解析推导、3D 寻优机制与损耗谷底验证
             </p>
           </div>
@@ -357,7 +357,7 @@ export function ControlOptimizationDrawer({
                 θ = {thetaDeg}°
               </span>
               {analysis ? (
-                <span className="font-mono text-[11px] text-slate-500 dark:text-slate-400">
+                <span className="font-mono text-2xs text-slate-500 dark:text-slate-400">
                   v_g={analysis.vGrid_V.toFixed(1)}V · M={analysis.voltageRatio.toFixed(2)}
                 </span>
               ) : null}
@@ -368,7 +368,7 @@ export function ControlOptimizationDrawer({
                   key={qt.value}
                   type="button"
                   onClick={() => onChangeThetaDeg(qt.value)}
-                  className={`rounded border px-1.5 py-0.5 font-mono text-[10px] font-semibold transition ${
+                  className={`rounded border px-1.5 py-0.5 font-mono text-2xs font-semibold transition ${
                     thetaDeg === qt.value
                       ? 'border-cyan-500 bg-cyan-500/15 text-cyan-700 dark:text-cyan-300'
                       : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-400'
@@ -380,7 +380,7 @@ export function ControlOptimizationDrawer({
             </div>
           </div>
           <div className="mt-2 flex items-center gap-2.5">
-            <span className="font-mono text-[10px] text-slate-400">1°</span>
+            <span className="font-mono text-2xs text-slate-400">1°</span>
             <input
               type="range"
               min={1}
@@ -391,7 +391,7 @@ export function ControlOptimizationDrawer({
               onChange={(e) => onChangeThetaDeg(Number(e.target.value))}
               className="h-1.5 flex-1 cursor-pointer appearance-none rounded-lg bg-slate-200 accent-cyan-500 dark:bg-slate-800"
             />
-            <span className="font-mono text-[10px] text-slate-400">179°</span>
+            <span className="font-mono text-2xs text-slate-400">179°</span>
           </div>
 
           {/* Tabs */}
@@ -437,60 +437,60 @@ export function ControlOptimizationDrawer({
                   <div className="text-xs font-bold text-slate-800 dark:text-slate-100">
                     一、四个控制自由度的分工（当前 θ = {thetaDeg}°）
                   </div>
-                  <span className="font-mono text-[10px] text-slate-500 dark:text-slate-400">
+                  <span className="font-mono text-2xs text-slate-500 dark:text-slate-400">
                     f_r = {analysis.fRes_kHz.toFixed(1)} kHz
                   </span>
                 </div>
                 <div className="grid grid-cols-2 gap-2">
                   <div className="rounded-lg border border-violet-500/25 bg-white p-2.5 dark:bg-slate-950/70">
                     <div className="flex items-center justify-between">
-                      <span className="text-[11px] font-bold text-violet-700 dark:text-violet-300">
+                      <span className="text-2xs font-bold text-violet-700 dark:text-violet-300">
                         外移相角 φ(θ)
                       </span>
                       <span className="font-mono text-xs font-bold text-slate-900 dark:text-slate-100">
                         {active.phiDeg.toFixed(1)}°
                       </span>
                     </div>
-                    <p className="mt-1 text-[10px] leading-relaxed text-slate-500 dark:text-slate-400">
+                    <p className="mt-1 text-2xs leading-relaxed text-slate-500 dark:text-slate-400">
                       解析锁定目标正弦并网电流 i_g(θ)，决定瞬时有功功率方向与大小。
                     </p>
                   </div>
                   <div className="rounded-lg border border-cyan-500/25 bg-white p-2.5 dark:bg-slate-950/70">
                     <div className="flex items-center justify-between">
-                      <span className="text-[11px] font-bold text-cyan-700 dark:text-cyan-300">
+                      <span className="text-2xs font-bold text-cyan-700 dark:text-cyan-300">
                         开关频率 f_s(θ)
                       </span>
                       <span className="font-mono text-xs font-bold text-slate-900 dark:text-slate-100">
                         {active.fSw_kHz.toFixed(1)} kHz
                       </span>
                     </div>
-                    <p className="mt-1 text-[10px] leading-relaxed text-slate-500 dark:text-slate-400">
+                    <p className="mt-1 text-2xs leading-relaxed text-slate-500 dark:text-slate-400">
                       调节谐振感抗 X_r={active.xr_Ohm.toFixed(1)}Ω（{active.freqRatio.toFixed(2)}×f_r），平衡环流与开关/驱动损耗。
                     </p>
                   </div>
                   <div className="rounded-lg border border-amber-500/25 bg-white p-2.5 dark:bg-slate-950/70">
                     <div className="flex items-center justify-between">
-                      <span className="text-[11px] font-bold text-amber-700 dark:text-amber-300">
+                      <span className="text-2xs font-bold text-amber-700 dark:text-amber-300">
                         原边内移相 α_p(θ)
                       </span>
                       <span className="font-mono text-xs font-bold text-slate-900 dark:text-slate-100">
                         {active.alphaPri_deg.toFixed(0)}°
                       </span>
                     </div>
-                    <p className="mt-1 text-[10px] leading-relaxed text-slate-500 dark:text-slate-400">
+                    <p className="mt-1 text-2xs leading-relaxed text-slate-500 dark:text-slate-400">
                       基波折减 cos(α_p/2)={active.cosHalfAlphaPri.toFixed(2)}，低压段匹配 v_g 削减环流；60° 附近消 3 次谐波。
                     </p>
                   </div>
                   <div className="rounded-lg border border-emerald-500/25 bg-white p-2.5 dark:bg-slate-950/70">
                     <div className="flex items-center justify-between">
-                      <span className="text-[11px] font-bold text-emerald-700 dark:text-emerald-300">
+                      <span className="text-2xs font-bold text-emerald-700 dark:text-emerald-300">
                         副边内移相 α_s(θ)
                       </span>
                       <span className="font-mono text-xs font-bold text-slate-900 dark:text-slate-100">
                         {active.alphaSec_deg.toFixed(0)}°
                       </span>
                     </div>
-                    <p className="mt-1 text-[10px] leading-relaxed text-slate-500 dark:text-slate-400">
+                    <p className="mt-1 text-2xs leading-relaxed text-slate-500 dark:text-slate-400">
                       基波折减 cos(α_s/2)={active.cosHalfAlphaSec.toFixed(2)}，与 α_p 协同实现 TPS 调制并微调副边 ZVS 电流。
                     </p>
                   </div>
@@ -498,21 +498,21 @@ export function ControlOptimizationDrawer({
               </div>
 
               {/* Section 2: Analytical formula & live substitution for phi(theta) */}
-              <div className="rounded-xl border border-cyan-500/25 bg-slate-50/90 p-3.5 dark:border-cyan-500/20 dark:bg-[#0a1220]">
-                <div className="mb-2 flex items-center gap-1.5 text-[11px] font-bold text-cyan-700 dark:text-cyan-300">
+              <div className="rounded-xl border border-cyan-500/25 bg-slate-50/90 p-3.5 dark:border-cyan-500/20 dark:bg-surface-inset">
+                <div className="mb-2 flex items-center gap-1.5 text-2xs font-bold text-cyan-700 dark:text-cyan-300">
                   <Sigma className="h-3.5 w-3.5" />
                   二、外移相角 φ(θ) 的实时解析推导
                 </div>
-                <div className="rounded-md border border-slate-200 bg-white px-3 py-2 font-mono text-[11px] font-semibold text-slate-800 dark:border-slate-700/70 dark:bg-slate-900 dark:text-cyan-200">
+                <div className="rounded-md border border-slate-200 bg-white px-3 py-2 font-mono text-2xs font-semibold text-slate-800 dark:border-slate-700/70 dark:bg-slate-900 dark:text-cyan-200">
                   sin φ(θ) = [ π² · X_r(f_s) · I_g,pk / (8 · n · V_dc · cos(α_p/2) · cos(α_s/2)) ] · sin θ
                 </div>
-                <ol className="mt-2.5 space-y-2 text-[11px]">
+                <ol className="mt-2.5 space-y-2 text-2xs">
                   <li className="flex gap-2">
-                    <span className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-cyan-500/15 font-mono text-[9px] font-bold text-cyan-700 dark:text-cyan-300">
+                    <span className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-cyan-500/15 font-mono text-2xs font-bold text-cyan-700 dark:text-cyan-300">
                       1
                     </span>
                     <div className="min-w-0 font-mono leading-relaxed text-slate-700 dark:text-slate-300">
-                      <span className="font-sans text-[10px] text-slate-500 dark:text-slate-400">
+                      <span className="font-sans text-2xs text-slate-500 dark:text-slate-400">
                         计算基波串联谐振阻抗：
                       </span>
                       <br />
@@ -524,11 +524,11 @@ export function ControlOptimizationDrawer({
                     </div>
                   </li>
                   <li className="flex gap-2">
-                    <span className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-cyan-500/15 font-mono text-[9px] font-bold text-cyan-700 dark:text-cyan-300">
+                    <span className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-cyan-500/15 font-mono text-2xs font-bold text-cyan-700 dark:text-cyan-300">
                       2
                     </span>
                     <div className="min-w-0 font-mono leading-relaxed text-slate-700 dark:text-slate-300">
-                      <span className="font-sans text-[10px] text-slate-500 dark:text-slate-400">
+                      <span className="font-sans text-2xs text-slate-500 dark:text-slate-400">
                         内移相基波增益因子（三电平准方波傅里叶基波幅值）：
                       </span>
                       <br />
@@ -539,11 +539,11 @@ export function ControlOptimizationDrawer({
                     </div>
                   </li>
                   <li className="flex gap-2">
-                    <span className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-cyan-500/15 font-mono text-[9px] font-bold text-cyan-700 dark:text-cyan-300">
+                    <span className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-cyan-500/15 font-mono text-2xs font-bold text-cyan-700 dark:text-cyan-300">
                       3
                     </span>
                     <div className="min-w-0 font-mono leading-relaxed text-slate-700 dark:text-slate-300">
-                      <span className="font-sans text-[10px] text-slate-500 dark:text-slate-400">
+                      <span className="font-sans text-2xs text-slate-500 dark:text-slate-400">
                         代入 I_g,pk = {iGridPeak_A.toFixed(2)} A、n·V_dc = {analysis.vPriRef_V.toFixed(0)} V、sin({thetaDeg}°) = {Math.sin((thetaDeg * Math.PI) / 180).toFixed(3)}：
                       </span>
                       <br />
@@ -552,7 +552,7 @@ export function ControlOptimizationDrawer({
                         {active.phiDeg.toFixed(2)}°
                       </b>
                       {active.powerLimited ? (
-                        <span className="ml-1.5 rounded bg-amber-500/15 px-1.5 py-0.5 font-sans text-[10px] font-semibold text-amber-600 dark:text-amber-300">
+                        <span className="ml-1.5 rounded bg-amber-500/15 px-1.5 py-0.5 font-sans text-2xs font-semibold text-amber-600 dark:text-amber-300">
                           已触及 ±90° 功率限幅
                         </span>
                       ) : null}
@@ -569,15 +569,15 @@ export function ControlOptimizationDrawer({
                     三、f_s / α_p / α_s 的动态逐相位寻优流程
                   </div>
                   {analysis.isDynamicTracking ? (
-                    <span className="font-mono text-[10px] text-emerald-600 dark:text-emerald-400">
+                    <span className="font-mono text-2xs text-emerald-600 dark:text-emerald-400">
                       每 {trackUpdateCycles} 周期更新 · 半周期 {trackUpdateCount} 块
                     </span>
                   ) : null}
                 </div>
 
-                <div className="space-y-2 text-[11px] leading-relaxed text-slate-600 dark:text-slate-300">
+                <div className="space-y-2 text-2xs leading-relaxed text-slate-600 dark:text-slate-300">
                   <div className="flex items-start gap-2 rounded-lg bg-slate-50 p-2.5 dark:bg-slate-950/60">
-                    <span className="mt-0.5 rounded bg-slate-200 px-1.5 py-0.5 font-mono text-[10px] font-bold text-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                    <span className="mt-0.5 rounded bg-slate-200 px-1.5 py-0.5 font-mono text-2xs font-bold text-slate-700 dark:bg-slate-800 dark:text-slate-300">
                       步骤 1
                     </span>
                     <div>
@@ -586,7 +586,7 @@ export function ControlOptimizationDrawer({
                     </div>
                   </div>
                   <div className="flex items-start gap-2 rounded-lg bg-slate-50 p-2.5 dark:bg-slate-950/60">
-                    <span className="mt-0.5 rounded bg-slate-200 px-1.5 py-0.5 font-mono text-[10px] font-bold text-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                    <span className="mt-0.5 rounded bg-slate-200 px-1.5 py-0.5 font-mono text-2xs font-bold text-slate-700 dark:bg-slate-800 dark:text-slate-300">
                       步骤 2
                     </span>
                     <div>
@@ -595,7 +595,7 @@ export function ControlOptimizationDrawer({
                     </div>
                   </div>
                   <div className="flex items-start gap-2 rounded-lg bg-slate-50 p-2.5 dark:bg-slate-950/60">
-                    <span className="mt-0.5 rounded bg-slate-200 px-1.5 py-0.5 font-mono text-[10px] font-bold text-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                    <span className="mt-0.5 rounded bg-slate-200 px-1.5 py-0.5 font-mono text-2xs font-bold text-slate-700 dark:bg-slate-800 dark:text-slate-300">
                       步骤 3
                     </span>
                     <div>
@@ -606,7 +606,7 @@ export function ControlOptimizationDrawer({
                 </div>
 
                 {!analysis.isDynamicTracking ? (
-                  <div className="mt-2.5 flex items-center justify-between gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-[11px] text-amber-800 dark:text-amber-200">
+                  <div className="mt-2.5 flex items-center justify-between gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-2xs text-amber-800 dark:text-amber-200">
                     <span>
                       当前为手动模式；本相位点理论最优为{' '}
                       <b className="font-mono">
@@ -638,7 +638,7 @@ export function ControlOptimizationDrawer({
                         : 'border-rose-500/35 bg-rose-500/5'
                     }`}
                   >
-                    <div className="flex items-center justify-between text-[11px] font-bold">
+                    <div className="flex items-center justify-between text-2xs font-bold">
                       <span className="text-slate-800 dark:text-slate-100">原边全桥 (Q1~Q4)</span>
                       <span
                         className={`inline-flex items-center gap-1 ${
@@ -655,7 +655,7 @@ export function ControlOptimizationDrawer({
                         {active.priZvs ? 'ZVS 达成' : '硬开关'}
                       </span>
                     </div>
-                    <div className="mt-1.5 font-mono text-[10.5px] leading-relaxed text-slate-600 dark:text-slate-300">
+                    <div className="mt-1.5 font-mono text-2xs leading-relaxed text-slate-600 dark:text-slate-300">
                       最劣桥臂开通电流: <b>{active.iPriTurnOn_A.toFixed(2)} A</b>
                       <br />
                       ZVS 判据: i_p,on ≤ -{active.iPriZvsThresh_A.toFixed(2)} A
@@ -668,7 +668,7 @@ export function ControlOptimizationDrawer({
                         : 'border-rose-500/35 bg-rose-500/5'
                     }`}
                   >
-                    <div className="flex items-center justify-between text-[11px] font-bold">
+                    <div className="flex items-center justify-between text-2xs font-bold">
                       <span className="text-slate-800 dark:text-slate-100">副边双向桥 (8 管)</span>
                       <span
                         className={`inline-flex items-center gap-1 ${
@@ -685,7 +685,7 @@ export function ControlOptimizationDrawer({
                         {active.secZvs ? 'ZVS 达成' : '硬开关'}
                       </span>
                     </div>
-                    <div className="mt-1.5 font-mono text-[10.5px] leading-relaxed text-slate-600 dark:text-slate-300">
+                    <div className="mt-1.5 font-mono text-2xs leading-relaxed text-slate-600 dark:text-slate-300">
                       最劣桥臂开通电流: <b>{active.iSecTurnOn_A.toFixed(2)} A</b>
                       <br />
                       ZVS 判据: i_s,on ≥ +{active.iSecZvsThresh_A.toFixed(2)} A
@@ -704,16 +704,16 @@ export function ControlOptimizationDrawer({
                     <Gauge className="h-3.5 w-3.5 text-emerald-500" />
                     一、同相位点（θ = {thetaDeg}°）方案量化对比
                   </div>
-                  <span className="font-mono text-[10px] text-emerald-600 dark:text-emerald-400">
+                  <span className="font-mono text-2xs text-emerald-600 dark:text-emerald-400">
                     瞬时损耗差 {(sps.totalLoss_W - ref.totalLoss_W) >= 0 ? '-' : '+'}
                     {Math.abs(sps.totalLoss_W - ref.totalLoss_W).toFixed(1)} W
                   </span>
                 </div>
 
                 <div className="overflow-x-auto">
-                  <table className="w-full text-left text-[11px]">
+                  <table className="w-full text-left text-2xs">
                     <thead>
-                      <tr className="border-b border-slate-200 text-[10px] text-slate-500 dark:border-slate-800 dark:text-slate-400">
+                      <tr className="border-b border-slate-200 text-2xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
                         <th className="py-1.5 pr-2 font-semibold">对比项</th>
                         <th className="py-1.5 px-2 text-right font-semibold text-emerald-600 dark:text-emerald-400">
                           {analysis.isDynamicTracking ? '当前动态最优' : '理论最优点'}
@@ -837,11 +837,11 @@ export function ControlOptimizationDrawer({
                     <div className="text-xs font-bold text-slate-800 dark:text-slate-100">
                       二、单变量「损耗谷底」敏感度验证（θ = {thetaDeg}°）
                     </div>
-                    <div className="mt-0.5 text-[10px] text-slate-500 dark:text-slate-400">
+                    <div className="mt-0.5 text-2xs text-slate-500 dark:text-slate-400">
                       固定其余两个控制量，扫描单变量可直观看到绿色虚线正好位于总损耗谷底与效率峰顶
                     </div>
                   </div>
-                  <div className="inline-flex rounded-lg border border-slate-200 bg-slate-100 p-0.5 text-[10.5px] dark:border-slate-700 dark:bg-slate-900">
+                  <div className="inline-flex rounded-lg border border-slate-200 bg-slate-100 p-0.5 text-2xs dark:border-slate-700 dark:bg-slate-900">
                     {(
                       [
                         { id: 'fSw', label: '扫 f_s' },
@@ -880,7 +880,7 @@ export function ControlOptimizationDrawer({
                   {analysis.insights.map((text, idx) => (
                     <li
                       key={idx}
-                      className="flex items-start gap-2 text-[11px] leading-relaxed text-slate-700 dark:text-slate-200"
+                      className="flex items-start gap-2 text-2xs leading-relaxed text-slate-700 dark:text-slate-200"
                     >
                       <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
                       <span>{text}</span>

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
 import { Sparkles, X } from 'lucide-react';
+import { Modal } from './ui';
 import type { ScenarioPreset } from '../presets/devicePresets';
 import {
   cloneComponents,
@@ -245,17 +245,13 @@ export function ScenarioPresetModal({
     setDraft((d) => ({ ...d, topologyParams: { ...seedParams } }));
   };
 
-  return createPortal(
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-3 backdrop-blur-sm dark:bg-black/60"
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-      role="dialog"
-      aria-modal="true"
-      aria-label="典型工况预设库管理"
+  return (
+    <Modal
+      onClose={onClose}
+      closeOnEscape={false}
+      ariaLabel="典型工况预设库管理"
+      panelClassName="flex max-h-[88vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl shadow-amber-500/10 dark:border-slate-700/80 dark:bg-surface-elevated"
     >
-      <div className="flex max-h-[88vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl shadow-amber-500/10 dark:border-slate-700/80 dark:bg-[#0c1424]">
         {/* Header */}
         <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3 dark:border-slate-800">
           <div className="flex items-center gap-2.5">
@@ -266,15 +262,15 @@ export function ScenarioPresetModal({
               <div className="text-sm font-bold text-slate-900 dark:text-slate-100">
                 典型工况预设库
                 {activePlugin ? (
-                  <span className="ml-2 rounded-full bg-cyan-500/10 px-2 py-0.5 text-[10px] font-semibold text-cyan-700 dark:text-cyan-300">
+                  <span className="ml-2 rounded-full bg-cyan-500/10 px-2 py-0.5 text-2xs font-semibold text-cyan-700 dark:text-cyan-300">
                     {activePlugin.shortName}
                   </span>
                 ) : null}
-                <span className="ml-1.5 rounded-full bg-slate-100 px-2 py-0.5 font-mono text-[10px] font-semibold text-slate-500 dark:bg-slate-800 dark:text-slate-400">
+                <span className="ml-1.5 rounded-full bg-slate-100 px-2 py-0.5 font-mono text-2xs font-semibold text-slate-500 dark:bg-slate-800 dark:text-slate-400">
                   {visiblePresets.length} 个预设
                 </span>
               </div>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400">
+              <p className="text-2xs text-slate-500 dark:text-slate-400">
                 新建、编辑、重命名或删除典型工况 · 自动保存于本地浏览器
               </p>
             </div>
@@ -330,8 +326,6 @@ export function ScenarioPresetModal({
             onSave={handleSave}
           />
         </div>
-      </div>
-    </div>,
-    document.body,
+    </Modal>
   );
 }

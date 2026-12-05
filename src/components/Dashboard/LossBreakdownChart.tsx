@@ -2,7 +2,9 @@ import { useMemo, useState } from 'react';
 import type * as echarts from 'echarts';
 import type { SimulationResult } from '../../types/engine';
 import { EChartBox } from './EChartBox';
+import { getChartThemeTokens } from './echartsCore';
 import { CollapsibleSection } from './CollapsibleSection';
+import { SegmentedControl } from '../ui';
 
 interface LossBreakdownChartProps {
   result: SimulationResult;
@@ -28,9 +30,13 @@ export function LossBreakdownChart({ result, isDark }: LossBreakdownChartProps) 
 
   const option = useMemo<echarts.EChartsOption>(() => {
     const { breakdown, totalLoss_W, inductor, capacitors, lineResistances, stress } = result;
-    const textColor = isDark ? '#94a3b8' : '#475569';
-    const gridColor = isDark ? 'rgba(51, 65, 85, 0.45)' : 'rgba(203, 213, 225, 0.7)';
-    const tooltipBg = isDark ? 'rgba(15, 23, 42, 0.96)' : 'rgba(255, 255, 255, 0.96)';
+    const {
+      textColor,
+      gridColor,
+      tooltipBg,
+      tooltipBorder,
+      tooltipTextColor,
+    } = getChartThemeTokens(isDark);
 
     if (!stress.valid) {
       return {
@@ -76,9 +82,9 @@ export function LossBreakdownChart({ result, isDark }: LossBreakdownChartProps) 
         tooltip: {
           trigger: 'item',
           backgroundColor: tooltipBg,
-          borderColor: isDark ? '#334155' : '#cbd5e1',
+          borderColor: tooltipBorder,
           textStyle: {
-            color: isDark ? '#e2e8f0' : '#0f172a',
+            color: tooltipTextColor,
             fontSize: 12,
             fontFamily: 'JetBrains Mono, monospace',
           },
@@ -232,30 +238,15 @@ export function LossBreakdownChart({ result, isDark }: LossBreakdownChartProps) 
       title="损耗拆解分析 (11 项细分)"
       subtitle="含热态 R_ds(on)(T_j)、铜损 DCR(T_L) 温度修正及输入/输出线路电阻损耗"
       actions={
-        <div className="flex rounded-lg border border-slate-200 bg-slate-100 p-0.5 dark:border-slate-700 dark:bg-slate-900">
-          <button
-            type="button"
-            onClick={() => setChartType('pie')}
-            className={`rounded-md px-2 py-1 text-xs font-semibold transition ${
-              chartType === 'pie'
-                ? 'bg-white text-cyan-700 shadow-sm dark:bg-cyan-500/20 dark:text-cyan-300'
-                : 'text-slate-500 dark:text-slate-400'
-            }`}
-          >
-            环形图
-          </button>
-          <button
-            type="button"
-            onClick={() => setChartType('bar')}
-            className={`rounded-md px-2 py-1 text-xs font-semibold transition ${
-              chartType === 'bar'
-                ? 'bg-white text-cyan-700 shadow-sm dark:bg-cyan-500/20 dark:text-cyan-300'
-                : 'text-slate-500 dark:text-slate-400'
-            }`}
-          >
-            柱状图
-          </button>
-        </div>
+        <SegmentedControl
+          ariaLabel="损耗图表类型"
+          value={chartType}
+          onChange={setChartType}
+          options={[
+            { value: 'pie', label: '环形图' },
+            { value: 'bar', label: '柱状图' },
+          ]}
+        />
       }
     >
       <EChartBox option={option} className="h-[296px] w-full" />

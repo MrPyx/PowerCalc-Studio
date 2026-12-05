@@ -102,8 +102,9 @@ function presetToGroupPatch(
   };
 }
 
-const selectCls =
-  'w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 outline-none focus:border-cyan-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100';
+const selectBaseCls =
+  'rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 outline-none focus:border-cyan-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100';
+const selectCls = `w-full ${selectBaseCls}`;
 
 export function NpcDevicePanel({
   params,
@@ -586,9 +587,9 @@ export function NpcDevicePanel({
   return (
     <div className="space-y-3">
       {/* Derived Quick Telemetry Strip */}
-      <div className="grid grid-cols-3 gap-1.5 rounded-xl border border-slate-200 bg-white p-2.5 text-center shadow-sm dark:border-slate-800 dark:bg-[#0e1726]">
+      <div className="grid grid-cols-3 gap-1.5 rounded-xl border border-slate-200 bg-white p-2.5 text-center shadow-sm dark:border-slate-800 dark:bg-surface-card">
         <div className="rounded-lg bg-slate-50 px-1.5 py-1.5 dark:bg-slate-900/80">
-          <div className="text-[10px] text-slate-500 dark:text-slate-400">
+          <div className="text-2xs text-slate-500 dark:text-slate-400">
             调制度 M
           </div>
           <div
@@ -602,7 +603,7 @@ export function NpcDevicePanel({
           </div>
         </div>
         <div className="rounded-lg bg-slate-50 px-1.5 py-1.5 dark:bg-slate-900/80">
-          <div className="text-[10px] text-slate-500 dark:text-slate-400">
+          <div className="text-2xs text-slate-500 dark:text-slate-400">
             相电压 V_ph
           </div>
           <div className="mt-0.5 font-mono text-xs font-bold tabular-nums text-emerald-700 dark:text-emerald-300">
@@ -610,7 +611,7 @@ export function NpcDevicePanel({
           </div>
         </div>
         <div className="rounded-lg bg-slate-50 px-1.5 py-1.5 dark:bg-slate-900/80">
-          <div className="text-[10px] text-slate-500 dark:text-slate-400">
+          <div className="text-2xs text-slate-500 dark:text-slate-400">
             半母线 V_dc/2
           </div>
           <div className="mt-0.5 font-mono text-xs font-bold tabular-nums text-amber-700 dark:text-amber-300">
@@ -620,7 +621,7 @@ export function NpcDevicePanel({
       </div>
 
       {/* 1. MOSFET & Clamping Device Config (Reusing Shared MOSFET Library) */}
-      <section className="rounded-xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-[#0e1726]">
+      <section className="rounded-xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-surface-card">
         <button
           type="button"
           onClick={() => setOpenSection((s) => ({ ...s, mosfet: !s.mosfet }))}
@@ -660,7 +661,7 @@ export function NpcDevicePanel({
                     key={tab.id}
                     type="button"
                     onClick={() => setActiveGroup(tab.id)}
-                    className={`rounded-md py-1 text-[11px] font-semibold transition ${
+                    className={`rounded-md py-1 text-2xs font-semibold transition ${
                       isActive
                         ? activeCls
                         : 'text-slate-500 hover:text-slate-800 dark:text-slate-400'
@@ -728,18 +729,18 @@ export function NpcDevicePanel({
                     }
                   />
                 </div>
-                <div className="rounded-lg border border-amber-500/25 bg-amber-500/5 px-2.5 py-1.5 text-[10.5px] leading-relaxed text-slate-600 dark:text-slate-400">
+                <div className="rounded-lg border border-amber-500/25 bg-amber-500/5 px-2.5 py-1.5 text-2xs leading-relaxed text-slate-600 dark:text-slate-400">
                   INPC 钳位二极管 D5/D6（共 {2 * phaseCount * Math.max(1, Math.round(params.nParallelDiode || 1))} 颗）在零电平 O 期间续流，阻断电压为 V_dc/2；选用 SiC 肖特基二极管可显著降低 Q_rr 开通损耗。
                 </div>
               </div>
             ) : (
               <>
                 <div className="space-y-1">
-                  <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
+                  <div className="flex items-center justify-between text-2xs text-slate-500 dark:text-slate-400">
                     <span>复用 MOSFET 预设库</span>
                     <div className="flex items-center gap-1.5">
                       {activePreset?.params.vdsMax_V ? (
-                        <span className="font-mono text-[10px] text-cyan-700 dark:text-cyan-400">
+                        <span className="font-mono text-2xs text-cyan-700 dark:text-cyan-400">
                           {activePreset.params.vdsMax_V}V
                         </span>
                       ) : null}
@@ -748,7 +749,7 @@ export function NpcDevicePanel({
                           type="button"
                           onClick={syncAllMosfetsFromActive}
                           title="将当前选中的 MOSFET 型号同步应用到全部同耐压 MOS 组"
-                          className="flex items-center gap-1 rounded-md border border-emerald-500/40 bg-emerald-500/10 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700 transition hover:bg-emerald-500/20 dark:text-emerald-300"
+                          className="flex items-center gap-1 rounded-md border border-emerald-500/40 bg-emerald-500/10 px-1.5 py-0.5 text-2xs font-semibold text-emerald-700 transition hover:bg-emerald-500/20 dark:text-emerald-300"
                         >
                           <CopyCheck className="h-3 w-3" />
                           同步全桥
@@ -757,7 +758,7 @@ export function NpcDevicePanel({
                       <button
                         type="button"
                         onClick={() => setManagerOpen(true)}
-                        className="flex items-center gap-1 rounded-md border border-slate-200 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600 transition hover:border-cyan-500/60 hover:text-cyan-700 dark:border-slate-700 dark:text-slate-300 dark:hover:border-cyan-400/60 dark:hover:text-cyan-300"
+                        className="flex items-center gap-1 rounded-md border border-slate-200 px-1.5 py-0.5 text-2xs font-semibold text-slate-600 transition hover:border-cyan-500/60 hover:text-cyan-700 dark:border-slate-700 dark:text-slate-300 dark:hover:border-cyan-400/60 dark:hover:text-cyan-300"
                       >
                         <Settings2 className="h-3 w-3" />
                         管理预设
@@ -877,7 +878,7 @@ export function NpcDevicePanel({
                   />
                 </div>
 
-                <div className="rounded-lg border border-cyan-500/20 bg-cyan-500/5 px-2.5 py-1.5 text-[10.5px] leading-relaxed text-slate-600 dark:text-slate-400">
+                <div className="rounded-lg border border-cyan-500/20 bg-cyan-500/5 px-2.5 py-1.5 text-2xs leading-relaxed text-slate-600 dark:text-slate-400">
                   {activeGroup === 'outer' ? (
                     params.npcVariant === 'tnpc' ? (
                       <>
@@ -911,7 +912,7 @@ export function NpcDevicePanel({
       </section>
 
       {/* 2. Output Filter Inductor Lf (Reusing Shared Inductor Presets & Core Catalog) */}
-      <section className="rounded-xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-[#0e1726]">
+      <section className="rounded-xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-surface-card">
         <button
           type="button"
           onClick={() =>
@@ -935,7 +936,7 @@ export function NpcDevicePanel({
         {openSection.magnetics ? (
           <div className="space-y-2.5 border-t border-slate-100 p-3.5 dark:border-slate-800/80">
             <div className="space-y-1">
-              <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
+              <div className="flex items-center justify-between text-2xs text-slate-500 dark:text-slate-400">
                 <span>复用电感预设库（单相磁件）</span>
                 <button
                   type="button"
@@ -945,7 +946,7 @@ export function NpcDevicePanel({
                     })
                   }
                   title="在独立磁件工作台中设计或编辑电感预设"
-                  className="flex items-center gap-1 rounded-md border border-indigo-500/40 bg-indigo-500/10 px-1.5 py-0.5 text-[10px] font-semibold text-indigo-700 transition hover:bg-indigo-500/20 dark:border-indigo-400/40 dark:text-indigo-300"
+                  className="flex items-center gap-1 rounded-md border border-indigo-500/40 bg-indigo-500/10 px-1.5 py-0.5 text-2xs font-semibold text-indigo-700 transition hover:bg-indigo-500/20 dark:border-indigo-400/40 dark:text-indigo-300"
                 >
                   <Magnet className="h-3 w-3" />
                   设计 / 管理
@@ -968,7 +969,7 @@ export function NpcDevicePanel({
             </div>
 
             <div className="flex items-center justify-between">
-              <span className="text-[11px] text-slate-500 dark:text-slate-400">
+              <span className="text-2xs text-slate-500 dark:text-slate-400">
                 铁损计算模式
               </span>
               <div className="flex rounded-md border border-slate-200 bg-white p-0.5 dark:border-slate-700 dark:bg-slate-950">
@@ -982,7 +983,7 @@ export function NpcDevicePanel({
                     key={opt.value}
                     type="button"
                     onClick={() => onChangeParams({ lfLossMode: opt.value })}
-                    className={`rounded px-2 py-0.5 text-[11px] font-medium transition ${
+                    className={`rounded px-2 py-0.5 text-2xs font-medium transition ${
                       params.lfLossMode === opt.value
                         ? 'bg-cyan-500/15 text-cyan-700 dark:text-cyan-300'
                         : 'text-slate-500 dark:text-slate-400'
@@ -1001,7 +1002,7 @@ export function NpcDevicePanel({
                     aria-label="电感磁芯系列"
                     value={coreSeries}
                     onChange={(e) => setCoreSeries(e.target.value)}
-                    className={`${selectCls} w-24 shrink-0`}
+                    className={`${selectBaseCls} w-24 shrink-0`}
                   >
                     <option value="all">全部系列</option>
                     {CORE_SERIES.map((s) => (
@@ -1015,7 +1016,7 @@ export function NpcDevicePanel({
                     value={coreSearch}
                     onChange={(e) => setCoreSearch(e.target.value)}
                     placeholder="搜索磁芯，如 PQ40、EE42…"
-                    className={`${selectCls} min-w-0 flex-1`}
+                    className={`${selectBaseCls} min-w-0 flex-1`}
                   />
                 </div>
                 <select
@@ -1038,7 +1039,7 @@ export function NpcDevicePanel({
                   ))}
                 </select>
                 {selectedCore ? (
-                  <div className="flex flex-wrap gap-x-2.5 gap-y-0.5 rounded bg-slate-50 px-2 py-1 font-mono text-[10px] text-slate-500 dark:bg-slate-950 dark:text-slate-400">
+                  <div className="flex flex-wrap gap-x-2.5 gap-y-0.5 rounded bg-slate-50 px-2 py-1 font-mono text-2xs text-slate-500 dark:bg-slate-950 dark:text-slate-400">
                     <span>Ae {params.lfAe_mm2}mm²</span>
                     <span>Ve {(params.lfVe_mm3 / 1000).toFixed(2)}cm³</span>
                     {selectedMat ? (
@@ -1051,7 +1052,7 @@ export function NpcDevicePanel({
 
                 <div className="grid grid-cols-2 gap-2">
                   <label className="block space-y-1">
-                    <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                    <span className="text-2xs text-slate-500 dark:text-slate-400">
                       磁芯材料
                     </span>
                     <select
@@ -1124,7 +1125,7 @@ export function NpcDevicePanel({
       </section>
 
       {/* 3. Split DC-Link Capacitors, AC Filter Cap & Ambient Temp */}
-      <section className="rounded-xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-[#0e1726]">
+      <section className="rounded-xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-surface-card">
         <button
           type="button"
           onClick={() =>

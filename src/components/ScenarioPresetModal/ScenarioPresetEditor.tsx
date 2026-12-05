@@ -66,7 +66,7 @@ export function ScenarioPresetEditor({
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
             <span
-              className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider ${
+              className={`rounded-full px-2.5 py-0.5 text-2xs font-bold uppercase tracking-wider ${
                 mode === 'new'
                   ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
                   : 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
@@ -75,20 +75,20 @@ export function ScenarioPresetEditor({
               {mode === 'new' ? '新建预设' : '编辑预设'}
             </span>
             {plugin ? (
-              <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-medium text-slate-500 dark:bg-slate-800 dark:text-slate-400">
+              <span className="rounded-full bg-slate-100 px-2 py-0.5 text-2xs font-medium text-slate-500 dark:bg-slate-800 dark:text-slate-400">
                 {plugin.shortName}
               </span>
             ) : null}
           </div>
           {mode === 'new' ? (
-            <span className="text-[10px] text-slate-400 dark:text-slate-500">
+            <span className="text-2xs text-slate-400 dark:text-slate-500">
               以当前工况与器件配置为起点
             </span>
           ) : null}
         </div>
 
         <label className="block space-y-1">
-          <span className="block text-[11px] text-slate-500 dark:text-slate-400">
+          <span className="block text-2xs text-slate-500 dark:text-slate-400">
             预设名称 <span className="text-rose-500">*</span>
           </span>
           <input
@@ -103,12 +103,12 @@ export function ScenarioPresetEditor({
             }`}
           />
           {nameMissing ? (
-            <span className="block text-[10px] text-rose-500">名称不能为空</span>
+            <span className="block text-2xs text-rose-500">名称不能为空</span>
           ) : null}
         </label>
 
         <label className="block space-y-1">
-          <span className="block text-[11px] text-slate-500 dark:text-slate-400">
+          <span className="block text-2xs text-slate-500 dark:text-slate-400">
             描述（应用场景 / 设计要点）
           </span>
           <input
@@ -126,7 +126,7 @@ export function ScenarioPresetEditor({
           if (field.type === 'segmented' && field.options) {
             return (
               <div key={field.key} className="space-y-1">
-                <span className="block text-[11px] text-slate-500 dark:text-slate-400">
+                <span className="block text-2xs text-slate-500 dark:text-slate-400">
                   {field.label}
                 </span>
                 <div
@@ -142,7 +142,7 @@ export function ScenarioPresetEditor({
                         key={String(opt.value)}
                         type="button"
                         onClick={() => onChangeParam(field.key, opt.value)}
-                        className={`rounded-md px-2 py-1.5 text-[11px] font-semibold transition ${
+                        className={`rounded-md px-2 py-1.5 text-2xs font-semibold transition ${
                           active
                             ? 'bg-white text-amber-700 shadow-sm dark:bg-amber-500/20 dark:text-amber-300'
                             : 'text-slate-500 dark:text-slate-400'
@@ -159,7 +159,7 @@ export function ScenarioPresetEditor({
 
           return (
             <label key={field.key} className="block space-y-1">
-              <span className="block text-[11px] text-slate-500 dark:text-slate-400">
+              <span className="block text-2xs text-slate-500 dark:text-slate-400">
                 {field.label}
               </span>
               <select
@@ -218,20 +218,20 @@ export function ScenarioPresetEditor({
         {plugin?.usesSharedDevicePanel !== false ? (
           <div className="space-y-1.5 rounded-lg border border-slate-200 bg-slate-50 p-2.5 dark:border-slate-700/80 dark:bg-slate-900/60">
             <div className="flex items-center justify-between">
-              <span className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+              <span className="text-2xs font-semibold text-slate-600 dark:text-slate-300">
                 器件与散热配置快照
               </span>
               <button
                 type="button"
                 onClick={onCaptureComponents}
                 title="用当前侧边栏的器件/电容/散热配置替换该预设保存的快照"
-                className="flex items-center gap-1 rounded-md border border-slate-200 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600 transition hover:border-amber-500/60 hover:text-amber-700 dark:border-slate-700 dark:text-slate-300 dark:hover:border-amber-400/60 dark:hover:text-amber-300"
+                className="flex items-center gap-1 rounded-md border border-slate-200 px-1.5 py-0.5 text-2xs font-semibold text-slate-600 transition hover:border-amber-500/60 hover:text-amber-700 dark:border-slate-700 dark:text-slate-300 dark:hover:border-amber-400/60 dark:hover:text-amber-300"
               >
                 <Camera className="h-3 w-3" />
                 以当前配置更新快照
               </button>
             </div>
-            <div className="space-y-0.5 font-mono text-[10px] text-slate-500 dark:text-slate-400">
+            <div className="space-y-0.5 font-mono text-2xs text-slate-500 dark:text-slate-400">
               <div className="truncate">
                 上管: {snapshot.hsMosfet.name}
                 {snapshot.hsMosfet.nParallel > 1
@@ -260,7 +260,7 @@ export function ScenarioPresetEditor({
         ) : (
           <div className="space-y-1.5 rounded-lg border border-slate-200 bg-slate-50 p-2.5 dark:border-slate-700/80 dark:bg-slate-900/60">
             <div className="flex items-center justify-between">
-              <span className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+              <span className="text-2xs font-semibold text-slate-600 dark:text-slate-300">
                 专属拓扑器件与绕组快照
               </span>
               {onCaptureTopologyParams ? (
@@ -268,7 +268,7 @@ export function ScenarioPresetEditor({
                   type="button"
                   onClick={onCaptureTopologyParams}
                   title="用当前页面侧边栏的全部电路与器件参数覆盖该预设快照"
-                  className="flex items-center gap-1 rounded-md border border-slate-200 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600 transition hover:border-amber-500/60 hover:text-amber-700 dark:border-slate-700 dark:text-slate-300 dark:hover:border-amber-400/60 dark:hover:text-amber-300"
+                  className="flex items-center gap-1 rounded-md border border-slate-200 px-1.5 py-0.5 text-2xs font-semibold text-slate-600 transition hover:border-amber-500/60 hover:text-amber-700 dark:border-slate-700 dark:text-slate-300 dark:hover:border-amber-400/60 dark:hover:text-amber-300"
                 >
                   <Camera className="h-3 w-3" />
                   以当前电路参数更新快照
@@ -276,7 +276,7 @@ export function ScenarioPresetEditor({
               ) : null}
             </div>
             {draft.topologyId === 'flyback-converter' ? (
-              <div className="space-y-1 font-mono text-[10px] text-slate-500 dark:text-slate-400">
+              <div className="space-y-1 font-mono text-2xs text-slate-500 dark:text-slate-400">
                 <div>
                   开关阵列: {draft.topologyParams.nSeries ?? 1} 串 ×{' '}
                   {draft.topologyParams.nParallel ?? 1} 并 · 耐压{' '}
@@ -300,7 +300,7 @@ export function ScenarioPresetEditor({
                 </div>
               </div>
             ) : (
-              <div className="font-mono text-[10px] text-slate-500 dark:text-slate-400">
+              <div className="font-mono text-2xs text-slate-500 dark:text-slate-400">
                 已包含当前拓扑全部电气与器件参数（共{' '}
                 {Object.keys(draft.topologyParams).length} 项配置）
               </div>
@@ -310,7 +310,7 @@ export function ScenarioPresetEditor({
       </div>
 
       {/* Form footer */}
-      <div className="flex items-center justify-between gap-2 border-t border-slate-100 bg-white/95 px-4 py-3 backdrop-blur dark:border-slate-800 dark:bg-[#0c1424]/95">
+      <div className="flex items-center justify-between gap-2 border-t border-slate-100 bg-white/95 px-4 py-3 backdrop-blur dark:border-slate-800 dark:bg-surface-elevated/95">
         <div className="flex items-center gap-2">
           {mode === 'edit' && selectedPreset ? (
             <button
@@ -318,13 +318,13 @@ export function ScenarioPresetEditor({
               disabled={isDirty}
               onClick={() => onApply(selectedPreset.id)}
               title={isDirty ? '请先保存修改后再应用' : '应用到当前设计工况'}
-              className="rounded-lg border border-amber-500/50 px-2.5 py-1.5 text-[11px] font-bold text-amber-700 transition enabled:hover:bg-amber-500/10 disabled:cursor-not-allowed disabled:opacity-40 dark:text-amber-300"
+              className="rounded-lg border border-amber-500/50 px-2.5 py-1.5 text-2xs font-bold text-amber-700 transition enabled:hover:bg-amber-500/10 disabled:cursor-not-allowed disabled:opacity-40 dark:text-amber-300"
             >
               应用到当前工况
             </button>
           ) : null}
           {isDirty && mode === 'edit' ? (
-            <span className="flex items-center gap-1 text-[10px] font-semibold text-amber-600 dark:text-amber-400">
+            <span className="flex items-center gap-1 text-2xs font-semibold text-amber-600 dark:text-amber-400">
               <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
               未保存修改
             </span>
@@ -335,7 +335,7 @@ export function ScenarioPresetEditor({
             <button
               type="button"
               onClick={onDiscard}
-              className="rounded-lg px-2.5 py-1.5 text-[11px] font-semibold text-slate-500 transition hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800"
+              className="rounded-lg px-2.5 py-1.5 text-2xs font-semibold text-slate-500 transition hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800"
             >
               放弃修改
             </button>

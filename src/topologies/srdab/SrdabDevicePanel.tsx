@@ -215,9 +215,9 @@ export function SrdabDevicePanel({
   return (
     <div className="space-y-3">
       {/* Live Derived Resonant Tank Banner */}
-      <div className="grid grid-cols-2 gap-1.5 rounded-xl border border-slate-200 bg-white p-2.5 text-center shadow-sm dark:border-slate-800 dark:bg-[#0e1726]">
+      <div className="grid grid-cols-2 gap-1.5 rounded-xl border border-slate-200 bg-white p-2.5 text-center shadow-sm dark:border-slate-800 dark:bg-surface-card">
         <div className="rounded-lg bg-slate-50 px-1.5 py-1.5 dark:bg-slate-900/80">
-          <div className="text-[10px] text-slate-500 dark:text-slate-400">
+          <div className="text-2xs text-slate-500 dark:text-slate-400">
             谐振频率 f_r
           </div>
           <div className="mt-0.5 font-mono text-xs font-bold tabular-nums text-cyan-700 dark:text-cyan-300">
@@ -225,7 +225,7 @@ export function SrdabDevicePanel({
           </div>
         </div>
         <div className="rounded-lg bg-slate-50 px-1.5 py-1.5 dark:bg-slate-900/80">
-          <div className="text-[10px] text-slate-500 dark:text-slate-400">
+          <div className="text-2xs text-slate-500 dark:text-slate-400">
             归一化频率 F = f_sw/f_r
           </div>
           <div
@@ -239,7 +239,7 @@ export function SrdabDevicePanel({
           </div>
         </div>
         <div className="rounded-lg bg-slate-50 px-1.5 py-1.5 dark:bg-slate-900/80">
-          <div className="text-[10px] text-slate-500 dark:text-slate-400">
+          <div className="text-2xs text-slate-500 dark:text-slate-400">
             特征阻抗 Z_0
           </div>
           <div className="mt-0.5 font-mono text-xs font-bold tabular-nums text-amber-700 dark:text-amber-300">
@@ -247,7 +247,7 @@ export function SrdabDevicePanel({
           </div>
         </div>
         <div className="rounded-lg bg-slate-50 px-1.5 py-1.5 dark:bg-slate-900/80">
-          <div className="text-[10px] text-slate-500 dark:text-slate-400">
+          <div className="text-2xs text-slate-500 dark:text-slate-400">
             电压增益比 M = nV2/V1
           </div>
           <div className="mt-0.5 font-mono text-xs font-bold tabular-nums text-violet-700 dark:text-violet-300">
@@ -257,7 +257,7 @@ export function SrdabDevicePanel({
       </div>
 
       {/* 1. Primary (Q1-Q4) & Secondary (Q5-Q8) MOSFET Presets */}
-      <section className="rounded-xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-[#0e1726]">
+      <section className="rounded-xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-surface-card">
         <button
           type="button"
           onClick={() => setOpenSection((s) => ({ ...s, mosfet: !s.mosfet }))}
@@ -304,12 +304,12 @@ export function SrdabDevicePanel({
             </div>
 
             <div className="space-y-1">
-              <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
+              <div className="flex items-center justify-between text-2xs text-slate-500 dark:text-slate-400">
                 <span>复用 MOSFET 预设库</span>
                 <button
                   type="button"
                   onClick={() => setManagerOpen(true)}
-                  className="flex items-center gap-1 rounded-md border border-slate-200 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600 transition hover:border-cyan-500/60 hover:text-cyan-700 dark:border-slate-700 dark:text-slate-300"
+                  className="flex items-center gap-1 rounded-md border border-slate-200 px-1.5 py-0.5 text-2xs font-semibold text-slate-600 transition hover:border-cyan-500/60 hover:text-cyan-700 dark:border-slate-700 dark:text-slate-300"
                 >
                   <Settings2 className="h-3 w-3" />
                   管理预设
@@ -475,7 +475,7 @@ export function SrdabDevicePanel({
       </section>
 
       {/* 2. Transformer Tr & Resonant Inductor Lr Magnetics */}
-      <section className="rounded-xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-[#0e1726]">
+      <section className="rounded-xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-surface-card">
         <button
           type="button"
           onClick={() =>
@@ -526,7 +526,7 @@ export function SrdabDevicePanel({
             {activeMag === 'tr' ? (
               <div className="space-y-2.5">
                 <div className="flex items-center justify-between">
-                  <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                  <span className="text-2xs text-slate-500 dark:text-slate-400">
                     铁损模式
                   </span>
                   <div className="flex rounded-md border border-slate-200 bg-white p-0.5 dark:border-slate-700 dark:bg-slate-950">
@@ -540,7 +540,7 @@ export function SrdabDevicePanel({
                         key={opt.value}
                         type="button"
                         onClick={() => onChangeParams({ trLossMode: opt.value })}
-                        className={`rounded px-2 py-0.5 text-[11px] font-medium ${
+                        className={`rounded px-2 py-0.5 text-2xs font-medium ${
                           params.trLossMode === opt.value
                             ? 'bg-cyan-500/15 text-cyan-700 dark:text-cyan-300'
                             : 'text-slate-500 dark:text-slate-400'
@@ -618,13 +618,13 @@ export function SrdabDevicePanel({
             ) : (
               <div className="space-y-2.5">
                 <div className="space-y-1">
-                  <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
+                  <div className="flex items-center justify-between text-2xs text-slate-500 dark:text-slate-400">
                     <span>复用电感预设库（谐振电感 L_r）</span>
                     <button
                       type="button"
                       onClick={() => onOpenMagneticsDesigner?.()}
                       title="在独立磁件工作台中设计或编辑电感预设"
-                      className="flex items-center gap-1 rounded-md border border-indigo-500/40 bg-indigo-500/10 px-1.5 py-0.5 text-[10px] font-semibold text-indigo-700 transition hover:bg-indigo-500/20 dark:border-indigo-400/40 dark:text-indigo-300"
+                      className="flex items-center gap-1 rounded-md border border-indigo-500/40 bg-indigo-500/10 px-1.5 py-0.5 text-2xs font-semibold text-indigo-700 transition hover:bg-indigo-500/20 dark:border-indigo-400/40 dark:text-indigo-300"
                     >
                       <Magnet className="h-3 w-3" />
                       设计 / 管理
@@ -647,7 +647,7 @@ export function SrdabDevicePanel({
                 </div>
 
                 <div className="flex items-center justify-between">
-                  <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                  <span className="text-2xs text-slate-500 dark:text-slate-400">
                     铁损模式
                   </span>
                   <div className="flex rounded-md border border-slate-200 bg-white p-0.5 dark:border-slate-700 dark:bg-slate-950">
@@ -661,7 +661,7 @@ export function SrdabDevicePanel({
                         key={opt.value}
                         type="button"
                         onClick={() => onChangeParams({ lrLossMode: opt.value })}
-                        className={`rounded px-2 py-0.5 text-[11px] font-medium ${
+                        className={`rounded px-2 py-0.5 text-2xs font-medium ${
                           params.lrLossMode === opt.value
                             ? 'bg-cyan-500/15 text-cyan-700 dark:text-cyan-300'
                             : 'text-slate-500 dark:text-slate-400'
@@ -747,7 +747,7 @@ export function SrdabDevicePanel({
             )}
 
             <div className="grid grid-cols-2 gap-2 border-t border-slate-100 pt-2.5 dark:border-slate-800">
-              <div className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+              <div className="flex items-center gap-1.5 text-2xs font-semibold text-slate-600 dark:text-slate-300">
                 <Layers className="h-3.5 w-3.5 text-emerald-500" />
                 <span>C_r ESR & 环境</span>
               </div>

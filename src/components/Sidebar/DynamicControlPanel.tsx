@@ -37,14 +37,14 @@ export function DynamicControlPanel({
         return (
           <section
             key={group.id}
-            className="rounded-xl border border-slate-200 bg-white p-3.5 shadow-sm dark:border-slate-800 dark:bg-[#0e1726]"
+            className="rounded-xl border border-slate-200 bg-white p-3.5 shadow-sm dark:border-slate-800 dark:bg-surface-card"
           >
             <div className="mb-3 border-b border-slate-100 pb-2 dark:border-slate-800/80">
               <h2 className="text-xs font-bold uppercase tracking-wider text-slate-800 dark:text-slate-100">
                 {group.title}
               </h2>
               {group.description ? (
-                <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+                <p className="mt-0.5 text-2xs text-slate-500 dark:text-slate-400">
                   {group.description}
                 </p>
               ) : null}

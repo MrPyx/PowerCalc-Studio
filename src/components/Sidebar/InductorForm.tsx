@@ -36,7 +36,7 @@ function Segmented<T extends string>({
           key={o.value}
           type="button"
           onClick={() => onChange(o.value)}
-          className={`rounded px-2 py-0.5 text-[11px] font-medium transition ${
+          className={`rounded px-2 py-0.5 text-2xs font-medium transition ${
             value === o.value
               ? 'bg-cyan-500/15 text-cyan-700 dark:text-cyan-300'
               : 'text-slate-500 dark:text-slate-400'
@@ -49,8 +49,9 @@ function Segmented<T extends string>({
   );
 }
 
-const selectCls =
-  'w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 outline-none focus:border-cyan-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100';
+const selectBaseCls =
+  'rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 outline-none focus:border-cyan-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100';
+const selectCls = `w-full ${selectBaseCls}`;
 
 export function InductorForm({ params, onChange, loss }: InductorFormProps) {
   const [coreSeries, setCoreSeries] = useState<string>('all');
@@ -125,7 +126,7 @@ export function InductorForm({ params, onChange, loss }: InductorFormProps) {
       {/* 铜损模型 */}
       <div className="space-y-2 rounded-lg border border-slate-100 bg-slate-50/70 p-2.5 dark:border-slate-800 dark:bg-slate-900/60">
         <div className="flex items-center justify-between">
-          <span className="text-[11px] font-medium text-slate-600 dark:text-slate-300">
+          <span className="text-2xs font-medium text-slate-600 dark:text-slate-300">
             单相铜损模型
           </span>
           <Segmented
@@ -171,7 +172,7 @@ export function InductorForm({ params, onChange, loss }: InductorFormProps) {
                     material: e.target.value as WindingSpec['material'],
                   })
                 }
-                className={`${selectCls} w-auto`}
+                className={`${selectBaseCls} w-auto`}
               >
                 <option value="copper">纯铜线</option>
                 <option value="cca">铜包铝</option>
@@ -268,7 +269,7 @@ export function InductorForm({ params, onChange, loss }: InductorFormProps) {
             </div>
 
             {windingDc ? (
-              <div className="grid grid-cols-2 gap-1 rounded bg-white px-2 py-1.5 font-mono text-[10px] text-slate-600 dark:bg-slate-950 dark:text-slate-300">
+              <div className="grid grid-cols-2 gap-1 rounded bg-white px-2 py-1.5 font-mono text-2xs text-slate-600 dark:bg-slate-950 dark:text-slate-300">
                 <span>DCR₂₅ = {windingDc.dcr25_Ohm * 1e3 < 0.01 ? (windingDc.dcr25_Ohm * 1e6).toFixed(1) + ' µΩ' : (windingDc.dcr25_Ohm * 1e3).toFixed(2) + ' mΩ'}</span>
                 <span>铜重 = {(windingDc.weight_kg * 1e3).toFixed(1)} g</span>
                 {loss?.racOverRdc !== undefined ? (
@@ -288,7 +289,7 @@ export function InductorForm({ params, onChange, loss }: InductorFormProps) {
       {/* 铁损模型 */}
       <div className="space-y-2 rounded-lg border border-slate-100 bg-slate-50/70 p-2.5 dark:border-slate-800 dark:bg-slate-900/60">
         <div className="flex items-center justify-between">
-          <span className="text-[11px] font-medium text-slate-600 dark:text-slate-300">
+          <span className="text-2xs font-medium text-slate-600 dark:text-slate-300">
             单相铁损模型
           </span>
           <Segmented
@@ -384,7 +385,7 @@ export function InductorForm({ params, onChange, loss }: InductorFormProps) {
         ) : (
           <div className="space-y-2">
             <div className="flex items-center justify-between">
-              <span className="text-[11px] text-slate-500 dark:text-slate-400">
+              <span className="text-2xs text-slate-500 dark:text-slate-400">
                 磁芯尺寸来源
               </span>
               <Segmented
@@ -410,7 +411,7 @@ export function InductorForm({ params, onChange, loss }: InductorFormProps) {
                     aria-label="磁芯系列筛选"
                     value={coreSeries}
                     onChange={(e) => setCoreSeries(e.target.value)}
-                    className={`${selectCls} w-24 shrink-0`}
+                    className={`${selectBaseCls} w-24 shrink-0`}
                   >
                     <option value="all">全部系列</option>
                     {CORE_SERIES.map((s) => (
@@ -425,7 +426,7 @@ export function InductorForm({ params, onChange, loss }: InductorFormProps) {
                     onChange={(e) => setCoreSearch(e.target.value)}
                     placeholder="搜索型号，如 PQ26、EE25…"
                     aria-label="搜索磁芯型号"
-                    className={`${selectCls} min-w-0 flex-1`}
+                    className={`${selectBaseCls} min-w-0 flex-1`}
                   />
                 </div>
                 <select
@@ -449,7 +450,7 @@ export function InductorForm({ params, onChange, loss }: InductorFormProps) {
                   ))}
                 </select>
                 {selectedCore ? (
-                  <div className="flex flex-wrap gap-x-3 gap-y-0.5 rounded bg-white px-2 py-1 font-mono text-[10px] text-slate-500 dark:bg-slate-950 dark:text-slate-400">
+                  <div className="flex flex-wrap gap-x-3 gap-y-0.5 rounded bg-white px-2 py-1 font-mono text-2xs text-slate-500 dark:bg-slate-950 dark:text-slate-400">
                     <span>Ae {core.ae_mm2}mm²</span>
                     <span>Le {core.le_mm.toFixed(1)}mm</span>
                     <span>Ve {(core.ve_mm3 / 1000).toFixed(2)}cm³</span>
@@ -464,7 +465,7 @@ export function InductorForm({ params, onChange, loss }: InductorFormProps) {
                   </div>
                 ) : null}
                 {catalogMissingVe ? (
-                  <p className="text-[10px] text-amber-600 dark:text-amber-400">
+                  <p className="text-2xs text-amber-600 dark:text-amber-400">
                     源目录该型号缺 Le/Ve，已按 Ae·Le 近似，请核对
                   </p>
                 ) : null}
@@ -504,7 +505,7 @@ export function InductorForm({ params, onChange, loss }: InductorFormProps) {
 
             <div className="grid grid-cols-2 gap-2">
               <label className="block space-y-1">
-                <span className="block text-[11px] text-slate-500 dark:text-slate-400">
+                <span className="block text-2xs text-slate-500 dark:text-slate-400">
                   磁芯材料
                 </span>
                 <select
@@ -545,7 +546,7 @@ export function InductorForm({ params, onChange, loss }: InductorFormProps) {
             </div>
 
             {selectedMat ? (
-              <p className="text-[10px] text-slate-400 dark:text-slate-500">
+              <p className="text-2xs text-slate-400 dark:text-slate-500">
                 {selectedMat.id}: Bs {selectedMat.bs_mT['25']}/{selectedMat.bs_mT['100']}mT
                 (25/100°C) · Pcv@100kHz,200mT,100°C ={' '}
                 {selectedMat.pcv_kW_per_m3['100'] ?? '—'}kW/m³ · 铁损按厂家单点锚定
@@ -554,7 +555,7 @@ export function InductorForm({ params, onChange, loss }: InductorFormProps) {
 
             {loss?.bpk_mT !== undefined ? (
               <div className="space-y-1 rounded bg-white px-2 py-1.5 dark:bg-slate-950">
-                <div className="flex items-center justify-between font-mono text-[11px] text-slate-600 dark:text-slate-300">
+                <div className="flex items-center justify-between font-mono text-2xs text-slate-600 dark:text-slate-300">
                   <span>B_ac = {(loss.bac_mT ?? 0).toFixed(1)} mT</span>
                   <span>
                     B_pk {loss.bpk_mT.toFixed(0)} / B_sat{' '}
@@ -585,7 +586,7 @@ export function InductorForm({ params, onChange, loss }: InductorFormProps) {
         )}
 
         {params.coreLossMode === 'steinmetz' && loss?.bac_mT !== undefined ? (
-          <div className="flex items-center justify-between rounded bg-white px-2 py-1 font-mono text-[11px] text-slate-600 dark:bg-slate-950 dark:text-slate-300">
+          <div className="flex items-center justify-between rounded bg-white px-2 py-1 font-mono text-2xs text-slate-600 dark:bg-slate-950 dark:text-slate-300">
             <span>B_ac = {loss.bac_mT.toFixed(1)} mT</span>
             <span className="text-cyan-700 dark:text-cyan-300">
               单相 P_core ={' '}
@@ -609,7 +610,7 @@ export function InductorForm({ params, onChange, loss }: InductorFormProps) {
           {loss.warnings.map((w, i) => (
             <p
               key={i}
-              className="flex items-start gap-1.5 text-[10px] font-medium leading-snug text-amber-700 dark:text-amber-300"
+              className="flex items-start gap-1.5 text-2xs font-medium leading-snug text-amber-700 dark:text-amber-300"
             >
               <AlertTriangle className="mt-px h-3 w-3 shrink-0" />
               {w}

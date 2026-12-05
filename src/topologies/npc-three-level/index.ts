@@ -4,9 +4,12 @@ import {
   type NpcParams,
   type NpcVariant,
 } from './engine';
+import { lazyNamed } from '../../utils/lazyNamed';
 import { NpcDevicePanel } from './NpcDevicePanel';
-import { buildVariantSwitchPatch, NpcResultView } from './ResultView';
 import { NpcSchematicSvg } from './SchematicSvg';
+import { buildVariantSwitchPatch } from './variantSwitch';
+
+const NpcResultView = lazyNamed(() => import('./ResultView'), 'NpcResultView');
 
 export type {
   NpcBusRippleMetrics,

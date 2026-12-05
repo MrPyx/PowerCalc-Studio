@@ -302,7 +302,7 @@ export function MultiStrategyOptimizerPanel({
             <button
               type="button"
               onClick={() => onApplyResult(null)}
-              className="inline-flex items-center gap-1 rounded-md border border-emerald-500/40 bg-emerald-500/15 px-2 py-1 text-[11px] font-semibold text-emerald-700 transition hover:bg-emerald-500/25 dark:text-emerald-300"
+              className="inline-flex items-center gap-1 rounded-md border border-emerald-500/40 bg-emerald-500/15 px-2 py-1 text-2xs font-semibold text-emerald-700 transition hover:bg-emerald-500/25 dark:text-emerald-300"
               title="点击退出当前策略覆盖，恢复左侧手动或默认追踪参数"
             >
               <Check className="h-3 w-3" />
@@ -313,7 +313,7 @@ export function MultiStrategyOptimizerPanel({
           <button
             type="button"
             onClick={() => setShowConstraints((v) => !v)}
-            className={`inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-semibold transition ${
+            className={`inline-flex items-center gap-1 rounded-md border px-2 py-1 text-2xs font-semibold transition ${
               showConstraints
                 ? 'border-cyan-500 bg-cyan-500/15 text-cyan-700 dark:text-cyan-300'
                 : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300'
@@ -330,9 +330,9 @@ export function MultiStrategyOptimizerPanel({
         <div className="grid grid-cols-1 gap-3 lg:grid-cols-12">
           {/* Strategy Selector */}
           <div className="space-y-1.5 lg:col-span-7">
-            <div className="flex items-center justify-between text-[11px] font-semibold text-slate-700 dark:text-slate-200">
+            <div className="flex items-center justify-between text-2xs font-semibold text-slate-700 dark:text-slate-200">
               <span>寻优方案选择</span>
-              <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] text-slate-500 dark:bg-slate-800 dark:text-slate-400">
+              <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-2xs text-slate-500 dark:bg-slate-800 dark:text-slate-400">
                 {currentStrategy.badge}
               </span>
             </div>
@@ -348,17 +348,17 @@ export function MultiStrategyOptimizerPanel({
                 </option>
               ))}
             </select>
-            <p className="text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
+            <p className="text-2xs leading-relaxed text-slate-500 dark:text-slate-400">
               {currentStrategy.description}
             </p>
           </div>
 
           {/* Objective Selector */}
           <div className="space-y-1.5 lg:col-span-5">
-            <div className="flex items-center justify-between text-[11px] font-semibold text-slate-700 dark:text-slate-200">
+            <div className="flex items-center justify-between text-2xs font-semibold text-slate-700 dark:text-slate-200">
               <span>优化目标预设</span>
               {!currentStrategy.supportsObjective ? (
-                <span className="text-[10px] font-normal text-amber-600 dark:text-amber-400">
+                <span className="text-2xs font-normal text-amber-600 dark:text-amber-400">
                   默认原版固定采用最小损耗
                 </span>
               ) : null}
@@ -373,7 +373,7 @@ export function MultiStrategyOptimizerPanel({
                     disabled={!currentStrategy.supportsObjective}
                     onClick={() => setObjective(obj.id)}
                     title={obj.description}
-                    className={`rounded-md px-2 py-1.5 text-[11px] font-semibold transition ${
+                    className={`rounded-md px-2 py-1.5 text-2xs font-semibold transition ${
                       active
                         ? 'bg-white text-cyan-700 shadow-sm dark:bg-cyan-500/20 dark:text-cyan-300'
                         : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
@@ -384,7 +384,7 @@ export function MultiStrategyOptimizerPanel({
                 );
               })}
             </div>
-            <p className="text-[10.5px] leading-relaxed text-slate-500 dark:text-slate-400">
+            <p className="text-2xs leading-relaxed text-slate-500 dark:text-slate-400">
               {OPTIMIZATION_OBJECTIVES.find((o) => o.id === objective)?.description}
             </p>
           </div>
@@ -394,10 +394,10 @@ export function MultiStrategyOptimizerPanel({
         {showConstraints ? (
           <div className="rounded-xl border border-cyan-500/25 bg-cyan-500/5 p-3 dark:border-cyan-500/20 dark:bg-cyan-950/15">
             <div className="mb-2 flex items-center justify-between">
-              <span className="text-[11px] font-bold text-cyan-800 dark:text-cyan-200">
+              <span className="text-2xs font-bold text-cyan-800 dark:text-cyan-200">
                 通用寻优边界与工程护栏（所有方案共用）
               </span>
-              <span className="font-mono text-[10px] text-slate-500 dark:text-slate-400">
+              <span className="font-mono text-2xs text-slate-500 dark:text-slate-400">
                 1/4 周期对称加速 · 功率等式降维 · 过零安全钳位
               </span>
             </div>
@@ -483,10 +483,10 @@ export function MultiStrategyOptimizerPanel({
         {/* Dynamic Strategy-Specific Parameter Configuration */}
         <div className="rounded-xl border border-slate-200/90 bg-slate-50/70 p-3 dark:border-slate-800 dark:bg-slate-900/50">
           <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-            <span className="text-[11px] font-bold text-slate-700 dark:text-slate-200">
+            <span className="text-2xs font-bold text-slate-700 dark:text-slate-200">
               方案专属参数配置
             </span>
-            <span className="text-[10px] text-slate-500 dark:text-slate-400">
+            <span className="text-2xs text-slate-500 dark:text-slate-400">
               {strategyId === 'fixed_freq_kkt'
                 ? `锁定当前左侧开关频率 f_s = ${params.fSw_kHz.toFixed(1)} kHz`
                 : strategyId === 'pfm_tps_decoupled'
@@ -543,7 +543,7 @@ export function MultiStrategyOptimizerPanel({
           ) : strategyId === 'adaptive_grid_coord' ? (
             <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
               <div>
-                <div className="mb-1 text-[10px] font-medium text-slate-500 dark:text-slate-400">
+                <div className="mb-1 text-2xs font-medium text-slate-500 dark:text-slate-400">
                   网格精度档位
                 </div>
                 <div className="grid grid-cols-2 gap-1 rounded-lg border border-slate-200 bg-white p-0.5 dark:border-slate-700 dark:bg-slate-900">
@@ -552,7 +552,7 @@ export function MultiStrategyOptimizerPanel({
                       key={mode}
                       type="button"
                       onClick={() => setStrategyConfig((c) => ({ ...c, gridDensity: mode }))}
-                      className={`rounded-md py-1 text-[11px] font-semibold transition ${
+                      className={`rounded-md py-1 text-2xs font-semibold transition ${
                         (strategyConfig.gridDensity ?? 'standard') === mode
                           ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
                           : 'text-slate-500 dark:text-slate-400'
@@ -585,7 +585,7 @@ export function MultiStrategyOptimizerPanel({
           ) : strategyId === 'coupled_pso' ? (
             <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-5">
               <div>
-                <div className="mb-1 text-[10px] font-medium text-slate-500 dark:text-slate-400">
+                <div className="mb-1 text-2xs font-medium text-slate-500 dark:text-slate-400">
                   PSO 档位预设
                 </div>
                 <div className="grid grid-cols-2 gap-1 rounded-lg border border-slate-200 bg-white p-0.5 dark:border-slate-700 dark:bg-slate-900">
@@ -594,7 +594,7 @@ export function MultiStrategyOptimizerPanel({
                       key={preset}
                       type="button"
                       onClick={() => handlePsoPresetChange(preset)}
-                      className={`rounded-md py-1 text-[11px] font-semibold transition ${
+                      className={`rounded-md py-1 text-2xs font-semibold transition ${
                         (strategyConfig.psoPreset ?? 'fast') === preset
                           ? 'bg-violet-500/15 text-violet-700 dark:text-violet-300'
                           : 'text-slate-500 dark:text-slate-400'
@@ -720,7 +720,7 @@ export function MultiStrategyOptimizerPanel({
           {running ? (
             <div className="flex items-center gap-2.5">
               <div className="w-40">
-                <div className="mb-1 flex items-center justify-between font-mono text-[10px] text-slate-500 dark:text-slate-400">
+                <div className="mb-1 flex items-center justify-between font-mono text-2xs text-slate-500 dark:text-slate-400">
                   <span>
                     {runningMode === 'compare'
                       ? `对比中: ${getOptimizationStrategy(progress?.strategyId ?? strategyId).shortName}`
@@ -738,7 +738,7 @@ export function MultiStrategyOptimizerPanel({
               <button
                 type="button"
                 onClick={cancel}
-                className="inline-flex items-center gap-1 rounded-md border border-rose-500/40 bg-rose-500/10 px-2.5 py-1.5 text-[11px] font-semibold text-rose-600 transition hover:bg-rose-500/20 dark:text-rose-300"
+                className="inline-flex items-center gap-1 rounded-md border border-rose-500/40 bg-rose-500/10 px-2.5 py-1.5 text-2xs font-semibold text-rose-600 transition hover:bg-rose-500/20 dark:text-rose-300"
               >
                 <Square className="h-3 w-3 fill-current" />
                 <span>取消计算</span>
@@ -763,7 +763,7 @@ export function MultiStrategyOptimizerPanel({
               <button
                 type="button"
                 onClick={clearComparison}
-                className="inline-flex items-center gap-1 rounded px-2 py-0.5 text-[11px] text-slate-500 transition hover:bg-slate-100 hover:text-rose-600 dark:text-slate-400 dark:hover:bg-slate-800"
+                className="inline-flex items-center gap-1 rounded px-2 py-0.5 text-2xs text-slate-500 transition hover:bg-slate-100 hover:text-rose-600 dark:text-slate-400 dark:hover:bg-slate-800"
               >
                 <Trash2 className="h-3 w-3" />
                 <span>清空对比</span>
@@ -772,7 +772,7 @@ export function MultiStrategyOptimizerPanel({
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
                 <thead>
-                  <tr className="border-b border-slate-200 text-[10.5px] text-slate-500 dark:border-slate-800 dark:text-slate-400">
+                  <tr className="border-b border-slate-200 text-2xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
                     <th className="py-1.5 pr-2 font-semibold">方案名称</th>
                     <th className="py-1.5 px-2 text-right font-semibold">平均效率</th>
                     <th className="py-1.5 px-2 text-right font-semibold">平均损耗</th>
@@ -783,7 +783,7 @@ export function MultiStrategyOptimizerPanel({
                     <th className="py-1.5 pl-2 text-right font-semibold">操作</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100 font-mono text-[11px] tabular-nums dark:divide-slate-800/70">
+                <tbody className="divide-y divide-slate-100 font-mono text-2xs tabular-nums dark:divide-slate-800/70">
                   {comparisonResults.map((res) => {
                     const rowKey = `${res.strategyId}:${res.objective}`;
                     const isBest = bestEffId === rowKey;
@@ -805,11 +805,11 @@ export function MultiStrategyOptimizerPanel({
                             <span className="font-semibold text-slate-800 dark:text-slate-100">
                               {strat.shortName}
                             </span>
-                            <span className="rounded bg-slate-100 px-1 py-0.5 text-[9.5px] text-slate-500 dark:bg-slate-800 dark:text-slate-400">
+                            <span className="rounded bg-slate-100 px-1 py-0.5 text-2xs text-slate-500 dark:bg-slate-800 dark:text-slate-400">
                               {OBJECTIVE_SHORT_MAP[res.objective]}
                             </span>
                             {isBest ? (
-                              <span className="rounded bg-emerald-500/15 px-1 py-0.5 text-[9.5px] font-bold text-emerald-600 dark:text-emerald-400">
+                              <span className="rounded bg-emerald-500/15 px-1 py-0.5 text-2xs font-bold text-emerald-600 dark:text-emerald-400">
                                 最高效率
                               </span>
                             ) : null}
@@ -837,7 +837,7 @@ export function MultiStrategyOptimizerPanel({
                           <button
                             type="button"
                             onClick={() => onApplyResult(isApplied ? null : res)}
-                            className={`rounded px-2 py-0.5 text-[10.5px] font-semibold transition ${
+                            className={`rounded px-2 py-0.5 text-2xs font-semibold transition ${
                               isApplied
                                 ? 'bg-emerald-500 text-white'
                                 : 'border border-slate-200 bg-white text-slate-700 hover:border-cyan-400 hover:text-cyan-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200'
@@ -867,7 +867,7 @@ export function MultiStrategyOptimizerPanel({
                   key={m.key}
                   type="button"
                   onClick={() => setOverlayMetric(m.key)}
-                  className={`rounded-md border px-2 py-0.5 text-[10.5px] font-semibold transition ${
+                  className={`rounded-md border px-2 py-0.5 text-2xs font-semibold transition ${
                     overlayMetric === m.key
                       ? 'border-cyan-500 bg-cyan-500/15 text-cyan-700 dark:text-cyan-300'
                       : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-400'

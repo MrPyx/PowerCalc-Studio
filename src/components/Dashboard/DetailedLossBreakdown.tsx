@@ -30,25 +30,25 @@ interface DetailedLossBreakdownProps {
 
 function CalcPanel({ detail }: { detail: CalcDetail }) {
   return (
-    <div className="lab-rise mx-2 mb-2 mt-1 rounded-lg border border-cyan-500/25 bg-slate-50/90 p-3 dark:border-cyan-500/20 dark:bg-[#0a1220]">
-      <div className="mb-2 flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-cyan-700 dark:text-cyan-300">
+    <div className="lab-rise mx-2 mb-2 mt-1 rounded-lg border border-cyan-500/25 bg-slate-50/90 p-3 dark:border-cyan-500/20 dark:bg-surface-inset">
+      <div className="mb-2 flex items-center gap-1.5 text-2xs font-bold uppercase tracking-wider text-cyan-700 dark:text-cyan-300">
         <Sigma className="h-3 w-3" />
         计算方法与计算过程
       </div>
-      <div className="rounded-md border border-slate-200 bg-white px-2.5 py-1.5 font-mono text-[11px] font-semibold text-slate-800 dark:border-slate-700/70 dark:bg-slate-900 dark:text-cyan-200">
+      <div className="rounded-md border border-slate-200 bg-white px-2.5 py-1.5 font-mono text-2xs font-semibold text-slate-800 dark:border-slate-700/70 dark:bg-slate-900 dark:text-cyan-200">
         {detail.formula}
       </div>
       <ol className="mt-2.5 space-y-2">
         {detail.steps.map((s, i) => (
           <li key={i} className="flex gap-2">
-            <span className="mt-px flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-cyan-500/15 font-mono text-[9px] font-bold text-cyan-700 dark:text-cyan-300">
+            <span className="mt-px flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-cyan-500/15 font-mono text-2xs font-bold text-cyan-700 dark:text-cyan-300">
               {i + 1}
             </span>
             <div className="min-w-0">
-              <div className="text-[10px] text-slate-500 dark:text-slate-400">
+              <div className="text-2xs text-slate-500 dark:text-slate-400">
                 {s.label}
               </div>
-              <div className="break-words font-mono text-[11px] tabular-nums leading-relaxed text-slate-800 dark:text-slate-200">
+              <div className="break-words font-mono text-2xs tabular-nums leading-relaxed text-slate-800 dark:text-slate-200">
                 {s.expr}
               </div>
             </div>
@@ -56,7 +56,7 @@ function CalcPanel({ detail }: { detail: CalcDetail }) {
         ))}
       </ol>
       {detail.note ? (
-        <p className="mt-2.5 border-t border-slate-200/80 pt-2 text-[10px] leading-relaxed text-slate-500 dark:border-slate-800 dark:text-slate-400">
+        <p className="mt-2.5 border-t border-slate-200/80 pt-2 text-2xs leading-relaxed text-slate-500 dark:border-slate-800 dark:text-slate-400">
           {detail.note}
         </p>
       ) : null}
@@ -157,7 +157,7 @@ function LossRow({
               <button
                 type="button"
                 onClick={toggle}
-                className="lab-rise flex items-center gap-1 rounded-md border border-cyan-500/50 bg-cyan-500/10 px-1.5 py-0.5 text-[10px] leading-none font-bold text-cyan-700 transition hover:bg-cyan-500/25 dark:border-cyan-400/50 dark:text-cyan-300"
+                className="lab-rise flex items-center gap-1 rounded-md border border-cyan-500/50 bg-cyan-500/10 px-1.5 py-0.5 text-2xs leading-none font-bold text-cyan-700 transition hover:bg-cyan-500/25 dark:border-cyan-400/50 dark:text-cyan-300"
               >
                 <Sigma className="h-3 w-3" />
                 展开计算过程
@@ -167,7 +167,7 @@ function LossRow({
               <button
                 type="button"
                 onClick={toggle}
-                className="flex items-center gap-0.5 rounded-md px-1.5 py-0.5 text-[10px] leading-none font-semibold text-slate-500 transition hover:bg-slate-200/70 hover:text-slate-700 dark:text-slate-400 dark:hover:bg-slate-700/60 dark:hover:text-slate-200"
+                className="flex items-center gap-0.5 rounded-md px-1.5 py-0.5 text-2xs leading-none font-semibold text-slate-500 transition hover:bg-slate-200/70 hover:text-slate-700 dark:text-slate-400 dark:hover:bg-slate-700/60 dark:hover:text-slate-200"
               >
                 <ChevronUp className="h-3 w-3" />
                 收起
@@ -175,7 +175,7 @@ function LossRow({
             ) : null}
           </div>
           {sub ? (
-            <div className="truncate text-[10px] leading-[14px] text-slate-400 dark:text-slate-500">
+            <div className="truncate text-2xs leading-[14px] text-slate-400 dark:text-slate-500">
               {sub}
             </div>
           ) : null}
@@ -207,7 +207,7 @@ function LossRow({
               }}
             />
           </div>
-          <span className="font-mono text-[9px] tabular-nums text-slate-400 dark:text-slate-500">
+          <span className="font-mono text-2xs tabular-nums text-slate-400 dark:text-slate-500">
             {sharePct.toFixed(1)}%
           </span>
         </div>
@@ -226,18 +226,18 @@ function ColumnHeader({ labels }: { labels: string[] }) {
   return (
     <div className="flex items-center gap-2 border-b border-slate-100 px-2 pb-1.5 dark:border-slate-800/80">
       <span className="h-2 w-2 shrink-0" />
-      <span className="flex-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+      <span className="flex-1 text-2xs font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">
         损耗项
       </span>
       {labels.map((l) => (
         <span
           key={l}
-          className="w-[56px] shrink-0 text-right text-[10px] font-semibold text-slate-400 dark:text-slate-500 sm:w-[72px]"
+          className="w-[56px] shrink-0 text-right text-2xs font-semibold text-slate-400 dark:text-slate-500 sm:w-[72px]"
         >
           {l}
         </span>
       ))}
-      <span className="hidden w-14 shrink-0 text-right text-[10px] font-semibold text-slate-400 dark:text-slate-500 sm:block">
+      <span className="hidden w-14 shrink-0 text-right text-2xs font-semibold text-slate-400 dark:text-slate-500 sm:block">
         占比
       </span>
     </div>
@@ -266,7 +266,7 @@ function GroupCard({
   const share = totalLoss_W > 0 ? (total_W / totalLoss_W) * 100 : 0;
   return (
     <div
-      className={`rounded-xl border border-slate-200 bg-white p-3 shadow-sm dark:border-slate-800 dark:bg-[#0e1726] ${className}`}
+      className={`rounded-xl border border-slate-200 bg-white p-3 shadow-sm dark:border-slate-800 dark:bg-surface-card ${className}`}
     >
       <div className="mb-2.5 flex items-start justify-between gap-2">
         <div className="min-w-0">
@@ -280,7 +280,7 @@ function GroupCard({
             {badges.map((b) => (
               <span
                 key={b}
-                className="rounded bg-slate-100 px-1.5 py-px font-mono text-[10px] text-slate-500 dark:bg-slate-800/90 dark:text-slate-400"
+                className="rounded bg-slate-100 px-1.5 py-px font-mono text-2xs text-slate-500 dark:bg-slate-800/90 dark:text-slate-400"
               >
                 {b}
               </span>
@@ -291,7 +291,7 @@ function GroupCard({
           <div className="font-mono text-sm font-bold tabular-nums text-slate-900 dark:text-slate-100">
             {f(total_W)} W
           </div>
-          <div className="font-mono text-[10px] text-slate-400 dark:text-slate-500">
+          <div className="font-mono text-2xs text-slate-400 dark:text-slate-500">
             占总损耗 {share.toFixed(1)}%
           </div>
         </div>

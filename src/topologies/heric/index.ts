@@ -1,8 +1,10 @@
 import type { TopologyPlugin, TopologyStressResult } from '../../types/topology';
+import { lazyNamed } from '../../utils/lazyNamed';
 import { DEFAULT_HERIC_PARAMS, type HericParams } from './engine';
 import { HericDevicePanel } from './HericDevicePanel';
-import { HericResultView } from './ResultView';
 import { HericSchematicSvg } from './SchematicSvg';
+
+const HericResultView = lazyNamed(() => import('./ResultView'), 'HericResultView');
 
 export type {
   HericInductorLossMode,
