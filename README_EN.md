@@ -101,3 +101,7 @@ node --import ./scripts/ts-loader.mjs --test tests/*.test.ts
 ├── package.json
 └── vite.config.ts
 ```
+
+## License
+
+This project is licensed under the [MIT License](./LICENSE).

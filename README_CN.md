@@ -101,3 +101,7 @@ node --import ./scripts/ts-loader.mjs --test tests/*.test.ts
 ├── package.json
 └── vite.config.ts
 ```
+
+## 开源协议
+
+本项目基于 [MIT License](./LICENSE) 开源。

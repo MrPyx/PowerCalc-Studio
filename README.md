@@ -28,3 +28,7 @@ npm test           # 运行默认测试集 / Run default test suite
 
 - [简体中文完整说明 — README_CN.md](./README_CN.md)
 - [Full English Guide — README_EN.md](./README_EN.md)
+
+## 开源协议 / License
+
+本项目基于 [MIT License](./LICENSE) 开源。 / Released under the [MIT License](./LICENSE).
